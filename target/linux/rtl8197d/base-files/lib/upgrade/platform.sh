@@ -7,6 +7,16 @@ platform_check_image() {
 
 	case "$board" in
 	beeline,smartbox-one)
+		# D-Link DIR-815/AC bootloader layout (has a "MAC" partition):
+		# only the cr6b image (factory-dir815ac.bin) boots there.
+		if [ -n "$(find_mtd_index MAC)" ]; then
+			[ "$magic" != "63723662" ] && {
+				echo "Invalid image magic '$magic' for $board with D-Link bootloader (expected cr6b = 63723662)."
+				return 1
+			}
+			return 0
+		fi
+
 		# Sercomm Boot F.0.0.3 requires Ser\0 dual-image header (0x53657200)
 		[ "$magic" != "53657200" ] && {
 			echo "Invalid image magic '$magic' for $board (expected Ser\\0 = 53657200)."

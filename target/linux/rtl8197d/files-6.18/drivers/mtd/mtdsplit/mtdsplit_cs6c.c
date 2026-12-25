@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Realtek cs6c/xs6c and Sercomm Dual-Image (Ser\0) firmware mtdsplit parser.
+ * Realtek cs6c/xs6c/cr6b and Sercomm Dual-Image (Ser\0) firmware mtdsplit parser.
  */
 #include <linux/kernel.h>
 #include <linux/module.h>
@@ -50,7 +50,9 @@ static int mtdsplit_parse_cs6c(struct mtd_info *master, const struct mtd_partiti
 		return 2;
 	}
 
-	if ((hdr[0] != 'c' && hdr[0] != 'x') || memcmp(hdr + 1, "s6c", 3))
+	/* The D-Link DIR-815/AC bootloader only starts images tagged "cr6b". */
+	if (memcmp(hdr, "cs6c", 4) && memcmp(hdr, "xs6c", 4) &&
+	    memcmp(hdr, "cr6b", 4))
 		return -ENOENT;
 	end = min_t(size_t, 16 + get_unaligned_be32(hdr + 12), master->size);
 	for (off = SZ_4K; off < end; off += SZ_4K)
