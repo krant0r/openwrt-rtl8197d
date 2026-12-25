@@ -32,6 +32,14 @@ def check_dlink(name, data):
         fail(f"{name}: burn address {burn:#x}")
     if sum16(data[16 : 16 + length]):
         fail(f"{name}: bad checksum")
+    rootfs = next((o for o in range(0x10000, length, 0x10000) if data[o : o + 4] == b"hsqs"), 0)
+    record = data[rootfs - 0x100 : rootfs].split(b"\n")[0].decode("latin-1").split()
+    if len(record) != 4 or record[0] != "FWSUM1":
+        fail(f"{name}: no checksum record for fwcheck")
+    if hashlib.md5(data[: rootfs - 0x100]).hexdigest() != record[1]:
+        fail(f"{name}: kernel does not match the checksum record")
+    if hashlib.md5(data[rootfs : rootfs + int(record[2]) * 4096]).hexdigest() != record[3]:
+        fail(f"{name}: rootfs does not match the checksum record")
     print(f"OK {name}: cr6b, entry {entry:#x}, {len(data)} bytes")
 
 
