@@ -1,0 +1,77 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Build profile
+        required: false
+        default: images
+        type: choice
+        options:
+          - images
+          - smartbox-one
+          - smartbox-n300
+          - all
+
+jobs:
+  lint-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install shellcheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: Shell syntax
+        run: |
+          bash -n scripts/*.sh
+          shellcheck scripts/*.sh
+      - name: Repository structure
+        run: |
+          test -f README.md
+          test -f README.ru.md
+          test -d target/linux/rtl8197d
+          test -d package/kernel/rtl8196e-dsa
+          test -f scripts/setup-openwrt.sh
+          test -f scripts/prepare-toolchain.sh
+          test -f scripts/build.sh
+          test -f scripts/check-lexra.sh
+          test -f configs/openwrt-commit.txt
+          test ! -e private-key.pem
+      - name: Secret scan
+        run: |
+          set -euo pipefail
+          if find . -name private-key.pem -o -name 'id_rsa' -o -name 'id_ed25519' | grep -q .; then
+            echo "Private key file present"
+            exit 1
+          fi
+          if grep -RInE --exclude-dir=.git 'BEGIN (RSA |OPENSSH |EC |ENCRYPTED )?PRIVATE KEY' .; then
+            echo "Private key material present"
+            exit 1
+          fi
+          if grep -RInE --exclude-dir=.git 'ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}' .; then
+            echo "GitHub token present"
+            exit 1
+          fi
+          echo "Secret scan passed"
+
+  build-openwrt:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, linux, x64, openwrt-rtl8197d]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare OpenWrt tree
+        run: scripts/setup-openwrt.sh "$GITHUB_WORKSPACE/openwrt"
+      - name: Prepare Lexra toolchain
+        run: scripts/prepare-toolchain.sh
+        env:
+          OPENWRT_DIR: ${{ github.workspace }}/openwrt
+      - name: Build
+        run: scripts/build.sh
+        env:
+          OPENWRT_DIR: ${{ github.workspace }}/openwrt
+          PROFILE: ${{ inputs.profile }}
+      - name: Check Lexra instructions
+        run: scripts/check-lexra.sh "$GITHUB_WORKSPACE/openwrt"

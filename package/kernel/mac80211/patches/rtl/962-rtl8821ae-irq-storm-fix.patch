@@ -1,0 +1,109 @@
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.c
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.c
+@@ -854,8 +854,16 @@
+ 
+ 	irqreturn_t ret = IRQ_HANDLED;
+ 
+-	if (rtlpci->irq_enabled == 0)
+-		return ret;
++	if (rtlpci->irq_enabled == 0) {
++		/* On level-triggered INTx, returning IRQ_HANDLED without
++		 * masking/clearing hardware causes an infinite IRQ storm.
++		 */
++		spin_lock_irqsave(&rtlpriv->locks.irq_th_lock, flags);
++		rtlpriv->cfg->ops->disable_interrupt(hw);
++		rtlpriv->cfg->ops->interrupt_recognized(hw, &intvec);
++		spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
++		return IRQ_NONE;
++	}
+ 
+ 	spin_lock_irqsave(&rtlpriv->locks.irq_th_lock, flags);
+ 	rtlpriv->cfg->ops->disable_interrupt(hw);
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/sw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/sw.c
+@@ -111,8 +111,6 @@
+ 
+ 	rtlpci->irq_mask[0] =
+ 	     (u32)(IMR_PSTIMEOUT			|
+-				IMR_GTINT3		|
+-				IMR_HSISR_IND_ON_INT	|
+ 				IMR_C2HCMD		|
+ 				IMR_HIGHDOK		|
+ 				IMR_MGNTDOK		|
+@@ -126,11 +124,8 @@
+ 
+ 	rtlpci->irq_mask[1]	=
+ 		 (u32)(IMR_RXFOVW |
+-				IMR_TXFOVW |
+ 				0);
+-	rtlpci->sys_irq_mask = (u32)(HSIMR_PDN_INT_EN	|
+-				      HSIMR_RON_INT_EN	|
+-				      0);
++	rtlpci->sys_irq_mask = 0;
+ 	/* for WOWLAN */
+ 	rtlpriv->psc.wo_wlan_mode = WAKE_ON_MAGIC_PACKET |
+ 				    WAKE_ON_PATTERN_MATCH;
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
+@@ -955,8 +955,12 @@
+ 			return false;
+ 	}
+ 
++	rtl_write_dword(rtlpriv, REG_HIMR, 0);
++	rtl_write_dword(rtlpriv, REG_HIMRE, 0);
++	rtl_write_dword(rtlpriv, REG_HSIMR, 0);
+ 	rtl_write_dword(rtlpriv, REG_HISR, 0xffffffff);
+ 	rtl_write_dword(rtlpriv, REG_HISRE, 0xffffffff);
++	rtl_write_dword(rtlpriv, REG_HSISR, 0xffffffff);
+ 
+ 	/* Enable FW Beamformer Interrupt */
+ 	bytetmp = rtl_read_byte(rtlpriv, REG_FWIMR + 3);
+@@ -2257,6 +2261,7 @@
+ 	/* rtl_write_byte(rtlpriv, REG_C2HEVT_CLEAR, 0); */
+ 	/*enable system interrupt*/
+ 	rtl_write_dword(rtlpriv, REG_HSIMR, rtlpci->sys_irq_mask & 0xFFFFFFFF);
++	(void)rtl_read_dword(rtlpriv, REG_HIMR);
+ }
+ 
+ void rtl8821ae_disable_interrupt(struct ieee80211_hw *hw)
+@@ -2266,6 +2271,8 @@
+ 
+ 	rtl_write_dword(rtlpriv, REG_HIMR, IMR_DISABLED);
+ 	rtl_write_dword(rtlpriv, REG_HIMRE, IMR_DISABLED);
++	rtl_write_dword(rtlpriv, REG_HSIMR, 0);
++	(void)rtl_read_dword(rtlpriv, REG_HIMR);
+ 	rtlpci->irq_enabled = false;
+ 	/*synchronize_irq(rtlpci->pdev->irq);*/
+ }
+@@ -2428,7 +2435,7 @@
+ {
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+ 	struct rtl_pci *rtlpci = rtl_pcidev(rtl_pcipriv(hw));
+-	u32 hisr, hisre;
++	u32 hisr, hisre, hsisr;
+ 
+ 	hisr = rtl_read_dword(rtlpriv, ISR);
+ 	rtl_write_dword(rtlpriv, ISR, hisr);
+@@ -2437,6 +2444,11 @@
+ 	hisre = rtl_read_dword(rtlpriv, REG_HISRE);
+ 	rtl_write_dword(rtlpriv, REG_HISRE, hisre);
+ 	intvec->intb = hisre & rtlpci->irq_mask[1];
++
++	hsisr = rtl_read_dword(rtlpriv, REG_HSISR);
++	if (hsisr)
++		rtl_write_dword(rtlpriv, REG_HSISR, hsisr);
++	(void)rtl_read_dword(rtlpriv, ISR);
+ }
+ 
+ void rtl8821ae_set_beacon_related_registers(struct ieee80211_hw *hw)
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/trx.c
+@@ -904,7 +904,7 @@
+ 			set_rx_desc_buff_addr(pdesc, *(u32 *)val);
+ 			break;
+ 		case HW_DESC_RXPKT_LEN:
+-			set_rx_desc_pkt_len(pdesc, *(u32 *)val);
++			set_rx_desc_pkt_len(pdesc, *(u16 *)val);
+ 			break;
+ 		case HW_DESC_RXERO:
+ 			set_rx_desc_eor(pdesc, 1);

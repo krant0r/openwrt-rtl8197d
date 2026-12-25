@@ -1,0 +1,149 @@
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.c
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.c
+@@ -473,6 +473,7 @@
+ 		__le16 fc;
+ 		u8 tid;
+ 		u8 *entry;
++		u16 qmap;
+ 
+ 		if (rtlpriv->use_new_trx_flow)
+ 			entry = (u8 *)(&ring->buffer_desc[ring->idx]);
+@@ -533,6 +534,7 @@
+ 			rtlpriv->link_info.tidtx_inperiod[tid]++;
+ 
+ 		info = IEEE80211_SKB_CB(skb);
++		qmap = skb_get_queue_mapping(skb);
+ 
+ 		if (likely(!ieee80211_is_nullfunc(fc))) {
+ 			ieee80211_tx_info_clear_status(info);
+@@ -543,13 +545,10 @@
+ 			rtl_tx_ackqueue(hw, skb);
+ 		}
+ 
+-		if ((ring->entries - skb_queue_len(&ring->queue)) <= 4) {
+-			rtl_dbg(rtlpriv, COMP_ERR, DBG_DMESG,
+-				"more desc left, wake skb_queue@%d, ring->idx = %d, skb_queue_len = 0x%x\n",
+-				prio, ring->idx,
+-				skb_queue_len(&ring->queue));
+-
+-			ieee80211_wake_queue(hw, skb_get_queue_mapping(skb));
++		if (ieee80211_queue_stopped(hw, qmap) &&
++		    (ring->entries - skb_queue_len(&ring->queue)) >=
++		    (rtlpriv->use_new_trx_flow ? 96 : 16)) {
++			ieee80211_wake_queue(hw, qmap);
+ 		}
+ tx_status_ok:
+ 		skb = NULL;
+@@ -1650,12 +1649,15 @@
+ 	}
+ 
+ 	if (hw_queue != BEACON_QUEUE &&
+-	    rtlpriv->cfg->ops->get_available_desc &&
+-	    rtlpriv->cfg->ops->get_available_desc(hw, hw_queue) == 0) {
+-		rtl_dbg(rtlpriv, COMP_ERR, DBG_WARNING,
+-			"get_available_desc fail\n");
++	    ((ring->entries - skb_queue_len(&ring->queue)) <=
++	     (rtlpriv->use_new_trx_flow ? 32 : 2) ||
++	     (rtlpriv->cfg->ops->get_available_desc &&
++	      rtlpriv->cfg->ops->get_available_desc(hw, hw_queue) <=
++	      (rtlpriv->use_new_trx_flow ? 32 : 0)))) {
++		ieee80211_stop_queue(hw, skb_get_queue_mapping(skb));
+ 		spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
+-		return skb->len;
++		ieee80211_free_txskb(hw, skb);
++		return 0;
+ 	}
+ 
+ 	if (ieee80211_is_data(fc))
+@@ -1676,13 +1678,9 @@
+ 					    HW_DESC_OWN, &temp_one);
+ 	}
+ 
+-	if ((ring->entries - skb_queue_len(&ring->queue)) < 2 &&
++	if ((ring->entries - skb_queue_len(&ring->queue)) <
++	    (rtlpriv->use_new_trx_flow ? 64 : 8) &&
+ 	    hw_queue != BEACON_QUEUE) {
+-		rtl_dbg(rtlpriv, COMP_ERR, DBG_LOUD,
+-			"less desc left, stop skb_queue@%d, ring->idx = %d, idx = %d, skb_queue_len = 0x%x\n",
+-			 hw_queue, ring->idx, idx,
+-			 skb_queue_len(&ring->queue));
+-
+ 		ieee80211_stop_queue(hw, skb_get_queue_mapping(skb));
+ 	}
+ 
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -392,7 +392,10 @@
+ 	 * to decrypt it
+ 	 */
+ 	if (status->decrypted) {
+-		if ((!_ieee80211_is_robust_mgmt_frame(hdr)) &&
++		if (rtlpriv->mac80211.opmode != NL80211_IFTYPE_MESH_POINT &&
++		    !rtlpriv->cfg->mod_params->sw_crypto &&
++		    !rtlpriv->sec.use_sw_sec &&
++		    (!_ieee80211_is_robust_mgmt_frame(hdr)) &&
+ 		    (ieee80211_has_protected(hdr->frame_control)))
+ 			rx_status->flag |= RX_FLAG_DECRYPTED;
+ 		else
+@@ -670,7 +673,8 @@
+ 	if (mac->opmode == NL80211_IFTYPE_STATION) {
+ 		bw_40 = mac->bw_40;
+ 	} else if (mac->opmode == NL80211_IFTYPE_AP ||
+-		   mac->opmode == NL80211_IFTYPE_ADHOC) {
++		   mac->opmode == NL80211_IFTYPE_ADHOC ||
++		   mac->opmode == NL80211_IFTYPE_MESH_POINT) {
+ 		if (sta)
+ 			bw_40 = sta->deflink.ht_cap.cap &
+ 				IEEE80211_HT_CAP_SUP_WIDTH_20_40;
+@@ -1029,13 +1033,12 @@
+ 		else
+ 			ret = true;
+ 	} else if (write_point < read_point) {
+-		if (index > write_point && index < read_point)
++		if (index >= write_point && index < read_point)
+ 			ret = true;
+ 		else
+ 			ret = false;
+ 	} else {
+-		if (index != read_point)
+-			ret = true;
++		ret = true;
+ 	}
+ 
+ 	if (hw_queue == BEACON_QUEUE)
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -1560,6 +1560,8 @@
+ 		if (type != NL80211_IFTYPE_AP &&
+ 		    type != NL80211_IFTYPE_MESH_POINT)
+ 			rtl92ee_set_check_bssid(hw, true);
++		else if (type == NL80211_IFTYPE_MESH_POINT)
++			rtl92ee_set_check_bssid(hw, false);
+ 	} else {
+ 		rtl92ee_set_check_bssid(hw, false);
+ 	}
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/trx.c
+@@ -519,7 +519,10 @@
+ 	 * to decrypt it
+ 	 */
+ 	if (status->decrypted) {
+-		if ((!_ieee80211_is_robust_mgmt_frame(hdr)) &&
++		if (rtlpriv->mac80211.opmode != NL80211_IFTYPE_MESH_POINT &&
++		    !rtlpriv->cfg->mod_params->sw_crypto &&
++		    !rtlpriv->sec.use_sw_sec &&
++		    (!_ieee80211_is_robust_mgmt_frame(hdr)) &&
+ 		    (ieee80211_has_protected(hdr->frame_control)))
+ 			rx_status->flag |= RX_FLAG_DECRYPTED;
+ 		else
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
+@@ -2196,6 +2196,8 @@
+ 		if (type != NL80211_IFTYPE_AP &&
+ 		    type != NL80211_IFTYPE_MESH_POINT)
+ 			rtl8821ae_set_check_bssid(hw, true);
++		else if (type == NL80211_IFTYPE_MESH_POINT)
++			rtl8821ae_set_check_bssid(hw, false);
+ 	} else {
+ 		rtl8821ae_set_check_bssid(hw, false);
+ 	}

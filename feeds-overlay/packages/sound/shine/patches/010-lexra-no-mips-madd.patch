@@ -1,0 +1,11 @@
+Use portable C fixed-point multiply on MIPS I (Lexra lx5280 has no madd/msub).
+--- a/src/lib/types.h
++++ b/src/lib/types.h
+@@ -13,7 +13,7 @@
+ /* Include arch-specific instructions,
+  * when defined. */
+-#if defined(__mips__) && (__mips != 64)
++#if defined(__mips__) && (__mips != 64) && defined(__mips_isa_rev) && (__mips_isa_rev >= 2)
+ #include "mult_mips_gcc.h"
+ #elif defined(__arm__) && !defined(__thumb__)
+ #include "mult_sarm_gcc.h"

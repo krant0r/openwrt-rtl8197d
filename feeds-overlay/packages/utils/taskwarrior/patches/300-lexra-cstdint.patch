@@ -1,0 +1,11 @@
+diff -ruN pa/src/libshared/src/JSON.h pb/src/libshared/src/JSON.h
+--- pa/src/libshared/src/JSON.h	2026-12-24 18:27:29.723725729 +0300
++++ pb/src/libshared/src/JSON.h	2026-12-24 18:27:29.727725718 +0300
+@@ -27,6 +27,7 @@
+ #ifndef INCLUDED_JSON
+ #define INCLUDED_JSON
+ 
++#include <cstdint>
+ #include <map>
+ #include <vector>
+ #include <string>

@@ -1,0 +1,545 @@
+--- a/src/cmd/compile/internal/mips/ssa.go
++++ b/src/cmd/compile/internal/mips/ssa.go
+@@ -168,14 +168,24 @@
+ 		ssa.OpMIPSMULF,
+ 		ssa.OpMIPSMULD,
+ 		ssa.OpMIPSDIVF,
+-		ssa.OpMIPSDIVD,
+-		ssa.OpMIPSMUL:
++		ssa.OpMIPSDIVD:
+ 		p := s.Prog(v.Op.Asm())
+ 		p.From.Type = obj.TYPE_REG
+ 		p.From.Reg = v.Args[1].Reg()
+ 		p.Reg = v.Args[0].Reg()
+ 		p.To.Type = obj.TYPE_REG
+ 		p.To.Reg = v.Reg()
++	case ssa.OpMIPSMUL:
++		// Lexra RLX5281: use native MIPS-I MULT + MFLO instead of MIPS32 3-reg MUL
++		p := s.Prog(mips.AMUL)
++		p.From.Type = obj.TYPE_REG
++		p.From.Reg = v.Args[1].Reg()
++		p.Reg = v.Args[0].Reg()
++		p2 := s.Prog(mips.AMOVW)
++		p2.From.Type = obj.TYPE_REG
++		p2.From.Reg = mips.REG_LO
++		p2.To.Type = obj.TYPE_REG
++		p2.To.Reg = v.Reg()
+ 	case ssa.OpMIPSSGT,
+ 		ssa.OpMIPSSGTU:
+ 		p := s.Prog(v.Op.Asm())
+@@ -256,19 +266,33 @@
+ 		p.To.Type = obj.TYPE_REG
+ 		p.To.Reg = v.Reg()
+ 	case ssa.OpMIPSCMOVZ:
+-		p := s.Prog(v.Op.Asm())
++		// Lexra RLX5281: native BNE cond, R0, skip; MOVW src, dst (avoids MIPS32 MOVZ)
++		p := s.Prog(mips.ABNE)
+ 		p.From.Type = obj.TYPE_REG
+ 		p.From.Reg = v.Args[2].Reg()
+-		p.Reg = v.Args[1].Reg()
+-		p.To.Type = obj.TYPE_REG
+-		p.To.Reg = v.Reg()
++		p.Reg = mips.REGZERO
++		p.To.Type = obj.TYPE_BRANCH
++		p2 := s.Prog(mips.AMOVW)
++		p2.From.Type = obj.TYPE_REG
++		p2.From.Reg = v.Args[1].Reg()
++		p2.To.Type = obj.TYPE_REG
++		p2.To.Reg = v.Reg()
++		p3 := s.Prog(obj.ANOP)
++		p.To.SetTarget(p3)
+ 	case ssa.OpMIPSCMOVZzero:
+-		p := s.Prog(v.Op.Asm())
++		// Lexra RLX5281: native BNE cond, R0, skip; MOVW R0, dst
++		p := s.Prog(mips.ABNE)
+ 		p.From.Type = obj.TYPE_REG
+ 		p.From.Reg = v.Args[1].Reg()
+ 		p.Reg = mips.REGZERO
+-		p.To.Type = obj.TYPE_REG
+-		p.To.Reg = v.Reg()
++		p.To.Type = obj.TYPE_BRANCH
++		p2 := s.Prog(mips.AMOVW)
++		p2.From.Type = obj.TYPE_REG
++		p2.From.Reg = mips.REGZERO
++		p2.To.Type = obj.TYPE_REG
++		p2.To.Reg = v.Reg()
++		p3 := s.Prog(obj.ANOP)
++		p.To.SetTarget(p3)
+ 	case ssa.OpMIPSCMPEQF,
+ 		ssa.OpMIPSCMPEQD,
+ 		ssa.OpMIPSCMPGEF,
+--- a/src/cmd/compile/internal/ssagen/intrinsics.go
++++ b/src/cmd/compile/internal/ssagen/intrinsics.go
+@@ -906,7 +906,7 @@
+ 		func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+ 			return s.newValue1(ssa.OpCtz64, types.Types[types.TINT], args[0])
+ 		},
+-		sys.AMD64, sys.ARM64, sys.ARM, sys.Loong64, sys.S390X, sys.MIPS, sys.PPC64, sys.Wasm)
++		sys.AMD64, sys.ARM64, sys.ARM, sys.Loong64, sys.S390X, sys.PPC64, sys.Wasm)
+ 	addF("math/bits", "TrailingZeros64",
+ 		func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+ 			lo := s.newValue1(ssa.OpInt64Lo, types.Types[types.TUINT32], args[0])
+@@ -918,17 +918,17 @@
+ 		func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+ 			return s.newValue1(ssa.OpCtz32, types.Types[types.TINT], args[0])
+ 		},
+-		sys.AMD64, sys.I386, sys.ARM64, sys.ARM, sys.Loong64, sys.S390X, sys.MIPS, sys.PPC64, sys.Wasm)
++		sys.AMD64, sys.I386, sys.ARM64, sys.ARM, sys.Loong64, sys.S390X, sys.PPC64, sys.Wasm)
+ 	addF("math/bits", "TrailingZeros16",
+ 		func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+ 			return s.newValue1(ssa.OpCtz16, types.Types[types.TINT], args[0])
+ 		},
+-		sys.AMD64, sys.ARM, sys.ARM64, sys.I386, sys.MIPS, sys.Loong64, sys.PPC64, sys.S390X, sys.Wasm)
++		sys.AMD64, sys.ARM, sys.ARM64, sys.I386, sys.Loong64, sys.PPC64, sys.S390X, sys.Wasm)
+ 	addF("math/bits", "TrailingZeros8",
+ 		func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+ 			return s.newValue1(ssa.OpCtz8, types.Types[types.TINT], args[0])
+ 		},
+-		sys.AMD64, sys.ARM, sys.ARM64, sys.I386, sys.MIPS, sys.Loong64, sys.PPC64, sys.S390X, sys.Wasm)
++		sys.AMD64, sys.ARM, sys.ARM64, sys.I386, sys.Loong64, sys.PPC64, sys.S390X, sys.Wasm)
+ 
+ 	if cfg.goriscv64 >= 22 {
+ 		addF("math/bits", "TrailingZeros64",
+@@ -982,22 +982,22 @@
+ 		func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+ 			return s.newValue1(ssa.OpBitLen64, types.Types[types.TINT], args[0])
+ 		},
+-		sys.AMD64, sys.ARM, sys.ARM64, sys.Loong64, sys.MIPS, sys.PPC64, sys.S390X, sys.Wasm)
++		sys.AMD64, sys.ARM, sys.ARM64, sys.Loong64, sys.PPC64, sys.S390X, sys.Wasm)
+ 	addF("math/bits", "Len32",
+ 		func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+ 			return s.newValue1(ssa.OpBitLen32, types.Types[types.TINT], args[0])
+ 		},
+-		sys.AMD64, sys.ARM, sys.ARM64, sys.Loong64, sys.MIPS, sys.PPC64, sys.S390X, sys.Wasm)
++		sys.AMD64, sys.ARM, sys.ARM64, sys.Loong64, sys.PPC64, sys.S390X, sys.Wasm)
+ 	addF("math/bits", "Len16",
+ 		func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+ 			return s.newValue1(ssa.OpBitLen16, types.Types[types.TINT], args[0])
+ 		},
+-		sys.AMD64, sys.ARM, sys.ARM64, sys.Loong64, sys.MIPS, sys.PPC64, sys.S390X, sys.Wasm)
++		sys.AMD64, sys.ARM, sys.ARM64, sys.Loong64, sys.PPC64, sys.S390X, sys.Wasm)
+ 	addF("math/bits", "Len8",
+ 		func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+ 			return s.newValue1(ssa.OpBitLen8, types.Types[types.TINT], args[0])
+ 		},
+-		sys.AMD64, sys.ARM, sys.ARM64, sys.Loong64, sys.MIPS, sys.PPC64, sys.S390X, sys.Wasm)
++		sys.AMD64, sys.ARM, sys.ARM64, sys.Loong64, sys.PPC64, sys.S390X, sys.Wasm)
+ 
+ 	if cfg.goriscv64 >= 22 {
+ 		addF("math/bits", "Len64",
+--- a/src/cmd/internal/obj/mips/asm0.go
++++ b/src/cmd/internal/obj/mips/asm0.go
+@@ -1876,6 +1876,9 @@
+ 		return FPD(0, 4)
+ 
+ 	case ASYNC:
++		if c.ctxt.Arch.Family == sys.MIPS {
++			return 0 // NOP on single-core Lexra RLX5281
++		}
+ 		return OP(1, 7)
+ 	case ANOOP:
+ 		return 0
+--- a/src/runtime/memclr_mipsx.s
++++ b/src/runtime/memclr_mipsx.s
+@@ -6,16 +6,7 @@
+ 
+ #include "textflag.h"
+ 
+-#ifdef GOARCH_mips
+-#define MOVWHI  MOVWL
+-#define MOVWLO  MOVWR
+-#else
+-#define MOVWHI  MOVWR
+-#define MOVWLO  MOVWL
+-#endif
+-
+-// See memclrNoHeapPointers Go doc for important implementation constraints.
+-
++// Lexra RLX5281-safe memclrNoHeapPointers: no LWL/LWR/SWL/SWR.
+ // func memclrNoHeapPointers(ptr unsafe.Pointer, n uintptr)
+ TEXT runtime·memclrNoHeapPointers(SB),NOSPLIT,$0-8
+ 	MOVW	n+4(FP), R2
+@@ -28,11 +19,10 @@
+ ptr_align:
+ 	AND	$3, R1, R3
+ 	BEQ	R3, setup
+-	SUBU	R1, R0, R3
+-	AND	$3, R3		// R3 contains number of bytes needed to align ptr
+-	MOVWHI	R0, 0(R1)	// MOVWHI will write zeros up to next word boundary
+-	SUBU	R3, R2
+-	ADDU	R3, R1
++	MOVB	R0, 0(R1)
++	ADDU	$1, R1
++	ADDU	$-1, R2
++	JMP	ptr_align
+ 
+ setup:
+ 	AND	$31, R2, R6
+@@ -54,20 +44,16 @@
+ 	JMP	large
+ 
+ words:
+-	BEQ	R1, R5, tail
++	BEQ	R1, R5, small_zero
+ 	MOVW	R0, 0(R1)
+ 	ADDU	$4, R1
+ 	JMP	words
+ 
+-tail:
+-	BEQ	R1, R4, ret
+-	MOVWLO	R0, -1(R4)
+-
+-ret:
+-	RET
+-
+ small_zero:
+ 	BEQ	R1, R4, ret
+ 	MOVB	R0, 0(R1)
+ 	ADDU	$1, R1
+ 	JMP	small_zero
++
++ret:
++	RET
+--- a/src/runtime/memmove_mipsx.s
++++ b/src/runtime/memmove_mipsx.s
+@@ -6,58 +6,47 @@
+ 
+ #include "textflag.h"
+ 
+-#ifdef GOARCH_mips
+-#define MOVWHI  MOVWL
+-#define MOVWLO  MOVWR
+-#else
+-#define MOVWHI  MOVWR
+-#define MOVWLO  MOVWL
+-#endif
+-
+-// See memmove Go doc for important implementation constraints.
+-
++// Lexra RLX5281-safe memmove: no LWL/LWR/SWL/SWR.
++// Fast 32-byte unrolled word path when (to^from)&3 == 0; byte path when misaligned.
+ // func memmove(to, from unsafe.Pointer, n uintptr)
+ TEXT runtime·memmove(SB),NOSPLIT,$-0-12
+ 	MOVW	n+8(FP), R3
+ 	MOVW	from+4(FP), R2
+ 	MOVW	to+0(FP), R1
+ 
++	BEQ	R3, ret
+ 	ADDU	R3, R2, R4	// end pointer for source
+ 	ADDU	R3, R1, R5	// end pointer for destination
+ 
+-	// if destination is ahead of source, start at the end of the buffer and go backward.
++	// if destination is ahead of source, copy backward
+ 	SGTU	R1, R2, R6
+ 	BNE	R6, backward
+ 
+-	// if less than 4 bytes, use byte by byte copying
++	// forward copy: check if < 4 bytes or mutually misaligned
+ 	SGTU	$4, R3, R6
+-	BNE	R6, f_small_copy
++	BNE	R6, f_bytes
++	XOR	R1, R2, R6
++	AND	$3, R6
++	BNE	R6, f_bytes
+ 
+-	// align destination to 4 bytes
++f_align:
+ 	AND	$3, R1, R6
+-	BEQ	R6, f_dest_aligned
+-	SUBU	R1, R0, R6
+-	AND	$3, R6
+-	MOVWHI	0(R2), R7
+-	SUBU	R6, R3
+-	MOVWLO	3(R2), R7
+-	ADDU	R6, R2
+-	MOVWHI	R7, 0(R1)
+-	ADDU	R6, R1
++	BEQ	R6, f_aligned
++	MOVBU	0(R2), R7
++	MOVB	R7, 0(R1)
++	ADDU	$1, R2
++	ADDU	$1, R1
++	ADDU	$-1, R3
++	JMP	f_align
+ 
+-f_dest_aligned:
++f_aligned:
+ 	AND	$31, R3, R7
+ 	AND	$3, R3, R6
+-	SUBU	R7, R5, R7	// end pointer for 32-byte chunks
+-	SUBU	R6, R5, R6	// end pointer for 4-byte chunks
+-
+-	// if source is not aligned, use unaligned reads
+-	AND	$3, R2, R8
+-	BNE	R8, f_large_ua
++	SUBU	R7, R4, R7	// end of 32-byte chunks
++	SUBU	R6, R4, R6	// end of 4-byte chunks
+ 
+ f_large:
+-	BEQ	R1, R7, f_words
+-	ADDU	$32, R1
++	BEQ	R2, R7, f_words
+ 	MOVW	0(R2), R8
+ 	MOVW	4(R2), R9
+ 	MOVW	8(R2), R10
+@@ -66,112 +55,59 @@
+ 	MOVW	20(R2), R13
+ 	MOVW	24(R2), R14
+ 	MOVW	28(R2), R15
++	MOVW	R8, 0(R1)
++	MOVW	R9, 4(R1)
++	MOVW	R10, 8(R1)
++	MOVW	R11, 12(R1)
++	MOVW	R12, 16(R1)
++	MOVW	R13, 20(R1)
++	MOVW	R14, 24(R1)
++	MOVW	R15, 28(R1)
+ 	ADDU	$32, R2
+-	MOVW	R8, -32(R1)
+-	MOVW	R9, -28(R1)
+-	MOVW	R10, -24(R1)
+-	MOVW	R11, -20(R1)
+-	MOVW	R12, -16(R1)
+-	MOVW	R13, -12(R1)
+-	MOVW	R14, -8(R1)
+-	MOVW	R15, -4(R1)
++	ADDU	$32, R1
+ 	JMP	f_large
+ 
+ f_words:
+-	BEQ	R1, R6, f_tail
+-	ADDU	$4, R1
++	BEQ	R2, R6, f_bytes
+ 	MOVW	0(R2), R8
++	MOVW	R8, 0(R1)
+ 	ADDU	$4, R2
+-	MOVW	R8, -4(R1)
+-	JMP	f_words
+-
+-f_tail:
+-	BEQ	R1, R5, ret
+-	MOVWLO	-1(R4), R8
+-	MOVWLO	R8, -1(R5)
+-
+-ret:
+-	RET
+-
+-f_large_ua:
+-	BEQ	R1, R7, f_words_ua
+-	ADDU	$32, R1
+-	MOVWHI	0(R2), R8
+-	MOVWHI	4(R2), R9
+-	MOVWHI	8(R2), R10
+-	MOVWHI	12(R2), R11
+-	MOVWHI	16(R2), R12
+-	MOVWHI	20(R2), R13
+-	MOVWHI	24(R2), R14
+-	MOVWHI	28(R2), R15
+-	MOVWLO	3(R2), R8
+-	MOVWLO	7(R2), R9
+-	MOVWLO	11(R2), R10
+-	MOVWLO	15(R2), R11
+-	MOVWLO	19(R2), R12
+-	MOVWLO	23(R2), R13
+-	MOVWLO	27(R2), R14
+-	MOVWLO	31(R2), R15
+-	ADDU	$32, R2
+-	MOVW	R8, -32(R1)
+-	MOVW	R9, -28(R1)
+-	MOVW	R10, -24(R1)
+-	MOVW	R11, -20(R1)
+-	MOVW	R12, -16(R1)
+-	MOVW	R13, -12(R1)
+-	MOVW	R14, -8(R1)
+-	MOVW	R15, -4(R1)
+-	JMP	f_large_ua
+-
+-f_words_ua:
+-	BEQ	R1, R6, f_tail_ua
+-	MOVWHI	0(R2), R8
+ 	ADDU	$4, R1
+-	MOVWLO	3(R2), R8
+-	ADDU	$4, R2
+-	MOVW	R8, -4(R1)
+-	JMP	f_words_ua
+-
+-f_tail_ua:
+-	BEQ	R1, R5, ret
+-	MOVWHI	-4(R4), R8
+-	MOVWLO	-1(R4), R8
+-	MOVWLO	R8, -1(R5)
+-	JMP	ret
++	JMP	f_words
+ 
+-f_small_copy:
+-	BEQ	R1, R5, ret
+-	ADDU	$1, R1
+-	MOVB	0(R2), R6
++f_bytes:
++	BEQ	R2, R4, ret
++	MOVBU	0(R2), R8
++	MOVB	R8, 0(R1)
+ 	ADDU	$1, R2
+-	MOVB	R6, -1(R1)
+-	JMP	f_small_copy
++	ADDU	$1, R1
++	JMP	f_bytes
+ 
+ backward:
+ 	SGTU	$4, R3, R6
+-	BNE	R6, b_small_copy
++	BNE	R6, b_bytes
++	XOR	R4, R5, R6
++	AND	$3, R6
++	BNE	R6, b_bytes
+ 
++b_align:
+ 	AND	$3, R5, R6
+-	BEQ	R6, b_dest_aligned
+-	MOVWHI	-4(R4), R7
+-	SUBU	R6, R3
+-	MOVWLO	-1(R4), R7
+-	SUBU	R6, R4
+-	MOVWLO	R7, -1(R5)
+-	SUBU	R6, R5
++	BEQ	R6, b_aligned
++	ADDU	$-1, R4
++	ADDU	$-1, R5
++	MOVBU	0(R4), R7
++	MOVB	R7, 0(R5)
++	ADDU	$-1, R3
++	JMP	b_align
+ 
+-b_dest_aligned:
++b_aligned:
+ 	AND	$31, R3, R7
+ 	AND	$3, R3, R6
+-	ADDU	R7, R1, R7
+-	ADDU	R6, R1, R6
+-
+-	AND	$3, R4, R8
+-	BNE	R8, b_large_ua
++	ADDU	R7, R2, R7	// start of 32-byte chunks
++	ADDU	R6, R2, R6	// start of 4-byte chunks
+ 
+ b_large:
+-	BEQ	R5, R7, b_words
+-	ADDU	$-32, R5
++	BEQ	R4, R7, b_words
+ 	MOVW	-4(R4), R8
+ 	MOVW	-8(R4), R9
+ 	MOVW	-12(R4), R10
+@@ -180,81 +116,33 @@
+ 	MOVW	-24(R4), R13
+ 	MOVW	-28(R4), R14
+ 	MOVW	-32(R4), R15
++	MOVW	R8, -4(R5)
++	MOVW	R9, -8(R5)
++	MOVW	R10, -12(R5)
++	MOVW	R11, -16(R5)
++	MOVW	R12, -20(R5)
++	MOVW	R13, -24(R5)
++	MOVW	R14, -28(R5)
++	MOVW	R15, -32(R5)
+ 	ADDU	$-32, R4
+-	MOVW	R8, 28(R5)
+-	MOVW	R9, 24(R5)
+-	MOVW	R10, 20(R5)
+-	MOVW	R11, 16(R5)
+-	MOVW	R12, 12(R5)
+-	MOVW	R13, 8(R5)
+-	MOVW	R14, 4(R5)
+-	MOVW	R15, 0(R5)
++	ADDU	$-32, R5
+ 	JMP	b_large
+ 
+ b_words:
+-	BEQ	R5, R6, b_tail
+-	ADDU	$-4, R5
++	BEQ	R4, R6, b_bytes
+ 	MOVW	-4(R4), R8
++	MOVW	R8, -4(R5)
+ 	ADDU	$-4, R4
+-	MOVW	R8, 0(R5)
+-	JMP	b_words
+-
+-b_tail:
+-	BEQ	R5, R1, ret
+-	MOVWHI	0(R2), R8	// R2 and R1 have the same alignment so we don't need to load a whole word
+-	MOVWHI	R8, 0(R1)
+-	JMP	ret
+-
+-b_large_ua:
+-	BEQ	R5, R7, b_words_ua
+-	ADDU	$-32, R5
+-	MOVWHI	-4(R4), R8
+-	MOVWHI	-8(R4), R9
+-	MOVWHI	-12(R4), R10
+-	MOVWHI	-16(R4), R11
+-	MOVWHI	-20(R4), R12
+-	MOVWHI	-24(R4), R13
+-	MOVWHI	-28(R4), R14
+-	MOVWHI	-32(R4), R15
+-	MOVWLO	-1(R4), R8
+-	MOVWLO	-5(R4), R9
+-	MOVWLO	-9(R4), R10
+-	MOVWLO	-13(R4), R11
+-	MOVWLO	-17(R4), R12
+-	MOVWLO	-21(R4), R13
+-	MOVWLO	-25(R4), R14
+-	MOVWLO	-29(R4), R15
+-	ADDU	$-32, R4
+-	MOVW	R8, 28(R5)
+-	MOVW	R9, 24(R5)
+-	MOVW	R10, 20(R5)
+-	MOVW	R11, 16(R5)
+-	MOVW	R12, 12(R5)
+-	MOVW	R13, 8(R5)
+-	MOVW	R14, 4(R5)
+-	MOVW	R15, 0(R5)
+-	JMP	b_large_ua
+-
+-b_words_ua:
+-	BEQ	R5, R6, b_tail_ua
+-	MOVWHI	-4(R4), R8
+ 	ADDU	$-4, R5
+-	MOVWLO	-1(R4), R8
+-	ADDU	$-4, R4
+-	MOVW	R8, 0(R5)
+-	JMP	b_words_ua
+-
+-b_tail_ua:
+-	BEQ	R5, R1, ret
+-	MOVWHI	(R2), R8
+-	MOVWLO	3(R2), R8
+-	MOVWHI	R8, 0(R1)
+-	JMP ret
++	JMP	b_words
+ 
+-b_small_copy:
+-	BEQ	R5, R1, ret
+-	ADDU	$-1, R5
+-	MOVB	-1(R4), R6
++b_bytes:
++	BEQ	R4, R2, ret
+ 	ADDU	$-1, R4
+-	MOVB	R6, 0(R5)
+-	JMP	b_small_copy
++	ADDU	$-1, R5
++	MOVBU	0(R4), R8
++	MOVB	R8, 0(R5)
++	JMP	b_bytes
++
++ret:
++	RET
+--- a/src/cmd/go/internal/work/exec.go
++++ b/src/cmd/go/internal/work/exec.go
+@@ -2806,7 +2806,7 @@
+ 			return append(args, "-msoft-float")
+ 		}
+ 	case "mips", "mipsle":
+-		args := []string{"-mabi=32", "-march=mips32"}
++		args := []string{"-mabi=32"}
+ 		if cfg.GOMIPS == "hardfloat" {
+ 			return append(args, "-mhard-float", "-mfp32", "-mno-odd-spreg")
+ 		} else if cfg.GOMIPS == "softfloat" {

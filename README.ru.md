@@ -1,0 +1,155 @@
+# OpenWrt 25.12 для Realtek RTL8197D (Beeline Smart Box One и Smart Box N300)
+
+[English version](README.md)
+
+В этом репозитории собраны исходники, патчи, собственные пакеты и скрипты порта OpenWrt 25.12 для роутеров на Realtek RTL8197D / RTL8197DL с процессором Lexra RLX5281.
+
+## Поддерживаемые устройства
+
+| Устройство | SoC | CPU | RAM / flash | Wi-Fi |
+|---|---|---|---|---|
+| Beeline Smart Box One | Realtek RTL8197DL | Lexra RLX5281, MIPS-I big-endian, soft-float | 64 MiB DDR2 / 16 MiB SPI-NOR | RTL8192EE 2.4 ГГц и RTL8821AE 5 ГГц |
+| Beeline Smart Box N300 | Realtek RTL8197D | Lexra RLX5281, MIPS-I big-endian, soft-float | 64 MiB DDR2 / 16 MiB SPI-NOR | RTL8192CE 2.4 ГГц |
+
+У RLX5281 нет инструкций невыровненного доступа `lwl`, `lwr`, `swl` и `swr`, а также нет `rdhwr`. Тулчейн и эмуляция в ядре учитывают это ограничение.
+
+Базовый коммит OpenWrt: `b5d9aadbded572a880250b823718d247c4238c0a` (OpenWrt 25.12). Ядро: Linux 6.18.68. Готовые образы и пакеты: [https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/).
+
+## Возможности
+
+- OpenWrt 25.12 и Linux 6.18.68.
+- Нативный Lexra-тулчейн: binutils 2.45.1, GCC 15.2.0 и musl, а также патчи Go и Rust для RLX5281. Собранный код проверяется на отсутствие `lwl`/`lwr`/`swl`/`swr`.
+- 5-портовый DSA-драйвер (`kmod-rtl8196e-dsa`) для `lan1`–`lan4` и `wan`: аппаратные VLAN, FDB, счётчики MIB, mirroring, IGMP MDB, Pause и EEE, ingress policer, storm control и `BMCR_PDOWN`, чтобы `ip link set <port> down` физически выключал PHY.
+- `kmod-rtl8196e-dsa` встроен в образы и загружается автоматически. Тот же модуль опубликован отдельным `.apk`.
+- Аппаратный NAT ASIC. Измеренная скорость около 95–97 Мбит/с при загрузке CPU меньше 3%.
+- Mainline `mac80211` / `rtlwifi`, включая исправления RTL8192EE для big-endian MIPS и режима AP.
+- Дополнительный `podkop-vlessd`: VLESS-клиент на C11 и LuCI-приложение из пакетов podkop. В образ по умолчанию он не входит.
+- Factory-образы для стоковой прошивки Beeline, для варианта Smart Box One с загрузчиком D-Link DIR-815/AC и образы Realtek `cs6c`. Для обоих устройств есть `sysupgrade`.
+
+## Структура репозитория
+
+```
+README.md, README.ru.md   документация на английском и русском
+LICENSE                   GPL-2.0-only
+scripts/
+  setup-openwrt.sh        клонирование закреплённого коммита OpenWrt, наложение исходников, патчи и установка фидов
+  prepare-toolchain.sh    сборка Lexra-тулчейна
+  build.sh                сборка таргета, kmod-rtl8196e-dsa, sysupgrade и factory-образов
+  check-lexra.sh          проверка собранных ELF на lwl/lwr/swl/swr
+  make-factory-images.sh  повторная сборка образов из уже скомпилированного дерева
+target/linux/rtl8197d/    таргет, DTS, файлы ядра, сборщики образов
+target/linux/generic/     generic-патчи, hack, pending и config для Linux 6.18
+package/                  kmod-rtl8196e-dsa, podkop-vlessd, podkop-lexra, патчи ядра и Wi-Fi
+toolchain/                Lexra-патчи binutils, GCC 15 и musl
+feeds-overlay/packages/   Lexra-патчи Go, Rust и нескольких пакетов
+patches/                  отличия от закреплённого коммита OpenWrt и коммитов фидов
+configs/                  закреплённые коммиты, feeds и конфигурации сборки
+docs/                     план портирования и описание DSA с матрицей тестов
+.github/workflows/ci.yml  проверки на GitHub-hosted runner и полная сборка на self-hosted runner
+public-key.pem            открытый ключ репозитория пакетов
+```
+
+`patches/openwrt/0001-openwrt-rtl8197d-base.patch` — diff отслеживаемых файлов OpenWrt относительно `b5d9aadb`. В нём обновления упаковки ядра под Linux 6.18 и удаление старых generic-патчей 6.12.
+
+## Сборка из исходников
+
+Нужны обычные зависимости сборки OpenWrt: `build-essential`, `clang`, `flex`, `bison`, `gawk`, `gettext`, `git`, `libncurses-dev`, `libssl-dev`, `python3`, `rsync`, `unzip`, `wget`, `zlib1g-dev`, `file`, `swig`, `time`.
+
+```sh
+git clone https://github.com/veranson-cyber/openwrt-rtl8197d.git
+cd openwrt-rtl8197d
+scripts/setup-openwrt.sh
+scripts/prepare-toolchain.sh
+scripts/build.sh
+```
+
+`scripts/setup-openwrt.sh` клонирует OpenWrt на коммит из `configs/openwrt-commit.txt`, применяет `patches/openwrt/0001-openwrt-rtl8197d-base.patch`, копирует `target/`, `package/` и `toolchain/`, переключает фиды на коммиты из `configs/feeds.buildinfo`, применяет патчи фидов и копирует `feeds-overlay/`.
+
+`PROFILE` для `scripts/build.sh`:
+
+- `images` (по умолчанию): конфигурация опубликованных образов Smart Box.
+- `smartbox-one` или `smartbox-n300`: та же конфигурация. Оба устройства выбраны вместе.
+- `all`: конфигурация полной сборки пакетов.
+
+Образы появляются в `openwrt/bin/targets/rtl8197d/generic/`.
+
+Форматы factory собирает `target/linux/rtl8197d/image/Makefile` вместе с `mkcs6c.py`, `mksercomm.py`, `mkbeeline.py` и `mkdir815ac.py`. `scripts/make-factory-images.sh` повторяет этот шаг.
+
+После сборки `scripts/check-lexra.sh` дизассемблирует модули ядра и разделяемые библиотеки и завершается с ошибкой, если найдены `lwl`, `lwr`, `swl` или `swr`.
+
+## Прошивка
+
+Опубликованные файлы:
+
+- [Smart Box One sysupgrade](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-sysupgrade.bin)
+- [Smart Box One factory, сток Beeline](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-factory-beeline.img)
+- [Smart Box One factory, D-Link DIR-815/AC](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-factory-dir815ac.bin)
+- [Smart Box One factory, cs6c](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-factory-cs6c.bin)
+- [Smart Box N300 sysupgrade](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-n300-squashfs-sysupgrade.bin)
+- [Smart Box N300 factory, cs6c](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-n300-squashfs-factory-cs6c.bin)
+
+### Со стоковой прошивки Beeline (Smart Box One)
+
+Загрузите `factory-beeline.img` через страницу обновления прошивки стокового веб-интерфейса. Это контейнер веб-обновления Sercomm/Beeline вокруг образа OpenWrt.
+
+### С прошивки D-Link DIR-815/AC (Smart Box One)
+
+Загрузите `factory-dir815ac.bin` через страницу обновления прошивки веб-интерфейса DIR-815/AC.
+
+### Восстановление через загрузчик Realtek (cs6c)
+
+1. Подключите ПК к LAN-порту и задайте статический адрес `192.168.1.2/24`.
+2. Удерживайте Reset при включении питания около 5–10 секунд, пока TFTP-восстановление Realtek не начнёт отвечать на `192.168.1.6`.
+3. Загрузите `factory-cs6c.bin` в бинарном режиме:
+
+```sh
+tftp 192.168.1.6
+binary
+put openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-n300-squashfs-factory-cs6c.bin
+```
+
+Для Smart Box One используйте его `factory-cs6c.bin`.
+
+4. Дождитесь записи во flash и перезагрузки. Адрес LAN по умолчанию: `192.168.1.1`.
+
+### sysupgrade из OpenWrt
+
+```sh
+sysupgrade -n /tmp/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-sysupgrade.bin
+```
+
+Без `-n` текущая конфигурация сохраняется. На N300 используйте sysupgrade-образ N300.
+
+Репозиторий пакетов: `https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/`.
+
+## GitHub Actions
+
+`.github/workflows/ci.yml` запускает `lint-and-verify` на `ubuntu-latest` при push и pull request: `bash -n`, shellcheck, проверка структуры и поиск секретов.
+
+`build-openwrt` запускается только по `workflow_dispatch` на self-hosted runner с метками `self-hosted`, `linux`, `x64`, `openwrt-rtl8197d`. Он готовит дерево, собирает выбранный профиль и запускает `scripts/check-lexra.sh`.
+
+## Использованные проекты
+
+Указаны только проекты, которые действительно клонировались или упоминались при подготовке порта.
+
+- OpenWrt: [https://github.com/openwrt/openwrt](https://github.com/openwrt/openwrt)
+- Фид пакетов OpenWrt: [https://git.openwrt.org/feed/packages.git](https://git.openwrt.org/feed/packages.git)
+- LuCI: [https://git.openwrt.org/project/luci.git](https://git.openwrt.org/project/luci.git)
+- Фид routing: [https://git.openwrt.org/feed/routing.git](https://git.openwrt.org/feed/routing.git)
+- Фид telephony: [https://git.openwrt.org/feed/telephony.git](https://git.openwrt.org/feed/telephony.git)
+- Фид video: [https://github.com/openwrt/video](https://github.com/openwrt/video)
+- Linux: [https://github.com/torvalds/linux](https://github.com/torvalds/linux)
+- leon-wbr/openwrt-totolink-n302r — рецепт OpenWrt 25.12 + Linux 6.18 и патчи Lexra-тулчейна: [https://github.com/leon-wbr/openwrt-totolink-n302r](https://github.com/leon-wbr/openwrt-totolink-n302r)
+- jnilo1/rtl8196e-linux — платформа и драйверы Linux 6.18 для RTL819x: [https://github.com/jnilo1/rtl8196e-linux](https://github.com/jnilo1/rtl8196e-linux)
+- aerospeedsta/dsl2750u-linux — кэш/TLB RLX5281 и исправления rtlwifi для big-endian: [https://github.com/aerospeedsta/dsl2750u-linux](https://github.com/aerospeedsta/dsl2750u-linux)
+- ADCDS/linux-intelbras-iwe3000n-v1 — PCIe-контроллер RTL819x: [https://github.com/ADCDS/linux-intelbras-iwe3000n-v1](https://github.com/ADCDS/linux-intelbras-iwe3000n-v1)
+- hackpascal/lede-rtl8196c — поддержка таргета Realtek: [https://github.com/hackpascal/lede-rtl8196c](https://github.com/hackpascal/lede-rtl8196c)
+- Vyacheslav-S/openwrt-rtk819 — дерево OpenWrt на Realtek SDK для RTL819xD: [https://github.com/Vyacheslav-S/openwrt-rtk819](https://github.com/Vyacheslav-S/openwrt-rtk819)
+- crackcraft/openwrt-RTL819xD: [https://github.com/crackcraft/openwrt-RTL819xD](https://github.com/crackcraft/openwrt-RTL819xD)
+- st1cklett/Beeline-Smartbox-n300vpn: [https://github.com/st1cklett/Beeline-Smartbox-n300vpn](https://github.com/st1cklett/Beeline-Smartbox-n300vpn)
+- podkop: [https://github.com/itdoginfo/podkop](https://github.com/itdoginfo/podkop)
+- podkop-engine: [https://github.com/podkop-net/podkop-engine](https://github.com/podkop-net/podkop-engine)
+
+## Лицензия
+
+GPL-2.0-only, как у OpenWrt. См. [LICENSE](LICENSE).

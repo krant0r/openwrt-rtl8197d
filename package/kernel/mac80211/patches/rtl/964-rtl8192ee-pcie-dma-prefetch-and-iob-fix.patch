@@ -1,0 +1,115 @@
+--- a/drivers/net/wireless/realtek/rtlwifi/core.c
++++ b/drivers/net/wireless/realtek/rtlwifi/core.c
+@@ -1536,8 +1536,9 @@
+ 		return -ENOSPC;	/*User disabled HW-crypto */
+ 	}
+ 	/* Use sw-crypto for 802.11s mesh (4-addr + MGTK) and IBSS GTK */
+-	if (vif->type == NL80211_IFTYPE_MESH_POINT)
+-		return -ENOSPC;
++	if (vif->type == NL80211_IFTYPE_MESH_POINT &&
++	    !(key->flags & IEEE80211_KEY_FLAG_PAIRWISE))
++		return -EOPNOTSUPP;
+ 	if (vif->type == NL80211_IFTYPE_ADHOC &&
+ 	    !(key->flags & IEEE80211_KEY_FLAG_PAIRWISE))
+ 		return -ENOSPC;
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.c
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.c
+@@ -1525,6 +1525,8 @@
+ 	}
+ 	spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
+ 
++	ieee80211_wake_queues(hw);
++
+ 	return 0;
+ }
+ 
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -890,6 +890,13 @@
+ 
+ 	bytetmp = rtl_read_byte(rtlpriv, REG_PCIE_CTRL_REG + 3);
+ 	rtl_write_byte(rtlpriv, REG_PCIE_CTRL_REG + 3, bytetmp | 0xF7);
++	/*
++	 * Disable TX/RX DMA prefetch (REG_PCIE_CTRL2 0x03DB[7:6]) before DMA
++	 * starts, matching Realtek WlanHAL, to avoid pipelined MRd tags causing
++	 * malformed CplD / PCIe TXDMA hangs (0x03F3 bit 0) on RTL8197D RC.
++	 */
++	bytetmp = rtl_read_byte(rtlpriv, REG_PCIE_CTRL2);
++	rtl_write_byte(rtlpriv, REG_PCIE_CTRL2, bytetmp | BIT(7) | BIT(6));
+ 
+ 	rtl_write_dword(rtlpriv, REG_INT_MIG, 0);
+ 
+@@ -1380,7 +1387,8 @@
+ 	ppsc->rfpwr_state = ERFON;
+ 
+ 	rtlpriv->cfg->ops->set_hw_reg(hw, HW_VAR_ETHER_ADDR, mac->mac_addr);
+-	_rtl92ee_enable_aspm_back_door(hw);
++	if (ppsc->support_aspm)
++		_rtl92ee_enable_aspm_back_door(hw);
+ 	rtlpriv->intf_ops->enable_aspm(hw);
+ 
+ 	rtl92ee_bt_hw_init(hw);
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -392,7 +392,7 @@
+ 	 * to decrypt it
+ 	 */
+ 	if (status->decrypted) {
+-		if (rtlpriv->mac80211.opmode != NL80211_IFTYPE_MESH_POINT &&
++		if (!(rtlpriv->mac80211.opmode == NL80211_IFTYPE_MESH_POINT && is_multicast_ether_addr(hdr->addr1)) &&
+ 		    !rtlpriv->cfg->mod_params->sw_crypto &&
+ 		    !rtlpriv->sec.use_sw_sec &&
+ 		    (!_ieee80211_is_robust_mgmt_frame(hdr)) &&
+@@ -916,12 +916,19 @@
+ 				ring->cur_tx_rp = 0;
+ 				set_tx_buff_desc_own(pdesc, 1);
+ 				dma_wmb();
++#ifdef CONFIG_MIPS
++				iob();
++#endif
+ 				return;
+ 			}
+ 
+ 			/* make sure tx desc is available by caller */
+ 			ring->cur_tx_wp = ((ring->cur_tx_wp + 1) % max_tx_desc);
+ 
++			dma_wmb();
++#ifdef CONFIG_MIPS
++			iob();
++#endif
+ 			rtl_write_word(rtlpriv,
+ 				       get_desc_addr_fr_q_idx(q_idx),
+ 				       ring->cur_tx_wp);
+@@ -945,6 +952,10 @@
+ 						    ((u64)(*(dma_addr_t *)val)
+ 						    >> 32),
+ 						    dma64);
++			dma_wmb();
++#ifdef CONFIG_MIPS
++			iob();
++#endif
+ 			break;
+ 		case HW_DESC_RXERO:
+ 			set_rx_desc_eor(pdesc, 1);
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/trx.c
+@@ -519,7 +519,7 @@
+ 	 * to decrypt it
+ 	 */
+ 	if (status->decrypted) {
+-		if (rtlpriv->mac80211.opmode != NL80211_IFTYPE_MESH_POINT &&
++		if (!(rtlpriv->mac80211.opmode == NL80211_IFTYPE_MESH_POINT && is_multicast_ether_addr(hdr->addr1)) &&
+ 		    !rtlpriv->cfg->mod_params->sw_crypto &&
+ 		    !rtlpriv->sec.use_sw_sec &&
+ 		    (!_ieee80211_is_robust_mgmt_frame(hdr)) &&
+@@ -984,6 +984,10 @@
+ {
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+ 
++	dma_wmb();
++#ifdef CONFIG_MIPS
++	iob();
++#endif
+ 	if (hw_queue == BEACON_QUEUE) {
+ 		rtl_write_word(rtlpriv, REG_PCIE_CTRL_REG, BIT(4));
+ 	} else {

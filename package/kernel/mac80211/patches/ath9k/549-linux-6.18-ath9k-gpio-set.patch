@@ -1,0 +1,19 @@
+--- a/drivers/net/wireless/ath/ath9k/gpio.c
++++ b/drivers/net/wireless/ath/ath9k/gpio.c
+@@ -65,12 +65,14 @@ static int ath9k_gpio_pin_get(struct gpi
+ }
+ 
+ /* gpio_chip handler : set GPIO pin to value */
+-static void ath9k_gpio_pin_set(struct gpio_chip *chip, unsigned offset,
+-			       int value)
++static int ath9k_gpio_pin_set(struct gpio_chip *chip, unsigned offset,
++			      int value)
+ {
+ 	struct ath_softc *sc = gpiochip_get_data(chip);
+ 
+ 	ath9k_hw_set_gpio(sc->sc_ah, offset, value);
++
++	return 0;
+ }
+ 
+ /* register GPIO chip */

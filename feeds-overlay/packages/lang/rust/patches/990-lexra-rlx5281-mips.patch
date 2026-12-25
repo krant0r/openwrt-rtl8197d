@@ -1,0 +1,62 @@
+--- a/compiler/rustc_target/src/spec/targets/mips_unknown_linux_musl.rs
++++ b/compiler/rustc_target/src/spec/targets/mips_unknown_linux_musl.rs
+@@ -4,8 +4,8 @@
+ 
+ pub(crate) fn target() -> Target {
+     let mut base = base::linux_musl::opts();
+-    base.cpu = "mips32r2".into();
+-    base.features = "+mips32r2,+soft-float".into();
++    base.cpu = "mips2".into();
++    base.features = "+soft-float".into();
+     base.max_atomic_width = Some(32);
+     Target {
+         llvm_target: "mips-unknown-linux-musl".into(),
+--- a/src/llvm-project/llvm/lib/Target/Mips/MipsISelLowering.cpp
++++ b/src/llvm-project/llvm/lib/Target/Mips/MipsISelLowering.cpp
+@@ -2651,6 +2651,8 @@
+ 
+ SDValue MipsTargetLowering::lowerATOMIC_FENCE(SDValue Op,
+                                               SelectionDAG &DAG) const {
++  if (!Subtarget.hasMips32())
++    return Op.getOperand(0); // Single-core Lexra RLX5281: compiler barrier only, no SYNC trap
+   // FIXME: Need pseudo-fence for 'singlethread' fences
+   // FIXME: Set SType for weaker fences where supported/appropriate.
+   unsigned SType = 0;
+@@ -2773,6 +2775,12 @@
+       ((MemVT != MVT::i32) && (MemVT != MVT::i64)))
+     return SDValue();
+ 
++  // Lexra RLX5281 (mips1/mips2): no LWL/LWR; expand to native byte/halfword loads
++  if (!Subtarget.hasMips32()) {
++    auto [Val, Chain] = expandUnalignedLoad(LD, DAG);
++    return DAG.getMergeValues({Val, Chain}, SDLoc(LD));
++  }
++
+   bool IsLittle = Subtarget.isLittle();
+   EVT VT = Op.getValueType();
+   ISD::LoadExtType ExtType = LD->getExtensionType();
+@@ -2894,8 +2902,11 @@
+   // Lower unaligned integer stores.
+   if (!Subtarget.systemSupportsUnalignedAccess() &&
+       (SD->getAlign().value() < (MemVT.getSizeInBits() / 8)) &&
+-      ((MemVT == MVT::i32) || (MemVT == MVT::i64)))
++      ((MemVT == MVT::i32) || (MemVT == MVT::i64))) {
++    if (!Subtarget.hasMips32())
++      return expandUnalignedStore(SD, DAG);
+     return lowerUnalignedIntStore(SD, DAG, Subtarget.isLittle());
++  }
+ 
+   return lowerFP_TO_SINT_STORE(SD, DAG, Subtarget.isSingleFloat());
+ }
+--- a/src/llvm-project/llvm/lib/Target/Mips/MipsSEISelLowering.cpp
++++ b/src/llvm-project/llvm/lib/Target/Mips/MipsSEISelLowering.cpp
+@@ -494,7 +494,8 @@
+     if (Fast)
+       *Fast = 1;
+     return true;
+-  } else if (Subtarget.hasMips32r6()) {
++  } else if (Subtarget.hasMips32r6() || !Subtarget.hasMips32()) {
++    // Lexra RLX5281 (mips1/mips2): no LWL/LWR/SWL/SWR instructions
+     return false;
+   }
+ 

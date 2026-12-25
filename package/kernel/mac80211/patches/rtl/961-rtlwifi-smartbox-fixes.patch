@@ -1,0 +1,291 @@
+--- a/drivers/net/wireless/realtek/rtlwifi/core.c
++++ b/drivers/net/wireless/realtek/rtlwifi/core.c
+@@ -900,6 +900,41 @@
+ 	return 0;
+ }
+ 
++static void rtl_op_link_sta_rc_update(struct ieee80211_hw *hw,
++				      struct ieee80211_vif *vif,
++				      struct ieee80211_link_sta *link_sta,
++				      u32 changed)
++{
++	struct ieee80211_sta *sta = link_sta ? link_sta->sta : NULL;
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	struct rtl_hal *rtlhal = rtl_hal(rtl_priv(hw));
++	struct rtl_sta_info *sta_entry;
++
++	if (!sta)
++		return;
++
++	sta_entry = (struct rtl_sta_info *)sta->drv_priv;
++	if (rtlhal->current_bandtype == BAND_ON_2_4G) {
++		sta_entry->wireless_mode = WIRELESS_MODE_G;
++		if (sta->deflink.supp_rates[0] &&
++		    sta->deflink.supp_rates[0] <= 0xf)
++			sta_entry->wireless_mode = WIRELESS_MODE_B;
++		if (sta->deflink.ht_cap.ht_supported)
++			sta_entry->wireless_mode = WIRELESS_MODE_N_24G;
++		if (vif->type == NL80211_IFTYPE_ADHOC)
++			sta_entry->wireless_mode = WIRELESS_MODE_G;
++	} else if (rtlhal->current_bandtype == BAND_ON_5G) {
++		sta_entry->wireless_mode = WIRELESS_MODE_A;
++		if (sta->deflink.ht_cap.ht_supported)
++			sta_entry->wireless_mode = WIRELESS_MODE_N_5G;
++		if (sta->deflink.vht_cap.vht_supported)
++			sta_entry->wireless_mode = WIRELESS_MODE_AC_5G;
++		if (vif->type == NL80211_IFTYPE_ADHOC)
++			sta_entry->wireless_mode = WIRELESS_MODE_A;
++	}
++	rtlpriv->cfg->ops->update_rate_tbl(hw, sta, 0, true);
++}
++
+ static int rtl_op_sta_remove(struct ieee80211_hw *hw,
+ 				struct ieee80211_vif *vif,
+ 				struct ieee80211_sta *sta)
+@@ -1500,9 +1535,10 @@
+ 			"not open hw encryption\n");
+ 		return -ENOSPC;	/*User disabled HW-crypto */
+ 	}
+-	/* To support IBSS, use sw-crypto for GTK */
+-	if ((vif->type == NL80211_IFTYPE_ADHOC ||
+-	     vif->type == NL80211_IFTYPE_MESH_POINT) &&
++	/* Use sw-crypto for 802.11s mesh (4-addr + MGTK) and IBSS GTK */
++	if (vif->type == NL80211_IFTYPE_MESH_POINT)
++		return -ENOSPC;
++	if (vif->type == NL80211_IFTYPE_ADHOC &&
+ 	    !(key->flags & IEEE80211_KEY_FLAG_PAIRWISE))
+ 		return -ENOSPC;
+ 	rtl_dbg(rtlpriv, COMP_SEC, DBG_DMESG,
+@@ -1906,6 +1942,7 @@
+ 	.rfkill_poll = rtl_op_rfkill_poll,
+ 	.sta_add = rtl_op_sta_add,
+ 	.sta_remove = rtl_op_sta_remove,
++	.link_sta_rc_update = rtl_op_link_sta_rc_update,
+ 	.flush = rtl_op_flush,
+ 	.set_tim = rtl_op_set_tim,
+ };
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -2365,10 +2365,10 @@
+ 
+ 		if ((curtxbw_40mhz && b_curshortgi_40mhz) ||
+ 		    (!curtxbw_40mhz && b_curshortgi_20mhz)) {
+-			if (macid == 0)
+-				b_shortgi = true;
+-			else if (macid == 1)
++			if (macid == 1)
+ 				b_shortgi = false;
++			else
++				b_shortgi = true;
+ 		}
+ 		break;
+ 	default:
+@@ -2397,6 +2397,10 @@
+ 		ratr_index, ratr_bitmap, rate_mask[0], rate_mask[1],
+ 		rate_mask[2], rate_mask[3], rate_mask[4],
+ 		rate_mask[5], rate_mask[6]);
++	if (macid > 0) {
++		u8 msr_parm[3] = { RT_MEDIA_CONNECT, macid, macid };
++		rtl92ee_fill_h2c_cmd(hw, H2C_92E_MSRRPT, 3, msr_parm);
++	}
+ 	rtl92ee_fill_h2c_cmd(hw, H2C_92E_RA_MASK, 7, rate_mask);
+ 	_rtl92ee_set_bcn_ctrl_reg(hw, BIT(3), 0);
+ }
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/sw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/sw.c
+@@ -226,12 +226,12 @@
+ 
+ static struct rtl_mod_params rtl92ee_mod_params = {
+ 	.sw_crypto = false,
+-	.inactiveps = true,
++	.inactiveps = false,
+ 	.swctrl_lps = false,
+-	.fwctrl_lps = true,
+-	.msi_support = true,
++	.fwctrl_lps = false,
++	.msi_support = false,
+ 	.dma64 = false,
+-	.aspm_support = 1,
++	.aspm_support = 0,
+ 	.debug_level = 0,
+ 	.debug_mask = 0,
+ };
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
+@@ -486,7 +486,7 @@
+ 			break;
+ 		}
+ 	case HW_VAR_BASIC_RATE:{
+-			u16 b_rate_cfg = ((u16 *)val)[0];
++			u16 b_rate_cfg = (u16)(*(u32 *)val);
+ 			b_rate_cfg = b_rate_cfg & 0x15f;
+ 			rtl_write_word(rtlpriv, REG_RRSR, b_rate_cfg);
+ 			break;
+@@ -2108,7 +2108,8 @@
+ 		_rtl8821ae_stop_tx_beacon(hw);
+ 		_rtl8821ae_enable_bcn_sub_func(hw);
+ 	} else if (type == NL80211_IFTYPE_ADHOC ||
+-		type == NL80211_IFTYPE_AP) {
++		type == NL80211_IFTYPE_AP ||
++		type == NL80211_IFTYPE_MESH_POINT) {
+ 		_rtl8821ae_resume_tx_beacon(hw);
+ 		_rtl8821ae_disable_bcn_sub_func(hw);
+ 	} else {
+@@ -2125,6 +2126,7 @@
+ 			"Set Network type to NO LINK!\n");
+ 		break;
+ 	case NL80211_IFTYPE_ADHOC:
++	case NL80211_IFTYPE_MESH_POINT:
+ 		bt_msr |= MSR_ADHOC;
+ 		rtl_dbg(rtlpriv, COMP_INIT, DBG_TRACE,
+ 			"Set Network type to Ad Hoc!\n");
+@@ -2187,7 +2189,8 @@
+ 		return -EOPNOTSUPP;
+ 
+ 	if (rtlpriv->mac80211.link_state == MAC80211_LINKED) {
+-		if (type != NL80211_IFTYPE_AP)
++		if (type != NL80211_IFTYPE_AP &&
++		    type != NL80211_IFTYPE_MESH_POINT)
+ 			rtl8821ae_set_check_bssid(hw, true);
+ 	} else {
+ 		rtl8821ae_set_check_bssid(hw, false);
+@@ -2242,9 +2245,10 @@
+ 	if (rtlpci->int_clear)
+ 		rtl8821ae_clear_interrupt(hw);/*clear it here first*/
+ 
++	rtlpci->irq_enabled = true;
++	barrier();
+ 	rtl_write_dword(rtlpriv, REG_HIMR, rtlpci->irq_mask[0] & 0xFFFFFFFF);
+ 	rtl_write_dword(rtlpriv, REG_HIMRE, rtlpci->irq_mask[1] & 0xFFFFFFFF);
+-	rtlpci->irq_enabled = true;
+ 	/* there are some C2H CMDs have been sent before
+ 	system interrupt is enabled, e.g., C2H, CPWM.
+ 	*So we need to clear all C2H events that FW has
+@@ -2424,12 +2428,15 @@
+ {
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+ 	struct rtl_pci *rtlpci = rtl_pcidev(rtl_pcipriv(hw));
++	u32 hisr, hisre;
+ 
+-	intvec->inta = rtl_read_dword(rtlpriv, ISR) & rtlpci->irq_mask[0];
+-	rtl_write_dword(rtlpriv, ISR, intvec->inta);
+-
+-	intvec->intb = rtl_read_dword(rtlpriv, REG_HISRE) & rtlpci->irq_mask[1];
+-	rtl_write_dword(rtlpriv, REG_HISRE, intvec->intb);
++	hisr = rtl_read_dword(rtlpriv, ISR);
++	rtl_write_dword(rtlpriv, ISR, hisr);
++	intvec->inta = hisr & rtlpci->irq_mask[0];
++
++	hisre = rtl_read_dword(rtlpriv, REG_HISRE);
++	rtl_write_dword(rtlpriv, REG_HISRE, hisre);
++	intvec->intb = hisre & rtlpci->irq_mask[1];
+ }
+ 
+ void rtl8821ae_set_beacon_related_registers(struct ieee80211_hw *hw)
+@@ -2475,12 +2482,19 @@
+ 	rtl_dbg(rtlpriv, COMP_INTR, DBG_LOUD,
+ 		"add_msr:%x, rm_msr:%x\n", add_msr, rm_msr);
+ 
+-	if (add_msr)
+-		rtlpci->irq_mask[0] |= add_msr;
+-	if (rm_msr)
+-		rtlpci->irq_mask[0] &= (~rm_msr);
+-	rtl8821ae_disable_interrupt(hw);
+-	rtl8821ae_enable_interrupt(hw);
++	{
++		unsigned long flags;
++		spin_lock_irqsave(&rtlpriv->locks.irq_th_lock, flags);
++		if (add_msr) {
++			rtl_write_dword(rtlpriv, ISR, add_msr);
++			rtlpci->irq_mask[0] |= add_msr;
++		}
++		if (rm_msr)
++			rtlpci->irq_mask[0] &= (~rm_msr);
++		rtl8821ae_disable_interrupt(hw);
++		rtl8821ae_enable_interrupt(hw);
++		spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
++	}
+ }
+ 
+ static u8 _rtl8821ae_get_chnl_group(u8 chnl)
+@@ -3080,8 +3094,40 @@
+ 	if (!hwinfo)
+ 		return;
+ 
+-	if (rtl_get_hwinfo(hw, rtlpriv, HWSET_MAX_SIZE, hwinfo, params))
++	if (rtlefuse->autoload_failflag ||
++	    rtl_get_hwinfo(hw, rtlpriv, HWSET_MAX_SIZE, hwinfo, params)) {
++		if (rtlhal->hw_type == HARDWARE_TYPE_RTL8812AE) {
++			/* Unprogrammed EFUSE (RTL8812AR-VN with RFMD 4501
++			 * external 5 GHz PA/LNA, rfe_type=1).
++			 */
++			memset(hwinfo, 0xff, HWSET_MAX_SIZE);
++			rtlefuse->autoload_failflag = true;
++			rtlefuse->txpwr_fromeprom = false;
++			_rtl8821ae_read_txpower_info_from_hwpg(hw, true, hwinfo);
++			rtlhal->external_pa_2g = 0;
++			rtlhal->external_lna_2g = 0;
++			rtlhal->external_pa_5g = 1;
++			rtlhal->external_lna_5g = 1;
++			rtlhal->pa_type_5g = 0x03;
++			rtlhal->lna_type_5g = 0x88;
++			rtlhal->rfe_type = 1;
++			rtlpriv->btcoexist.btc_info.btcoexist = 0;
++			rtlpriv->btcoexist.btc_info.ant_num = ANT_X2;
++			rtlefuse->board_type = ODM_BOARD_DEFAULT |
++					       ODM_BOARD_EXT_PA_5G |
++					       ODM_BOARD_EXT_LNA_5G;
++			rtlhal->board_type = rtlefuse->board_type;
++			rtlefuse->eeprom_channelplan = 0x7F;
++			rtlefuse->channel_plan = 0x7F;
++			rtlefuse->crystalcap = 0x20;
++			rtlefuse->apk_thermalmeterignore = true;
++			rtlefuse->eeprom_thermalmeter = 0xff;
++			rtlefuse->thermalmeter[0] = 0xff;
++			rtlpriv->ledctl.led_opendrain = true;
++			pr_info("rtl8821ae: using RTL8812AR-VN HP defaults (rfe_type=1, extPA/LNA 5G)\n");
++		}
+ 		goto exit;
++	}
+ 
+ 	_rtl8821ae_read_txpower_info_from_hwpg(hw, rtlefuse->autoload_failflag,
+ 					       hwinfo);
+@@ -3241,7 +3287,8 @@
+ 		rtlefuse->autoload_failflag = false;
+ 		_rtl8821ae_read_adapter_info(hw, false);
+ 	} else {
+-		pr_err("Autoload ERR!!\n");
++		rtlefuse->autoload_failflag = true;
++		_rtl8821ae_read_adapter_info(hw, false);
+ 	}
+ 	/*hal_ReadRFType_8812A()*/
+ 	/* _rtl8821ae_hal_customized_behavior(hw); */
+@@ -3659,6 +3706,10 @@
+ 		 rate_mask[2], rate_mask[3],
+ 		 rate_mask[4], rate_mask[5],
+ 		 rate_mask[6]);
++	if (macid > 0) {
++		u8 msr_parm[3] = { RT_MEDIA_CONNECT, macid, macid };
++		rtl8821ae_fill_h2c_cmd(hw, H2C_8821AE_MSRRPT, 3, msr_parm);
++	}
+ 	rtl8821ae_fill_h2c_cmd(hw, H2C_8821AE_RA_MASK, 7, rate_mask);
+ 	_rtl8821ae_set_bcn_ctrl_reg(hw, BIT(3), 0);
+ }
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/sw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/sw.c
+@@ -278,11 +278,11 @@
+ 
+ static struct rtl_mod_params rtl8821ae_mod_params = {
+ 	.sw_crypto = false,
+-	.inactiveps = true,
++	.inactiveps = false,
+ 	.swctrl_lps = false,
+-	.fwctrl_lps = true,
+-	.msi_support = true,
+-	.aspm_support = 1,
++	.fwctrl_lps = false,
++	.msi_support = false,
++	.aspm_support = 0,
+ 	.int_clear = true,
+ 	.debug_level = 0,
+ 	.debug_mask = 0,

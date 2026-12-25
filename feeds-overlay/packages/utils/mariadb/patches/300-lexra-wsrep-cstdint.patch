@@ -1,0 +1,11 @@
+diff -ruN pa/wsrep-lib/include/wsrep/provider_options.hpp pb/wsrep-lib/include/wsrep/provider_options.hpp
+--- pa/wsrep-lib/include/wsrep/provider_options.hpp	2026-12-24 18:27:25.747736532 +0300
++++ pb/wsrep-lib/include/wsrep/provider_options.hpp	2026-12-24 18:27:25.751736521 +0300
+@@ -27,6 +27,7 @@
+ 
+ #include "provider.hpp"
+ 
++#include <cstdint>
+ #include <functional>
+ #include <map>
+ #include <memory>

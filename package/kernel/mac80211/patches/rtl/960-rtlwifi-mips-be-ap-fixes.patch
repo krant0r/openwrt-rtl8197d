@@ -1,0 +1,608 @@
+--- a/drivers/net/wireless/realtek/rtlwifi/core.c
++++ b/drivers/net/wireless/realtek/rtlwifi/core.c
+@@ -1029,13 +1029,12 @@
+ 				/*start hw beacon interrupt. */
+ 				/*rtlpriv->cfg->ops->set_bcn_reg(hw); */
+ 				mac->beacon_enabled = 1;
+-				rtlpriv->cfg->ops->update_interrupt_mask(hw,
+-						rtlpriv->cfg->maps
+-						[RTL_IBSS_INT_MASKS], 0);
+-
+ 				if (rtlpriv->cfg->ops->linked_set_reg)
+ 					rtlpriv->cfg->ops->linked_set_reg(hw);
+ 				send_beacon_frame(hw, vif);
++				rtlpriv->cfg->ops->update_interrupt_mask(hw,
++						rtlpriv->cfg->maps
++						[RTL_IBSS_INT_MASKS], 0);
+ 			}
+ 		}
+ 		if ((changed & BSS_CHANGED_BEACON_ENABLED &&
+--- a/drivers/net/wireless/realtek/rtlwifi/efuse.c
++++ b/drivers/net/wireless/realtek/rtlwifi/efuse.c
+@@ -5,6 +5,7 @@
+ #include "efuse.h"
+ #include "pci.h"
+ #include <linux/export.h>
++#include <linux/unaligned.h>
+ 
+ static const u8 PGPKT_DATA_SIZE = 8;
+ static const int EFUSE_MAX_SIZE = 512;
+@@ -1226,7 +1227,6 @@
+ 	struct rtl_pci_priv *rtlpcipriv = rtl_pcipriv(hw);
+ 	struct device *dev = &rtlpcipriv->dev.pdev->dev;
+ 	u16 eeprom_id;
+-	u16 i, usvalue;
+ 
+ 	switch (rtlefuse->epromtype) {
+ 	case EEPROM_BOOT_EFUSE:
+@@ -1247,7 +1247,7 @@
+ 	RT_PRINT_DATA(rtlpriv, COMP_INIT, DBG_DMESG, "MAP",
+ 		      hwinfo, max_size);
+ 
+-	eeprom_id = *((u16 *)&hwinfo[0]);
++	eeprom_id = get_unaligned_le16(&hwinfo[0]);
+ 	if (eeprom_id != params[0]) {
+ 		rtl_dbg(rtlpriv, COMP_ERR, DBG_WARNING,
+ 			"EEPROM ID(%#x) is invalid!!\n", eeprom_id);
+@@ -1260,10 +1260,10 @@
+ 	if (rtlefuse->autoload_failflag)
+ 		return 1;
+ 
+-	rtlefuse->eeprom_vid = *(u16 *)&hwinfo[params[1]];
+-	rtlefuse->eeprom_did = *(u16 *)&hwinfo[params[2]];
+-	rtlefuse->eeprom_svid = *(u16 *)&hwinfo[params[3]];
+-	rtlefuse->eeprom_smid = *(u16 *)&hwinfo[params[4]];
++	rtlefuse->eeprom_vid = get_unaligned_le16(&hwinfo[params[1]]);
++	rtlefuse->eeprom_did = get_unaligned_le16(&hwinfo[params[2]]);
++	rtlefuse->eeprom_svid = get_unaligned_le16(&hwinfo[params[3]]);
++	rtlefuse->eeprom_smid = get_unaligned_le16(&hwinfo[params[4]]);
+ 	rtl_dbg(rtlpriv, COMP_INIT, DBG_LOUD,
+ 		"EEPROMId = 0x%4x\n", eeprom_id);
+ 	rtl_dbg(rtlpriv, COMP_INIT, DBG_LOUD,
+@@ -1275,14 +1275,11 @@
+ 	rtl_dbg(rtlpriv, COMP_INIT, DBG_LOUD,
+ 		"EEPROM SMID = 0x%4x\n", rtlefuse->eeprom_smid);
+ 
+-	for (i = 0; i < 6; i += 2) {
+-		usvalue = *(u16 *)&hwinfo[params[5] + i];
+-		*((u16 *)(&rtlefuse->dev_addr[i])) = usvalue;
+-	}
++	memcpy(rtlefuse->dev_addr, &hwinfo[params[5]], sizeof(rtlefuse->dev_addr));
+ 	rtl_dbg(rtlpriv, COMP_INIT, DBG_DMESG, "%pM\n", rtlefuse->dev_addr);
+ 
+ 	rtlefuse->eeprom_channelplan = *&hwinfo[params[6]];
+-	rtlefuse->eeprom_version = *(u16 *)&hwinfo[params[7]];
++	rtlefuse->eeprom_version = get_unaligned_le16(&hwinfo[params[7]]);
+ 	rtlefuse->txpwr_fromeprom = true;
+ 	rtlefuse->eeprom_oemid = *&hwinfo[params[8]];
+ 
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.c
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.c
+@@ -809,8 +809,7 @@
+ new_trx_end:
+ 		if (rtlpriv->use_new_trx_flow) {
+ 			rtlpci->rx_ring[hw_queue].next_rx_rp += 1;
+-			rtlpci->rx_ring[hw_queue].next_rx_rp %=
+-					RTL_PCI_MAX_RX_COUNT;
++			rtlpci->rx_ring[hw_queue].next_rx_rp %= rtlpci->rxringcount;
+ 
+ 			rx_remained_cnt--;
+ 			rtl_write_word(rtlpriv, 0x3B4,
+@@ -870,17 +869,31 @@
+ 	rtlpriv->cfg->ops->interrupt_recognized(hw, &intvec);
+ 
+ 	/*Shared IRQ or HW disappeared */
+-	if (!intvec.inta || intvec.inta == 0xffff)
++	if ((!intvec.inta && !intvec.intb) || intvec.inta == 0xffffffff)
+ 		goto done;
+ 
+ 	/*<1> beacon related */
+-	if (intvec.inta & rtlpriv->cfg->maps[RTL_IMR_TBDOK])
++	if (intvec.inta & rtlpriv->cfg->maps[RTL_IMR_TBDOK]) {
+ 		rtl_dbg(rtlpriv, COMP_INTR, DBG_TRACE,
+ 			"beacon ok interrupt!\n");
++		if (rtlpriv->use_new_trx_flow &&
++		    rtlpci->tx_ring[BEACON_QUEUE].buffer_desc) {
++			rtlpci->tx_ring[BEACON_QUEUE].buffer_desc[0].dword[0] &=
++				cpu_to_le32(~BIT(31));
++			dma_wmb();
++		}
++	}
+ 
+-	if (unlikely(intvec.inta & rtlpriv->cfg->maps[RTL_IMR_TBDER]))
++	if (unlikely(intvec.inta & rtlpriv->cfg->maps[RTL_IMR_TBDER])) {
+ 		rtl_dbg(rtlpriv, COMP_INTR, DBG_TRACE,
+ 			"beacon err interrupt!\n");
++		if (rtlpriv->use_new_trx_flow &&
++		    rtlpci->tx_ring[BEACON_QUEUE].buffer_desc) {
++			rtlpci->tx_ring[BEACON_QUEUE].buffer_desc[0].dword[0] &=
++				cpu_to_le32(~BIT(31));
++			dma_wmb();
++		}
++	}
+ 
+ 	if (intvec.inta & rtlpriv->cfg->maps[RTL_IMR_BDOK])
+ 		rtl_dbg(rtlpriv, COMP_INTR, DBG_TRACE, "beacon interrupt!\n");
+@@ -888,6 +901,12 @@
+ 	if (intvec.inta & rtlpriv->cfg->maps[RTL_IMR_BCNINT]) {
+ 		rtl_dbg(rtlpriv, COMP_INTR, DBG_TRACE,
+ 			"prepare beacon for interrupt!\n");
++		if (rtlpriv->use_new_trx_flow &&
++		    rtlpci->tx_ring[BEACON_QUEUE].buffer_desc) {
++			rtlpci->tx_ring[BEACON_QUEUE].buffer_desc[0].dword[0] &=
++				cpu_to_le32(~BIT(31));
++			dma_wmb();
++		}
+ 		tasklet_schedule(&rtlpriv->works.irq_prepare_bcn_tasklet);
+ 	}
+ 
+@@ -1033,28 +1052,36 @@
+ 	struct rtl_tcb_desc tcb_desc;
+ 	/*This is for new trx flow*/
+ 	struct rtl_tx_buffer_desc *pbuffer_desc = NULL;
++	unsigned long flags;
+ 	u8 temp_one = 1;
+ 	u8 *entry;
+ 
++	spin_lock_irqsave(&rtlpriv->locks.irq_th_lock, flags);
++	if (!mac->vif || !mac->beacon_enabled) {
++		spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
++		return;
++	}
++
+ 	memset(&tcb_desc, 0, sizeof(struct rtl_tcb_desc));
+ 	ring = &rtlpci->tx_ring[BEACON_QUEUE];
+-	pskb = __skb_dequeue(&ring->queue);
+ 	if (rtlpriv->use_new_trx_flow)
+-		entry = (u8 *)(&ring->buffer_desc[ring->idx]);
++		entry = (u8 *)(&ring->buffer_desc[0]);
+ 	else
+-		entry = (u8 *)(&ring->desc[ring->idx]);
+-	if (pskb) {
++		entry = (u8 *)(&ring->desc[0]);
++	while ((pskb = __skb_dequeue(&ring->queue)) != NULL) {
+ 		dma_unmap_single(&rtlpci->pdev->dev,
+ 				 rtlpriv->cfg->ops->get_desc(hw, (u8 *)entry,
+ 						true, HW_DESC_TXBUFF_ADDR),
+ 				 pskb->len, DMA_TO_DEVICE);
+-		kfree_skb(pskb);
++		dev_kfree_skb_any(pskb);
+ 	}
+ 
+ 	/*NB: the beacon data buffer must be 32-bit aligned. */
+ 	pskb = ieee80211_beacon_get(hw, mac->vif, 0);
+-	if (!pskb)
++	if (!pskb) {
++		spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
+ 		return;
++	}
+ 	hdr = rtl_get_hdr(pskb);
+ 	info = IEEE80211_SKB_CB(pskb);
+ 	pdesc = &ring->desc[0];
+@@ -1068,13 +1095,14 @@
+ 	__skb_queue_tail(&ring->queue, pskb);
+ 
+ 	if (rtlpriv->use_new_trx_flow) {
+-		temp_one = 4;
++		temp_one = BEACON_QUEUE;
+ 		rtlpriv->cfg->ops->set_desc(hw, (u8 *)pbuffer_desc, true,
+ 					    HW_DESC_OWN, (u8 *)&temp_one);
+ 	} else {
+ 		rtlpriv->cfg->ops->set_desc(hw, (u8 *)pdesc, true, HW_DESC_OWN,
+ 					    &temp_one);
+ 	}
++	spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
+ }
+ 
+ static void _rtl_pci_init_trx_var(struct ieee80211_hw *hw)
+@@ -1108,7 +1136,9 @@
+ 		rtlpci->txringcount[BE_QUEUE] = RT_TXDESC_NUM_BE_QUEUE;
+ 
+ 	rtlpci->rxbuffersize = 9100;	/*2048/1024; */
+-	rtlpci->rxringcount = RTL_PCI_MAX_RX_COUNT;	/*64; */
++	/* Private QEMU-only probe. Do not use as a device configuration. */
++	rtlpci->rxringcount = rtlhal->hw_type == HARDWARE_TYPE_RTL8192EE ?
++		64 : RTL_PCI_MAX_RX_COUNT;
+ }
+ 
+ static void _rtl_pci_init_struct(struct ieee80211_hw *hw,
+@@ -1582,7 +1612,19 @@
+ 			idx = (ring->idx + skb_queue_len(&ring->queue)) %
+ 			      ring->entries;
+ 	} else {
++		struct sk_buff *old_bcn;
++		u8 *entry = rtlpriv->use_new_trx_flow ?
++			    (u8 *)(&ring->buffer_desc[0]) :
++			    (u8 *)(&ring->desc[0]);
++
+ 		idx = 0;
++		while ((old_bcn = __skb_dequeue(&ring->queue)) != NULL) {
++			dma_unmap_single(&rtlpci->pdev->dev,
++					 rtlpriv->cfg->ops->get_desc(hw, entry,
++						true, HW_DESC_TXBUFF_ADDR),
++					 old_bcn->len, DMA_TO_DEVICE);
++			dev_kfree_skb_any(old_bcn);
++		}
+ 	}
+ 
+ 	pdesc = &ring->desc[idx];
+@@ -1604,7 +1646,8 @@
+ 		}
+ 	}
+ 
+-	if (rtlpriv->cfg->ops->get_available_desc &&
++	if (hw_queue != BEACON_QUEUE &&
++	    rtlpriv->cfg->ops->get_available_desc &&
+ 	    rtlpriv->cfg->ops->get_available_desc(hw, hw_queue) == 0) {
+ 		rtl_dbg(rtlpriv, COMP_ERR, DBG_WARNING,
+ 			"get_available_desc fail\n");
+@@ -1621,8 +1664,10 @@
+ 	__skb_queue_tail(&ring->queue, skb);
+ 
+ 	if (rtlpriv->use_new_trx_flow) {
+-		rtlpriv->cfg->ops->set_desc(hw, (u8 *)pdesc, true,
+-					    HW_DESC_OWN, &hw_queue);
++		rtlpriv->cfg->ops->set_desc(hw,
++					    (hw_queue == BEACON_QUEUE) ?
++					    (u8 *)ptx_bd_desc : (u8 *)pdesc,
++					    true, HW_DESC_OWN, &hw_queue);
+ 	} else {
+ 		rtlpriv->cfg->ops->set_desc(hw, (u8 *)pdesc, true,
+ 					    HW_DESC_OWN, &temp_one);
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.h
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.h
+@@ -242,34 +242,34 @@
+ #endif /* CONFIG_PM_SLEEP */
+ static inline u8 pci_read8_sync(struct rtl_priv *rtlpriv, u32 addr)
+ {
+-	return readb((u8 __iomem *)rtlpriv->io.pci_mem_start + addr);
++	return __raw_readb((u8 __iomem *)rtlpriv->io.pci_mem_start + addr);
+ }
+ 
+ static inline u16 pci_read16_sync(struct rtl_priv *rtlpriv, u32 addr)
+ {
+-	return readw((u8 __iomem *)rtlpriv->io.pci_mem_start + addr);
++	return __raw_readw((u8 __iomem *)rtlpriv->io.pci_mem_start + addr);
+ }
+ 
+ static inline u32 pci_read32_sync(struct rtl_priv *rtlpriv, u32 addr)
+ {
+-	return readl((u8 __iomem *)rtlpriv->io.pci_mem_start + addr);
++	return __raw_readl((u8 __iomem *)rtlpriv->io.pci_mem_start + addr);
+ }
+ 
+ static inline void pci_write8_async(struct rtl_priv *rtlpriv, u32 addr, u8 val)
+ {
+-	writeb(val, (u8 __iomem *)rtlpriv->io.pci_mem_start + addr);
++	__raw_writeb(val, (u8 __iomem *)rtlpriv->io.pci_mem_start + addr);
+ }
+ 
+ static inline void pci_write16_async(struct rtl_priv *rtlpriv,
+ 				     u32 addr, u16 val)
+ {
+-	writew(val, (u8 __iomem *)rtlpriv->io.pci_mem_start + addr);
++	__raw_writew(val, (u8 __iomem *)rtlpriv->io.pci_mem_start + addr);
+ }
+ 
+ static inline void pci_write32_async(struct rtl_priv *rtlpriv,
+ 				     u32 addr, u32 val)
+ {
+-	writel(val, (u8 __iomem *)rtlpriv->io.pci_mem_start + addr);
++	__raw_writel(val, (u8 __iomem *)rtlpriv->io.pci_mem_start + addr);
+ }
+ 
+ static inline u16 calc_fifo_space(u16 rp, u16 wp, u16 size)
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ce/sw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ce/sw.c
+@@ -254,7 +254,7 @@
+ 	.maps[EFUSE_PWC_EV12V] = PWC_EV12V,
+ 	.maps[EFUSE_FEN_ELDR] = FEN_ELDR,
+ 	.maps[EFUSE_LOADER_CLK_EN] = LOADER_CLK_EN,
+-	.maps[EFUSE_ANA8M] = EFUSE_ANA8M,
++	.maps[EFUSE_ANA8M] = ANA8M,
+ 	.maps[EFUSE_HWSET_MAX_SIZE] = HWSET_MAX_SIZE,
+ 	.maps[EFUSE_MAX_SECTION_MAP] = EFUSE_MAX_SECTION,
+ 	.maps[EFUSE_REAL_CONTENT_SIZE] = EFUSE_REAL_CONTENT_LEN,
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192c/fw_common.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192c/fw_common.c
+@@ -139,10 +139,18 @@
+ 	if (!rtlhal->pfirmware)
+ 		return 1;
+ 
++	fwsize = rtlhal->fwsize;
++	if (fwsize < sizeof(u16))
++		return -EINVAL;
++	if (rtlpriv->max_fw_size < 0 ||
++	    fwsize > (u32)rtlpriv->max_fw_size)
++		return -EINVAL;
++
+ 	pfwheader = (struct rtlwifi_firmware_header *)rtlhal->pfirmware;
+ 	pfwdata = (u8 *)rtlhal->pfirmware;
+-	fwsize = rtlhal->fwsize;
+ 	if (IS_FW_HEADER_EXIST(pfwheader)) {
++		if (fwsize <= sizeof(struct rtlwifi_firmware_header))
++			return -EINVAL;
+ 		rtl_dbg(rtlpriv, COMP_FW, DBG_DMESG,
+ 			"Firmware Version(%d), Signature(%#x),Size(%d)\n",
+ 			pfwheader->version, pfwheader->signature,
+@@ -162,7 +170,7 @@
+ 	if (err)
+ 		pr_err("Firmware is not ready to run!\n");
+ 
+-	return 0;
++	return err;
+ }
+ EXPORT_SYMBOL(rtl92c_download_fw);
+ 
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -419,7 +419,7 @@
+ 			rtl_write_byte(rtlpriv, (REG_MACID + idx), val[idx]);
+ 		break;
+ 	case HW_VAR_BASIC_RATE:{
+-		u16 b_rate_cfg = ((u16 *)val)[0];
++		u16 b_rate_cfg = (u16)(*(u32 *)val);
+ 
+ 		b_rate_cfg = b_rate_cfg & 0x15f;
+ 		b_rate_cfg |= 0x01;
+@@ -776,6 +776,14 @@
+ 		return false;
+ 	}
+ 
++	rtl_write_byte(rtlpriv, REG_AFE_XTAL_CTRL,
++		       rtl_read_byte(rtlpriv, REG_AFE_XTAL_CTRL) | 0x01);
++	rtl_write_word(rtlpriv, REG_AFE_CTRL4, 0x002a);
++	rtl_write_byte(rtlpriv, REG_AFE_CTRL2, 0x05);
++	dwordtmp = rtl_read_dword(rtlpriv, REG_AFE_CTRL4);
++	dwordtmp &= ~BIT(21);
++	rtl_write_dword(rtlpriv, REG_AFE_CTRL4, dwordtmp);
++
+ 	/* Release MAC IO register reset */
+ 	bytetmp = rtl_read_byte(rtlpriv, REG_CR);
+ 	bytetmp = 0xff;
+@@ -917,7 +925,7 @@
+ 		       TX_DESC_NUM_92E | ((RTL8192EE_SEG_NUM << 12) & 0x3000));
+ 	/*Rx*/
+ 	rtl_write_word(rtlpriv, REG_RX_RXBD_NUM,
+-		       RX_DESC_NUM_92E |
++		       rtlpci->rxringcount |
+ 		       ((RTL8192EE_SEG_NUM << 13) & 0x6000) | 0x8000);
+ 
+ 	rtl_write_dword(rtlpriv, REG_TSFTIMER_HCI, 0XFFFFFFFF);
+@@ -1305,11 +1313,6 @@
+ 
+ 	rtl_write_byte(rtlpriv, 0x577, 0x03);
+ 
+-	/*for Crystal 40 Mhz setting */
+-	rtl_write_byte(rtlpriv, REG_AFE_CTRL4, 0x2A);
+-	rtl_write_byte(rtlpriv, REG_AFE_CTRL4 + 1, 0x00);
+-	rtl_write_byte(rtlpriv, REG_AFE_CTRL2, 0x83);
+-
+ 	/*Forced the antenna b to wifi */
+ 	if (rtlpriv->btcoexist.btc_info.btcoexist == 1) {
+ 		rtl_write_byte(rtlpriv, 0x64, 0);
+@@ -1419,6 +1422,14 @@
+ 	rtl92ee_dm_init(hw);
+ 
+ 	rtl_write_dword(rtlpriv, 0x4fc, 0);
++	rtl_set_rfreg(hw, RF90_PATH_A, 0x00, RFREG_OFFSET_MASK, 0x33e70);
++	rtl_set_rfreg(hw, RF90_PATH_B, 0x00, RFREG_OFFSET_MASK, 0x33e70);
++	rtl_set_bbreg(hw, 0xc50, MASKBYTE0, 0x20);
++	rtl_set_bbreg(hw, 0xc58, MASKBYTE0, 0x20);
++	rtl_write_byte(rtlpriv, 0x64, 0x00);
++	rtl_write_byte(rtlpriv, 0x65, 0x01);
++	rtl_write_word(rtlpriv, REG_RXFLTMAP0, 0xffff);
++	rtl_write_word(rtlpriv, REG_RXFLTMAP1, 0xffff);
+ 
+ 	rtl_dbg(rtlpriv, COMP_INIT, DBG_LOUD,
+ 		"end of Rtl8192EE hw init %x\n", err);
+@@ -1586,9 +1597,10 @@
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+ 	struct rtl_pci *rtlpci = rtl_pcidev(rtl_pcipriv(hw));
+ 
++	rtlpci->irq_enabled = true;
++	barrier();
+ 	rtl_write_dword(rtlpriv, REG_HIMR, rtlpci->irq_mask[0] & 0xFFFFFFFF);
+ 	rtl_write_dword(rtlpriv, REG_HIMRE, rtlpci->irq_mask[1] & 0xFFFFFFFF);
+-	rtlpci->irq_enabled = true;
+ }
+ 
+ void rtl92ee_disable_interrupt(struct ieee80211_hw *hw)
+@@ -1675,12 +1687,15 @@
+ {
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+ 	struct rtl_pci *rtlpci = rtl_pcidev(rtl_pcipriv(hw));
++	u32 hisr, hisre;
+ 
+-	intvec->inta = rtl_read_dword(rtlpriv, ISR) & rtlpci->irq_mask[0];
+-	rtl_write_dword(rtlpriv, ISR, intvec->inta);
+-
+-	intvec->intb = rtl_read_dword(rtlpriv, REG_HISRE) & rtlpci->irq_mask[1];
+-	rtl_write_dword(rtlpriv, REG_HISRE, intvec->intb);
++	hisr = rtl_read_dword(rtlpriv, ISR);
++	rtl_write_dword(rtlpriv, ISR, hisr);
++	intvec->inta = hisr & rtlpci->irq_mask[0];
++
++	hisre = rtl_read_dword(rtlpriv, REG_HISRE);
++	rtl_write_dword(rtlpriv, REG_HISRE, hisre);
++	intvec->intb = hisre & rtlpci->irq_mask[1];
+ }
+ 
+ void rtl92ee_set_beacon_related_registers(struct ieee80211_hw *hw)
+@@ -1692,13 +1707,15 @@
+ 
+ 	bcn_interval = mac->beacon_interval;
+ 	atim_window = 2;	/*FIX MERGE */
+-	rtl92ee_disable_interrupt(hw);
+ 	rtl_write_word(rtlpriv, REG_ATIMWND, atim_window);
+ 	rtl_write_word(rtlpriv, REG_BCN_INTERVAL, bcn_interval);
+ 	rtl_write_word(rtlpriv, REG_BCNTCFG, 0x660f);
+ 	rtl_write_byte(rtlpriv, REG_RXTSF_OFFSET_CCK, 0x18);
+ 	rtl_write_byte(rtlpriv, REG_RXTSF_OFFSET_OFDM, 0x18);
+ 	rtl_write_byte(rtlpriv, 0x606, 0x30);
++	rtl_write_byte(rtlpriv, REG_DRVERLYINT, 0x05);
++	rtl_write_byte(rtlpriv, REG_BCNDMATIM, 0x02);
++	rtl_write_byte(rtlpriv, REG_BCN_MAX_ERR, 0xff);
+ 	rtlpci->reg_bcn_ctrl_val |= BIT(3);
+ 	rtl_write_byte(rtlpriv, REG_BCN_CTRL, (u8)rtlpci->reg_bcn_ctrl_val);
+ }
+@@ -1719,16 +1736,21 @@
+ {
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+ 	struct rtl_pci *rtlpci = rtl_pcidev(rtl_pcipriv(hw));
++	unsigned long flags;
+ 
+ 	rtl_dbg(rtlpriv, COMP_INTR, DBG_LOUD,
+ 		"add_msr:%x, rm_msr:%x\n", add_msr, rm_msr);
+ 
+-	if (add_msr)
++	spin_lock_irqsave(&rtlpriv->locks.irq_th_lock, flags);
++	if (add_msr) {
++		rtl_write_dword(rtlpriv, ISR, add_msr);
+ 		rtlpci->irq_mask[0] |= add_msr;
++	}
+ 	if (rm_msr)
+ 		rtlpci->irq_mask[0] &= (~rm_msr);
+ 	rtl92ee_disable_interrupt(hw);
+ 	rtl92ee_enable_interrupt(hw);
++	spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
+ }
+ 
+ static __always_inline u8 _rtl92ee_get_chnl_group(u8 chnl)
+@@ -2363,8 +2385,6 @@
+ 
+ 	rtl_dbg(rtlpriv, COMP_RATR, DBG_DMESG,
+ 		"ratr_bitmap :%x\n", ratr_bitmap);
+-	*(u32 *)&rate_mask = (ratr_bitmap & 0x0fffffff) |
+-				       (ratr_index << 28);
+ 	rate_mask[0] = macid;
+ 	rate_mask[1] = ratr_index | (b_shortgi ? 0x80 : 0x00);
+ 	rate_mask[2] = curtxbw_40mhz | ((!update_bw) << 3);
+@@ -2544,20 +2564,11 @@
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+ 	u8 value;
+ 
+-	if (!auto_load_fail) {
+-		value = hwinfo[EEPROM_RF_BOARD_OPTION_92E];
+-		if (((value & 0xe0) >> 5) == 0x1)
+-			rtlpriv->btcoexist.btc_info.btcoexist = 1;
+-		else
+-			rtlpriv->btcoexist.btc_info.btcoexist = 0;
+-
+-		rtlpriv->btcoexist.btc_info.bt_type = BT_RTL8192E;
+-		rtlpriv->btcoexist.btc_info.ant_num = ANT_X2;
+-	} else {
+-		rtlpriv->btcoexist.btc_info.btcoexist = 1;
+-		rtlpriv->btcoexist.btc_info.bt_type = BT_RTL8192E;
+-		rtlpriv->btcoexist.btc_info.ant_num = ANT_X1;
+-	}
++	/* DSL-2750U has no Bluetooth; avoid BTCoex hijacking the RF switch. */
++	rtlpriv->btcoexist.btc_info.btcoexist = 0;
++	rtlpriv->btcoexist.btc_info.bt_type = BT_RTL8192E;
++	rtlpriv->btcoexist.btc_info.ant_num = ANT_X2;
++	(void)value;
+ }
+ 
+ void rtl92ee_bt_reg_init(struct ieee80211_hw *hw)
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/phy.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/phy.c
+@@ -157,6 +157,9 @@
+ 		   (newoffset << 23) | BLSSIREADEDGE;
+ 	rtl_set_bbreg(hw, RFPGA0_XA_HSSIPARAMETER2, MASKDWORD,
+ 		      tmplong & (~BLSSIREADEDGE));
++	if (rfpath != RF90_PATH_A)
++		rtl_set_bbreg(hw, pphyreg->rfhssi_para2, MASKDWORD,
++			      tmplong2 & (~BLSSIREADEDGE));
+ 	rtl_set_bbreg(hw, pphyreg->rfhssi_para2, MASKDWORD, tmplong2);
+ 	udelay(20);
+ 	if (rfpath == RF90_PATH_A)
+@@ -230,7 +233,7 @@
+ 
+ 	rtstatus = _rtl92ee_phy_bb8192ee_config_parafile(hw);
+ 
+-	crystal_cap = rtlpriv->efuse.eeprom_crystalcap & 0x3F;
++	crystal_cap = rtlpriv->efuse.crystalcap & 0x3F;
+ 	rtl_set_bbreg(hw, REG_MAC_PHY_CTRL, 0xFFF000,
+ 		      (crystal_cap | (crystal_cap << 6)));
+ 	return rtstatus;
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/sw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/sw.c
+@@ -89,7 +89,6 @@
+ 				  RCR_HTC_LOC_CTRL		|
+ 				  RCR_AMF			|
+ 				  RCR_ACF			|
+-				  RCR_ACRC32			|
+ 				  RCR_AB			|
+ 				  RCR_AM			|
+ 				  RCR_APM			|
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -476,13 +476,14 @@
+ 		write_point = (u16)(tmp_4byte & 0x7ff);
+ 	}
+ 
++	if (read_point >= rtlpci->rxringcount || write_point >= rtlpci->rxringcount)
++		return 0;
+ 	if (read_point > 0)
+ 		start_rx = true;
+ 	if (!start_rx)
+ 		return 0;
+ 
+-	remind_cnt = calc_fifo_space(read_point, write_point,
+-				     RTL_PCI_MAX_RX_COUNT);
++	remind_cnt = calc_fifo_space(read_point, write_point, rtlpci->rxringcount);
+ 
+ 	if (remind_cnt == 0)
+ 		return 0;
+@@ -538,6 +539,9 @@
+ 	u16 current_tx_read_point, current_tx_write_point;
+ 	u32 tmp_4byte;
+ 
++	if (q_idx == BEACON_QUEUE)
++		return 1;
++
+ 	tmp_4byte = rtl_read_dword(rtlpriv,
+ 				   get_desc_addr_fr_q_idx(q_idx));
+ 	current_tx_read_point = (u16)((tmp_4byte >> 16) & 0x0fff);
+@@ -574,7 +578,8 @@
+ 	__le32 *tx_bd_desc = (__le32 *)tx_bd_desc8;
+ 
+ 	tx_page_size = 2;
+-	current_bd_desc = rtlpci->tx_ring[queue_index].cur_tx_wp;
++	current_bd_desc = (queue_index == BEACON_QUEUE) ? 0 :
++			  rtlpci->tx_ring[queue_index].cur_tx_wp;
+ 
+ 	total_packet_size = desc_size+pkt_len;
+ 
+@@ -826,6 +831,8 @@
+ 	    is_broadcast_ether_addr(ieee80211_get_DA(hdr))) {
+ 		set_tx_desc_bmc(pdesc, 1);
+ 	}
++	set_tx_desc_own(pdesc, 1);
++	dma_wmb();
+ 	rtl_dbg(rtlpriv, COMP_SEND, DBG_TRACE, "\n");
+ }
+ 
+@@ -904,6 +911,7 @@
+ 				ring->cur_tx_wp = 0;
+ 				ring->cur_tx_rp = 0;
+ 				set_tx_buff_desc_own(pdesc, 1);
++				dma_wmb();
+ 				return;
+ 			}
+ 
+@@ -1042,4 +1050,14 @@
+ 
+ void rtl92ee_tx_polling(struct ieee80211_hw *hw, u8 hw_queue)
+ {
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++
++	if (hw_queue == BEACON_QUEUE) {
++		rtl_write_word(rtlpriv, REG_PCIE_CTRL_REG,
++			       rtl_read_word(rtlpriv, REG_PCIE_CTRL_REG) &
++			       ~BIT(14));
++		rtl_write_byte(rtlpriv, REG_MGQ_TXBD_NUM + 3,
++			       rtl_read_byte(rtlpriv, REG_MGQ_TXBD_NUM + 3) |
++			       BIT(4));
++	}
+ }

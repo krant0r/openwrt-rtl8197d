@@ -1,0 +1,654 @@
+From: OpenWrt Lexra RLX5281 Port
+Subject: [PATCH] mips: native Lexra RLX5281 assembly optimization for SHA1, SHA256, and AES
+
+Lexra RLX5281 (big-endian MIPS-I, __mlexra) lacks the patented lwl/lwr/swl/swr
+unaligned load/store instructions as well as MIPS32r2 rotr/wsbh/ext/ins.
+Optimize OpenSSL's hand-tuned MIPS assembly for RLX5281 while keeping full
+assembly performance:
+- sha1-mips.pl: aligned 16-word lw fast path + shift-combine unaligned fallback
+- sha512-mips.pl (sha256): aligned lw fast path + shift-combine ring-buffer fallback
+- aes-mips.pl: native lw + shift/or T-table rotations (zero load-delay stalls)
+  and aligned lw/sw fast path + shift-combine/byte-store fallback for I/O and key setup
+
+--- a/crypto/sha/asm/sha1-mips.pl
++++ b/crypto/sha/asm/sha1-mips.pl
+@@ -142,10 +142,14 @@
+ 	rotr	$b,$b,2
+ 	addu	$e,$t0
+ #else
++#if !defined(__mlexra)
+ 	 lwl	@X[$j],$j*4+$MSB($inp)
++#endif
+ 	sll	$t0,$a,5	# $i
+ 	addu	$e,$K
++#if !defined(__mlexra)
+ 	 lwr	@X[$j],$j*4+$LSB($inp)
++#endif
+ 	srl	$t1,$a,27
+ 	addu	$e,$t0
+ 	xor	$t0,$c,$d
+@@ -392,6 +396,28 @@
+ 	lui	$K,0x5a82
+ 	lw	@X[0],($inp)
+ 	ori	$K,0x7999	# K_00_19
++#elif defined(__mlexra)
++	andi	$t0,$inp,3
++	bnez	$t0,.Lunaligned_sha1
++	lw	@X[0],0($inp)
++	lw	@X[1],4($inp)
++	lw	@X[2],8($inp)
++	lw	@X[3],12($inp)
++	lw	@X[4],16($inp)
++	lw	@X[5],20($inp)
++	lw	@X[6],24($inp)
++	lw	@X[7],28($inp)
++	lw	@X[8],32($inp)
++	lw	@X[9],36($inp)
++	lw	@X[10],40($inp)
++	lw	@X[11],44($inp)
++	lw	@X[12],48($inp)
++	lw	@X[13],52($inp)
++	lw	@X[14],56($inp)
++	lw	@X[15],60($inp)
++.Lsha1_loaded:
++	lui	$K,0x5a82
++	ori	$K,0x7999	# K_00_19
+ #else
+ 	lwl	@X[0],$MSB($inp)
+ 	lui	$K,0x5a82
+@@ -456,6 +482,80 @@
+ $code.=<<___;
+ 	jr	$ra
+ 	$PTR_ADD $sp,$FRAMESIZE*$SZREG
++#if defined(__mlexra)
++.align	4
++.Lunaligned_sha1:
++	.set	reorder
++	subu	$t1,$inp,$t0
++	sll	$t0,$t0,3
++	subu	$t2,$zero,$t0
++	lw	@X[0],0($t1)
++	lw	@X[1],4($t1)
++	lw	@X[2],8($t1)
++	lw	@X[3],12($t1)
++	lw	@X[4],16($t1)
++	lw	@X[5],20($t1)
++	lw	@X[6],24($t1)
++	lw	@X[7],28($t1)
++	lw	@X[8],32($t1)
++	lw	@X[9],36($t1)
++	lw	@X[10],40($t1)
++	lw	@X[11],44($t1)
++	lw	@X[12],48($t1)
++	lw	@X[13],52($t1)
++	lw	@X[14],56($t1)
++	lw	@X[15],60($t1)
++	lw	$t1,64($t1)
++	sllv	@X[0],@X[0],$t0
++	srlv	$K,@X[1],$t2
++	or	@X[0],@X[0],$K
++	sllv	@X[1],@X[1],$t0
++	srlv	$K,@X[2],$t2
++	or	@X[1],@X[1],$K
++	sllv	@X[2],@X[2],$t0
++	srlv	$K,@X[3],$t2
++	or	@X[2],@X[2],$K
++	sllv	@X[3],@X[3],$t0
++	srlv	$K,@X[4],$t2
++	or	@X[3],@X[3],$K
++	sllv	@X[4],@X[4],$t0
++	srlv	$K,@X[5],$t2
++	or	@X[4],@X[4],$K
++	sllv	@X[5],@X[5],$t0
++	srlv	$K,@X[6],$t2
++	or	@X[5],@X[5],$K
++	sllv	@X[6],@X[6],$t0
++	srlv	$K,@X[7],$t2
++	or	@X[6],@X[6],$K
++	sllv	@X[7],@X[7],$t0
++	srlv	$K,@X[8],$t2
++	or	@X[7],@X[7],$K
++	sllv	@X[8],@X[8],$t0
++	srlv	$K,@X[9],$t2
++	or	@X[8],@X[8],$K
++	sllv	@X[9],@X[9],$t0
++	srlv	$K,@X[10],$t2
++	or	@X[9],@X[9],$K
++	sllv	@X[10],@X[10],$t0
++	srlv	$K,@X[11],$t2
++	or	@X[10],@X[10],$K
++	sllv	@X[11],@X[11],$t0
++	srlv	$K,@X[12],$t2
++	or	@X[11],@X[11],$K
++	sllv	@X[12],@X[12],$t0
++	srlv	$K,@X[13],$t2
++	or	@X[12],@X[12],$K
++	sllv	@X[13],@X[13],$t0
++	srlv	$K,@X[14],$t2
++	or	@X[13],@X[13],$K
++	sllv	@X[14],@X[14],$t0
++	srlv	$K,@X[15],$t2
++	or	@X[14],@X[14],$K
++	sllv	@X[15],@X[15],$t0
++	srlv	$K,$t1,$t2
++	or	@X[15],@X[15],$K
++	b	.Lsha1_loaded
++#endif
+ .end	sha1_block_data_order
+ .rdata
+ .asciiz	"SHA1 for MIPS, CRYPTOGAMS by <appro\@openssl.org>"
+--- a/crypto/sha/asm/sha512-mips.pl
++++ b/crypto/sha/asm/sha512-mips.pl
+@@ -141,7 +141,7 @@
+ my ($T1,$tmp0,$tmp1,$tmp2)=(@X[4],@X[5],@X[6],@X[7]);
+ 
+ $code.=<<___ if ($i<15);
+-#if defined(_MIPS_ARCH_MIPS32R6) || defined(_MIPS_ARCH_MIPS64R6)
++#if defined(_MIPS_ARCH_MIPS32R6) || defined(_MIPS_ARCH_MIPS64R6) || defined(__mlexra)
+ 	${LD}	@X[1],`($i+1)*$SZ`($inp)
+ #else
+ 	${LD}l	@X[1],`($i+1)*$SZ+$MSB`($inp)
+@@ -375,6 +375,29 @@
+ .Loop:
+ #if defined(_MIPS_ARCH_MIPS32R6) || defined(_MIPS_ARCH_MIPS64R6)
+ 	${LD}	@X[0],($inp)
++#elif defined(__mlexra)
++	andi	@X[4],$inp,3
++	beqz	@X[4],.Lsha2_aligned
++	$REG_S	$inp,17*$SZ($sp)
++	subu	@X[5],$inp,@X[4]
++	sll	@X[4],@X[4],3
++	subu	@X[6],$zero,@X[4]
++	move	@X[7],$sp
++	addiu	@X[8],$sp,64
++	lw	@X[9],0(@X[5])
++.Lsha2_unaligned_loop:
++	lw	@X[10],4(@X[5])
++	sllv	@X[9],@X[9],@X[4]
++	srlv	@X[11],@X[10],@X[6]
++	or	@X[9],@X[9],@X[11]
++	sw	@X[9],0(@X[7])
++	move	@X[9],@X[10]
++	addiu	@X[5],@X[5],4
++	addiu	@X[7],@X[7],4
++	bne	@X[7],@X[8],.Lsha2_unaligned_loop
++	move	$inp,$sp
++.Lsha2_aligned:
++	${LD}	@X[0],($inp)
+ #else
+ 	${LD}l	@X[0],$MSB($inp)
+ 	${LD}r	@X[0],$LSB($inp)
+@@ -383,6 +406,10 @@
+ for ($i=0;$i<16;$i++)
+ { &BODY_00_15($i,@V); unshift(@V,pop(@V)); push(@X,shift(@X)); }
+ $code.=<<___;
++#if defined(__mlexra)
++	bne	$inp,$sp,.L16_xx
++	$REG_L	$inp,17*$SZ($sp)
++#endif
+ 	b	.L16_xx
+ .align	4
+ .L16_xx:
+--- a/crypto/aes/asm/aes-mips.pl
++++ b/crypto/aes/asm/aes-mips.pl
+@@ -269,6 +269,28 @@
+ 	$PTR_ADD $i1,$Tbl
+ 	$PTR_ADD $i2,$Tbl
+ 	$PTR_ADD $i3,$Tbl
++#if defined(__mlexra)
++	lw	$t0,0($i0)		# Te1[s1>>16]
++	lw	$t1,0($i1)		# Te1[s2>>16]
++	lw	$t2,0($i2)		# Te1[s3>>16]
++	lw	$t3,0($i3)		# Te1[s0>>16]
++	srl	$i0,$t0,8
++	sll	$t0,$t0,24
++	or	$t0,$t0,$i0
++	_xtr	$i0,$s2,8-2
++	srl	$i1,$t1,8
++	sll	$t1,$t1,24
++	or	$t1,$t1,$i1
++	_xtr	$i1,$s3,8-2
++	srl	$i2,$t2,8
++	sll	$t2,$t2,24
++	or	$t2,$t2,$i2
++	_xtr	$i2,$s0,8-2
++	srl	$i3,$t3,8
++	sll	$t3,$t3,24
++	or	$t3,$t3,$i3
++	_xtr	$i3,$s1,8-2
++#else
+ 	lwl	$t0,3($i0)		# Te1[s1>>16]
+ 	lwl	$t1,3($i1)		# Te1[s2>>16]
+ 	lwl	$t2,3($i2)		# Te1[s3>>16]
+@@ -281,6 +303,7 @@
+ 	_xtr	$i2,$s0,8-2
+ 	lwr	$t3,2($i3)		# Te1[s0>>16]
+ 	_xtr	$i3,$s1,8-2
++#endif
+ 	and	$i0,0x3fc
+ 	and	$i1,0x3fc
+ 	and	$i2,0x3fc
+@@ -355,6 +378,57 @@
+ 	rotr	$t10,$t10,24
+ 	rotr	$t11,$t11,24
+ #else
++#if defined(__mlexra)
++	lw	$t4,0($i0)		# Te2[s2>>8]
++	lw	$t5,0($i1)		# Te2[s3>>8]
++	lw	$t6,0($i2)		# Te2[s0>>8]
++	lw	$t7,0($i3)		# Te2[s1>>8]
++	srl	$i0,$t4,16
++	sll	$t4,$t4,16
++	or	$t4,$t4,$i0
++	_xtr	$i0,$s3,0-2
++	srl	$i1,$t5,16
++	sll	$t5,$t5,16
++	or	$t5,$t5,$i1
++	_xtr	$i1,$s0,0-2
++	srl	$i2,$t6,16
++	sll	$t6,$t6,16
++	or	$t6,$t6,$i2
++	_xtr	$i2,$s1,0-2
++	srl	$i3,$t7,16
++	sll	$t7,$t7,16
++	or	$t7,$t7,$i3
++	_xtr	$i3,$s2,0-2
++
++	and	$i0,0x3fc
++	and	$i1,0x3fc
++	and	$i2,0x3fc
++	and	$i3,0x3fc
++	$PTR_ADD $i0,$Tbl
++	$PTR_ADD $i1,$Tbl
++	$PTR_ADD $i2,$Tbl
++	$PTR_ADD $i3,$Tbl
++	lw	$t8,0($i0)		# Te3[s3]
++	lw	$t9,0($i1)		# Te3[s0]
++	lw	$t10,0($i2)		# Te3[s1]
++	lw	$t11,0($i3)		# Te3[s2]
++	srl	$i0,$t8,24
++	sll	$t8,$t8,8
++	or	$t8,$t8,$i0
++	_xtr	$i0,$s0,24-2
++	srl	$i1,$t9,24
++	sll	$t9,$t9,8
++	or	$t9,$t9,$i1
++	_xtr	$i1,$s1,24-2
++	srl	$i2,$t10,24
++	sll	$t10,$t10,8
++	or	$t10,$t10,$i2
++	_xtr	$i2,$s2,24-2
++	srl	$i3,$t11,24
++	sll	$t11,$t11,8
++	or	$t11,$t11,$i3
++	_xtr	$i3,$s3,24-2
++#else
+ 	lwl	$t4,2($i0)		# Te2[s2>>8]
+ 	lwl	$t5,2($i1)		# Te2[s3>>8]
+ 	lwl	$t6,2($i2)		# Te2[s0>>8]
+@@ -388,6 +462,7 @@
+ 	_xtr	$i2,$s2,24-2
+ 	lwr	$t11,0($i3)		# Te3[s2]
+ 	_xtr	$i3,$s3,24-2
++#endif
+ 
+ 	and	$i0,0x3fc
+ 	and	$i1,0x3fc
+@@ -677,6 +752,36 @@
+ 	lw	$s1,4($inp)
+ 	lw	$s2,8($inp)
+ 	lw	$s3,12($inp)
++#elif defined(__mlexra)
++	andi	$i0,$inp,3
++	bnez	$i0,.Laes_enc_in_unaligned
++	lw	$s0,0($inp)
++	lw	$s1,4($inp)
++	lw	$s2,8($inp)
++	lw	$s3,12($inp)
++	b	.Laes_enc_in_done
++.Laes_enc_in_unaligned:
++	subu	$i1,$inp,$i0
++	sll	$i0,$i0,3
++	subu	$i2,$zero,$i0
++	lw	$s0,0($i1)
++	lw	$s1,4($i1)
++	lw	$s2,8($i1)
++	lw	$s3,12($i1)
++	lw	$i1,16($i1)
++	sllv	$s0,$s0,$i0
++	srlv	$i3,$s1,$i2
++	or	$s0,$s0,$i3
++	sllv	$s1,$s1,$i0
++	srlv	$i3,$s2,$i2
++	or	$s1,$s1,$i3
++	sllv	$s2,$s2,$i0
++	srlv	$i3,$s3,$i2
++	or	$s2,$s2,$i3
++	sllv	$s3,$s3,$i0
++	srlv	$i3,$i1,$i2
++	or	$s3,$s3,$i3
++.Laes_enc_in_done:
+ #else
+ 	lwl	$s0,0+$MSB($inp)
+ 	lwl	$s1,4+$MSB($inp)
+@@ -695,6 +800,44 @@
+ 	sw	$s1,4($out)
+ 	sw	$s2,8($out)
+ 	sw	$s3,12($out)
++#elif defined(__mlexra)
++	andi	$i0,$out,3
++	bnez	$i0,.Laes_enc_out_unaligned
++	sw	$s0,0($out)
++	sw	$s1,4($out)
++	sw	$s2,8($out)
++	sw	$s3,12($out)
++	b	.Laes_enc_out_done
++.Laes_enc_out_unaligned:
++	srl	$i0,$s0,24
++	sb	$i0,0($out)
++	srl	$i0,$s0,16
++	sb	$i0,1($out)
++	srl	$i0,$s0,8
++	sb	$i0,2($out)
++	sb	$s0,3($out)
++	srl	$i0,$s1,24
++	sb	$i0,4($out)
++	srl	$i0,$s1,16
++	sb	$i0,5($out)
++	srl	$i0,$s1,8
++	sb	$i0,6($out)
++	sb	$s1,7($out)
++	srl	$i0,$s2,24
++	sb	$i0,8($out)
++	srl	$i0,$s2,16
++	sb	$i0,9($out)
++	srl	$i0,$s2,8
++	sb	$i0,10($out)
++	sb	$s2,11($out)
++	srl	$i0,$s3,24
++	sb	$i0,12($out)
++	srl	$i0,$s3,16
++	sb	$i0,13($out)
++	srl	$i0,$s3,8
++	sb	$i0,14($out)
++	sb	$s3,15($out)
++.Laes_enc_out_done:
+ #else
+ 	swr	$s0,0+$LSB($out)
+ 	swr	$s1,4+$LSB($out)
+@@ -873,6 +1016,28 @@
+ 	$PTR_ADD $i1,$Tbl
+ 	$PTR_ADD $i2,$Tbl
+ 	$PTR_ADD $i3,$Tbl
++#if defined(__mlexra)
++	lw	$t0,0($i0)		# Td1[s3>>16]
++	lw	$t1,0($i1)		# Td1[s0>>16]
++	lw	$t2,0($i2)		# Td1[s1>>16]
++	lw	$t3,0($i3)		# Td1[s2>>16]
++	srl	$i0,$t0,8
++	sll	$t0,$t0,24
++	or	$t0,$t0,$i0
++	_xtr	$i0,$s2,8-2
++	srl	$i1,$t1,8
++	sll	$t1,$t1,24
++	or	$t1,$t1,$i1
++	_xtr	$i1,$s3,8-2
++	srl	$i2,$t2,8
++	sll	$t2,$t2,24
++	or	$t2,$t2,$i2
++	_xtr	$i2,$s0,8-2
++	srl	$i3,$t3,8
++	sll	$t3,$t3,24
++	or	$t3,$t3,$i3
++	_xtr	$i3,$s1,8-2
++#else
+ 	lwl	$t0,3($i0)		# Td1[s3>>16]
+ 	lwl	$t1,3($i1)		# Td1[s0>>16]
+ 	lwl	$t2,3($i2)		# Td1[s1>>16]
+@@ -885,6 +1050,7 @@
+ 	_xtr	$i2,$s0,8-2
+ 	lwr	$t3,2($i3)		# Td1[s2>>16]
+ 	_xtr	$i3,$s1,8-2
++#endif
+ 	and	$i0,0x3fc
+ 	and	$i1,0x3fc
+ 	and	$i2,0x3fc
+@@ -958,6 +1124,57 @@
+ 	rotr	$t10,$t10,24
+ 	rotr	$t11,$t11,24
+ #else
++#if defined(__mlexra)
++	lw	$t4,0($i0)		# Td2[s2>>8]
++	lw	$t5,0($i1)		# Td2[s3>>8]
++	lw	$t6,0($i2)		# Td2[s0>>8]
++	lw	$t7,0($i3)		# Td2[s1>>8]
++	srl	$i0,$t4,16
++	sll	$t4,$t4,16
++	or	$t4,$t4,$i0
++	_xtr	$i0,$s1,0-2
++	srl	$i1,$t5,16
++	sll	$t5,$t5,16
++	or	$t5,$t5,$i1
++	_xtr	$i1,$s2,0-2
++	srl	$i2,$t6,16
++	sll	$t6,$t6,16
++	or	$t6,$t6,$i2
++	_xtr	$i2,$s3,0-2
++	srl	$i3,$t7,16
++	sll	$t7,$t7,16
++	or	$t7,$t7,$i3
++	_xtr	$i3,$s0,0-2
++
++	and	$i0,0x3fc
++	and	$i1,0x3fc
++	and	$i2,0x3fc
++	and	$i3,0x3fc
++	$PTR_ADD $i0,$Tbl
++	$PTR_ADD $i1,$Tbl
++	$PTR_ADD $i2,$Tbl
++	$PTR_ADD $i3,$Tbl
++	lw	$t8,0($i0)		# Td3[s1]
++	lw	$t9,0($i1)		# Td3[s2]
++	lw	$t10,0($i2)		# Td3[s3]
++	lw	$t11,0($i3)		# Td3[s0]
++	srl	$i0,$t8,24
++	sll	$t8,$t8,8
++	or	$t8,$t8,$i0
++	_xtr	$i0,$s0,24-2
++	srl	$i1,$t9,24
++	sll	$t9,$t9,8
++	or	$t9,$t9,$i1
++	_xtr	$i1,$s1,24-2
++	srl	$i2,$t10,24
++	sll	$t10,$t10,8
++	or	$t10,$t10,$i2
++	_xtr	$i2,$s2,24-2
++	srl	$i3,$t11,24
++	sll	$t11,$t11,8
++	or	$t11,$t11,$i3
++	_xtr	$i3,$s3,24-2
++#else
+ 	lwl	$t4,2($i0)		# Td2[s2>>8]
+ 	lwl	$t5,2($i1)		# Td2[s3>>8]
+ 	lwl	$t6,2($i2)		# Td2[s0>>8]
+@@ -991,6 +1208,7 @@
+ 	_xtr	$i2,$s2,24-2
+ 	lwr	$t11,0($i3)		# Td3[s0]
+ 	_xtr	$i3,$s3,24-2
++#endif
+ 
+ 	and	$i0,0x3fc
+ 	and	$i1,0x3fc
+@@ -1277,6 +1495,36 @@
+ 	lw	$s1,4($inp)
+ 	lw	$s2,8($inp)
+ 	lw	$s3,12($inp)
++#elif defined(__mlexra)
++	andi	$i0,$inp,3
++	bnez	$i0,.Laes_dec_in_unaligned
++	lw	$s0,0($inp)
++	lw	$s1,4($inp)
++	lw	$s2,8($inp)
++	lw	$s3,12($inp)
++	b	.Laes_dec_in_done
++.Laes_dec_in_unaligned:
++	subu	$i1,$inp,$i0
++	sll	$i0,$i0,3
++	subu	$i2,$zero,$i0
++	lw	$s0,0($i1)
++	lw	$s1,4($i1)
++	lw	$s2,8($i1)
++	lw	$s3,12($i1)
++	lw	$i1,16($i1)
++	sllv	$s0,$s0,$i0
++	srlv	$i3,$s1,$i2
++	or	$s0,$s0,$i3
++	sllv	$s1,$s1,$i0
++	srlv	$i3,$s2,$i2
++	or	$s1,$s1,$i3
++	sllv	$s2,$s2,$i0
++	srlv	$i3,$s3,$i2
++	or	$s2,$s2,$i3
++	sllv	$s3,$s3,$i0
++	srlv	$i3,$i1,$i2
++	or	$s3,$s3,$i3
++.Laes_dec_in_done:
+ #else
+ 	lwl	$s0,0+$MSB($inp)
+ 	lwl	$s1,4+$MSB($inp)
+@@ -1295,6 +1543,44 @@
+ 	sw	$s1,4($out)
+ 	sw	$s2,8($out)
+ 	sw	$s3,12($out)
++#elif defined(__mlexra)
++	andi	$i0,$out,3
++	bnez	$i0,.Laes_dec_out_unaligned
++	sw	$s0,0($out)
++	sw	$s1,4($out)
++	sw	$s2,8($out)
++	sw	$s3,12($out)
++	b	.Laes_dec_out_done
++.Laes_dec_out_unaligned:
++	srl	$i0,$s0,24
++	sb	$i0,0($out)
++	srl	$i0,$s0,16
++	sb	$i0,1($out)
++	srl	$i0,$s0,8
++	sb	$i0,2($out)
++	sb	$s0,3($out)
++	srl	$i0,$s1,24
++	sb	$i0,4($out)
++	srl	$i0,$s1,16
++	sb	$i0,5($out)
++	srl	$i0,$s1,8
++	sb	$i0,6($out)
++	sb	$s1,7($out)
++	srl	$i0,$s2,24
++	sb	$i0,8($out)
++	srl	$i0,$s2,16
++	sb	$i0,9($out)
++	srl	$i0,$s2,8
++	sb	$i0,10($out)
++	sb	$s2,11($out)
++	srl	$i0,$s3,24
++	sb	$i0,12($out)
++	srl	$i0,$s3,16
++	sb	$i0,13($out)
++	srl	$i0,$s3,8
++	sb	$i0,14($out)
++	sb	$s3,15($out)
++.Laes_dec_out_done:
+ #else
+ 	swr	$s0,0+$LSB($out)
+ 	swr	$s1,4+$LSB($out)
+@@ -1358,6 +1644,36 @@
+ 	lw	$rk1,4($inp)
+ 	lw	$rk2,8($inp)
+ 	lw	$rk3,12($inp)
++#elif defined(__mlexra)
++	andi	$i0,$inp,3
++	bnez	$i0,.Laes_rk128_unaligned
++	lw	$rk0,0($inp)
++	lw	$rk1,4($inp)
++	lw	$rk2,8($inp)
++	lw	$rk3,12($inp)
++	b	.Laes_rk128_done
++.Laes_rk128_unaligned:
++	subu	$i1,$inp,$i0
++	sll	$i0,$i0,3
++	subu	$i2,$zero,$i0
++	lw	$rk0,0($i1)
++	lw	$rk1,4($i1)
++	lw	$rk2,8($i1)
++	lw	$rk3,12($i1)
++	lw	$i1,16($i1)
++	sllv	$rk0,$rk0,$i0
++	srlv	$i3,$rk1,$i2
++	or	$rk0,$rk0,$i3
++	sllv	$rk1,$rk1,$i0
++	srlv	$i3,$rk2,$i2
++	or	$rk1,$rk1,$i3
++	sllv	$rk2,$rk2,$i0
++	srlv	$i3,$rk3,$i2
++	or	$rk2,$rk2,$i3
++	sllv	$rk3,$rk3,$i0
++	srlv	$i3,$i1,$i2
++	or	$rk3,$rk3,$i3
++.Laes_rk128_done:
+ #else
+ 	lwl	$rk0,0+$MSB($inp)	# load 128 bits
+ 	lwl	$rk1,4+$MSB($inp)
+@@ -1377,6 +1693,26 @@
+ #if defined(_MIPS_ARCH_MIPS32R6) || defined(_MIPS_ARCH_MIPS64R6)
+ 	lw	$rk4,16($inp)		# load 192 bits
+ 	lw	$rk5,20($inp)
++#elif defined(__mlexra)
++	andi	$i0,$inp,3
++	bnez	$i0,.Laes_rk192_unaligned
++	lw	$rk4,16($inp)
++	lw	$rk5,20($inp)
++	b	.Laes_rk192_done
++.Laes_rk192_unaligned:
++	subu	$i1,$inp,$i0
++	sll	$i0,$i0,3
++	subu	$i2,$zero,$i0
++	lw	$rk4,16($i1)
++	lw	$rk5,20($i1)
++	lw	$i1,24($i1)
++	sllv	$rk4,$rk4,$i0
++	srlv	$i3,$rk5,$i2
++	or	$rk4,$rk4,$i3
++	sllv	$rk5,$rk5,$i0
++	srlv	$i3,$i1,$i2
++	or	$rk5,$rk5,$i3
++.Laes_rk192_done:
+ #else
+ 	lwl	$rk4,16+$MSB($inp)	# load 192 bits
+ 	lwl	$rk5,20+$MSB($inp)
+@@ -1392,6 +1728,26 @@
+ #if defined(_MIPS_ARCH_MIPS32R6) || defined(_MIPS_ARCH_MIPS64R6)
+ 	lw	$rk6,24($inp)		# load 256 bits
+ 	lw	$rk7,28($inp)
++#elif defined(__mlexra)
++	andi	$i0,$inp,3
++	bnez	$i0,.Laes_rk256_unaligned
++	lw	$rk6,24($inp)
++	lw	$rk7,28($inp)
++	b	.Laes_rk256_done
++.Laes_rk256_unaligned:
++	subu	$i1,$inp,$i0
++	sll	$i0,$i0,3
++	subu	$i2,$zero,$i0
++	lw	$rk6,24($i1)
++	lw	$rk7,28($i1)
++	lw	$i1,32($i1)
++	sllv	$rk6,$rk6,$i0
++	srlv	$i3,$rk7,$i2
++	or	$rk6,$rk6,$i3
++	sllv	$rk7,$rk7,$i0
++	srlv	$i3,$i1,$i2
++	or	$rk7,$rk7,$i3
++.Laes_rk256_done:
+ #else
+ 	lwl	$rk6,24+$MSB($inp)	# load 256 bits
+ 	lwl	$rk7,28+$MSB($inp)
