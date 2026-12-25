@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: GPL-2.0
+if REALTEK
+
+choice
+	prompt "Realtek SoC selection"
+	default SOC_RTL8196E
+	help
+	  Select Realtek SoC type.
+
+	config SOC_RTL8197D
+		bool "RTL8197D / RTL8197DL (Lexra RLX5281)"
+	select USB_EHCI_BIG_ENDIAN_MMIO
+	select USB_EHCI_BIG_ENDIAN_DESC
+	select USB_OHCI_BIG_ENDIAN_MMIO
+	select USB_OHCI_BIG_ENDIAN_DESC
+		select USE_GENERIC_EARLY_PRINTK_8250
+		select SYS_SUPPORTS_BIG_ENDIAN
+		select SYS_HAS_CPU_RLX4181
+		select HAVE_PCI
+		select PCI_DRIVERS_GENERIC
+		select GPIOLIB
+		select GPIO_GENERIC
+		select GPIOLIB_IRQCHIP
+		select RTL819X_INTC
+		select CLKSRC_RTL819X
+		select SYS_SUPPORTS_ZBOOT
+		select SYS_SUPPORTS_ZBOOT_UART16550
+
+	config SOC_RTL8196E
+		bool "RTL8196E"
+		select USE_GENERIC_EARLY_PRINTK_8250
+		select SYS_SUPPORTS_BIG_ENDIAN
+		select SYS_HAS_CPU_RLX4181
+		select HAVE_PCI
+		select PCI_DRIVERS_GENERIC
+		select GPIOLIB
+		select GPIO_GENERIC
+		select GPIOLIB_IRQCHIP
+		select RTL819X_INTC
+		select CLKSRC_RTL819X
+		select SYS_SUPPORTS_ZBOOT
+		select SYS_SUPPORTS_ZBOOT_UART16550
+
+endchoice
+
+choice
+	prompt "Devicetree selection"
+	default DTB_RTK_NONE
+	help
+	  Select the board devicetree built into the kernel image.
+	  Exactly one dtb is linked in (BUILTIN_DTB / __dtb_start).
+
+	  To add a board: write the dts in arch/mips/boot/dts/realtek/
+	  (include rtl819x.dtsi, override memory size, gpio-line-names,
+	  the radio-bridge node and the ethernet interface), add a
+	  choice entry here and the dtb- line in that directory's
+	  Makefile. build_kernel.sh selects the entry via BOARD=<name>.
+
+	config DTB_RTK_NONE
+		bool "None"
+
+	config DTB_RTL8197D_SMARTBOX_N300
+		bool "Beeline Smart Box N300 (rtl8197d-beeline-smartbox-n300.dtb)"
+		depends on SOC_RTL8197D
+		select BUILTIN_DTB
+
+	config DTB_RTL8197D_SMARTBOX_ONE
+		bool "Beeline Smart Box One (rtl8197d-beeline-smartbox-one.dtb)"
+		depends on SOC_RTL8197D
+		select BUILTIN_DTB
+
+	config DTB_RTL8196E_GEN
+		bool "Lidl Silvercrest Gateway (rtl8196e.dtb)"
+		depends on SOC_RTL8196E
+		select BUILTIN_DTB
+
+	config DTB_RTL8196E_SENGLED_E39_G8C
+		bool "Sengled Smart Hub G4 E39-G8C (rtl8196e-sengled-e39-g8c.dtb)"
+		depends on SOC_RTL8196E
+		select BUILTIN_DTB
+
+endchoice
+
+config RTL8196E_IMEM
+	bool "Reserve the on-chip I-MEM window"
+	depends on SOC_RTL8196E
+	default y
+	help
+	  Reserve a 16 KB-aligned .iram window in the kernel image and, when
+	  it is not empty, map it at boot to the 16 KB on-chip instruction
+	  SRAM (I-MEM) through the RLX4181 COP3 Instruction Window, for
+	  zero wait-state instruction fetch.
+
+	  The platform places nothing there by itself: a firmware fills the
+	  window at build time with its own I-MEM policy (IMEM_POLICY or
+	  IMEM_POLICY_DIR in kernel/build_kernel.sh, tools in kernel/imem/).
+	  Without a policy the window stays empty and the boot code leaves
+	  the Instruction Window unprogrammed.
+
+	  If unsure, say Y.
+
+# CONFIG_RTL8196E_IMEM_POC_DRAM was removed in v3.4.2: the v3.4.0 IRAM
+# PoC measured -4 % UDP TX when ring metadata was placed in DMEM, so no
+# code carries __dram_poc annotations and the option became dead config.
+# The DMEM init code is preserved in imem.S as the documented 4-stage
+# SDRAM->DMEM copy sequence; .dram stays empty at boot and the init
+# path takes its skip_dram branch.
+
+config RTL8196E_ICACHE_PROBE
+	bool "I-cache geometry probe (diagnostic, /proc trigger)"
+	default n
+	help
+	  Build a diagnostic that measures the instruction-cache geometry --
+	  associativity and effective conflict penalty -- by timing generated
+	  jump chains executed from KSEG0.  The RLX4181 has no PMU and no CP0
+	  Count, and CP0 Config reads zero on this part, so timing is the only
+	  instrument available.
+
+	  Nothing runs at boot.  The sweep executes only on an explicit read of
+	  /proc/rtl8196e_icache_probe (mode 0400).  Each timed batch masks
+	  interrupts for a few hundred microseconds.
+
+	  This is measurement scaffolding, not a feature.  Say N for
+	  production; enable it only for a probe campaign.
+
+endif

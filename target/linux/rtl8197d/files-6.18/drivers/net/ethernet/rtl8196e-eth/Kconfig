@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-2.0
+config RTL8196E_ETH
+	tristate "Realtek RTL8196E Ethernet (new, recommended)"
+	depends on MIPS && OF && !SMP
+	help
+	  Clean-room RTL8196E Ethernet driver: single-port, NAPI, zero-copy
+	  RX/TX. Replaces the legacy rtl819x SDK port with maintainable code.
+
+	  The lockless ring cursors and bare per-CPU-less counters rely on the
+	  single-core (UP) serialization of this SoC; it depends on !SMP so a
+	  future multi-core port cannot silently inherit the unsynchronised
+	  fast paths.
+
+	  Delivers ~94 Mbps TCP RX and ~73 Mbps TCP TX on the Lexra RLX4181
+	  (RTL8196E at 400 MHz). Configured via devicetree (interface@0 node).
+
+config RTL8196E_ETH_MULTI_IFACE
+	bool "Second interface (interface@1) on its own VLAN"
+	depends on RTL8196E_ETH
+	default n
+	help
+	  Creates a second netdev from the devicetree's interface@1 node, for
+	  boards with a separate WAN jack. It shares the first interface's
+	  rings, NAPI context and TX queue: received frames are handed to the
+	  netdev of their source port, and its frames leave on its own VLAN.
+
+	  It adds work to the RX and TX paths of every packet, so leave it off
+	  unless the board needs it. With it off, interface@1 is ignored.

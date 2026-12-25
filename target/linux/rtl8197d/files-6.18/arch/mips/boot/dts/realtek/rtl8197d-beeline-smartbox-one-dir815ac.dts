@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+
+#include "rtl8197d.dtsi"
+
+/ {
+	model = "Beeline Smart Box One (D-Link DIR-815/AC bootloader)";
+	compatible = "beeline,smartbox-one", "realtek,rtl8197d-soc";
+
+	chosen {
+		bootargs = "console=ttyS0,38400 earlyprintk idle=poll";
+		stdout-path = &uart0;
+	};
+};
+
+&uart0 {
+	status = "okay";
+};
+
+&gpio0 {
+	status = "okay";
+};
+
+&spi0 {
+	status = "okay";
+
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <25000000>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "boot";
+				reg = <0x000000 0x010000>;
+				read-only;
+			};
+
+			partition@10000 {
+				label = "MAC";
+				reg = <0x010000 0x010000>;
+				read-only;
+			};
+
+			partition@20000 {
+				label = "config";
+				reg = <0x020000 0x010000>;
+				read-only;
+			};
+
+			partition@30000 {
+				compatible = "realtek,cs6c";
+				label = "firmware";
+				reg = <0x030000 0xfd0000>;
+			};
+		};
+	};
+};
+
+&ethernet {
+	status = "okay";
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	interface@0 {
+		reg = <0>;
+		ifname = "eth0";
+		vlan-id = <1>;
+		member-ports = <0x1f>;
+		untag-ports = <0x1f>;
+	};
+
+	switch {
+		compatible = "realtek,rtl8196e-dsa";
+
+		mdio {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			swphy0: ethernet-phy@0 {
+				reg = <0>;
+			};
+
+			swphy1: ethernet-phy@1 {
+				reg = <1>;
+			};
+
+			swphy2: ethernet-phy@2 {
+				reg = <2>;
+			};
+
+			swphy3: ethernet-phy@3 {
+				reg = <3>;
+			};
+
+			swphy4: ethernet-phy@4 {
+				reg = <4>;
+			};
+		};
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				label = "wan";
+				phy-handle = <&swphy0>;
+				phy-mode = "internal";
+			};
+
+			port@1 {
+				reg = <1>;
+				label = "lan1";
+				phy-handle = <&swphy1>;
+				phy-mode = "internal";
+			};
+
+			port@2 {
+				reg = <2>;
+				label = "lan2";
+				phy-handle = <&swphy2>;
+				phy-mode = "internal";
+			};
+
+			port@3 {
+				reg = <3>;
+				label = "lan3";
+				phy-handle = <&swphy3>;
+				phy-mode = "internal";
+			};
+
+			port@4 {
+				reg = <4>;
+				label = "lan4";
+				phy-handle = <&swphy4>;
+				phy-mode = "internal";
+			};
+
+			port@5 {
+				reg = <5>;
+				label = "cpu";
+				ethernet = <&ethernet>;
+				phy-mode = "internal";
+
+				fixed-link {
+					speed = <1000>;
+					full-duplex;
+				};
+			};
+		};
+	};
+};
+
+&ohci {
+	status = "okay";
+};
+
+&ehci {
+	status = "okay";
+};
+
+&pcie0 {
+	status = "okay";
+	realtek,refclk-25mhz;
+};
+
+&pcie1 {
+	status = "okay";
+	realtek,refclk-25mhz;
+};

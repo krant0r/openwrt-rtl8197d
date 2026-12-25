@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+
+#include "rtl8197d.dtsi"
+
+/ {
+	model = "Beeline Smart Box One";
+	compatible = "beeline,smartbox-one", "realtek,rtl8197d-soc";
+
+	chosen {
+		bootargs = "console=ttyS0,38400 earlyprintk idle=poll";
+		stdout-path = &uart0;
+	};
+};
+
+&uart0 {
+	status = "okay";
+};
+
+&gpio0 {
+	status = "okay";
+};
+
+&spi0 {
+	status = "okay";
+
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <25000000>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "bootloader";
+				reg = <0x000000 0x020000>;
+				read-only;
+			};
+
+			partition@20000 {
+				label = "kernel_recovery";
+				reg = <0x020000 0x130000>;
+				read-only;
+			};
+
+			partition@150000 {
+				label = "fs_recovery";
+				reg = <0x150000 0x250000>;
+				read-only;
+			};
+
+			partition@3a0000 {
+				label = "reserved";
+				reg = <0x3a0000 0x030000>;
+				read-only;
+			};
+
+			partition@3d0000 {
+				compatible = "realtek,cs6c";
+				label = "firmware";
+				reg = <0x3d0000 0xbc0000>;
+			};
+
+			partition@f90000 {
+				label = "mac_ip";
+				reg = <0xf90000 0x010000>;
+				read-only;
+			};
+
+			partition@fa0000 {
+				label = "critical_log";
+				reg = <0xfa0000 0x010000>;
+				read-only;
+			};
+
+			partition@fb0000 {
+				label = "crash_info";
+				reg = <0xfb0000 0x010000>;
+				read-only;
+			};
+
+			partition@fc0000 {
+				label = "xml_config";
+				reg = <0xfc0000 0x020000>;
+				read-only;
+			};
+
+			partition@fe0000 {
+				label = "xml_config_backup";
+				reg = <0xfe0000 0x020000>;
+				read-only;
+			};
+		};
+	};
+};
+
+&ethernet {
+	status = "okay";
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	interface@0 {
+		reg = <0>;
+		ifname = "eth0";
+		vlan-id = <1>;
+		member-ports = <0x1e>; /* Ports 1..4 = LAN1..LAN4 */
+		untag-ports = <0x1e>;
+	};
+
+	interface@1 {
+		reg = <1>;
+		ifname = "eth1";
+		vlan-id = <2>;
+		member-ports = <0x01>; /* Port 0 = WAN */
+		untag-ports = <0x01>;
+	};
+};
+
+&ohci {
+	status = "okay";
+};
+
+&ehci {
+	status = "okay";
+};
+
+&pcie0 {
+	status = "okay";
+	realtek,refclk-25mhz;
+};
+
+&pcie1 {
+	status = "okay";
+	realtek,refclk-25mhz;
+};

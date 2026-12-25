@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+
+#include "rtl8197d.dtsi"
+
+/ {
+	model = "Beeline Smart Box One (D-Link DIR-815/AC bootloader)";
+	compatible = "beeline,smartbox-one", "realtek,rtl8197d-soc";
+
+	chosen {
+		bootargs = "console=ttyS0,38400 earlyprintk idle=poll";
+		stdout-path = &uart0;
+	};
+};
+
+&uart0 {
+	status = "okay";
+};
+
+&gpio0 {
+	status = "okay";
+};
+
+&spi0 {
+	status = "okay";
+
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <25000000>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "boot";
+				reg = <0x000000 0x010000>;
+				read-only;
+			};
+
+			partition@10000 {
+				label = "MAC";
+				reg = <0x010000 0x010000>;
+				read-only;
+			};
+
+			partition@20000 {
+				label = "config";
+				reg = <0x020000 0x010000>;
+				read-only;
+			};
+
+			partition@30000 {
+				compatible = "realtek,cs6c";
+				label = "firmware";
+				reg = <0x030000 0xfd0000>;
+			};
+		};
+	};
+};
+
+&ethernet {
+	status = "okay";
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	interface@0 {
+		reg = <0>;
+		ifname = "eth0";
+		vlan-id = <1>;
+		member-ports = <0x1e>; /* Ports 1..4 = LAN1..LAN4 */
+		untag-ports = <0x1e>;
+	};
+
+	interface@1 {
+		reg = <1>;
+		ifname = "eth1";
+		vlan-id = <2>;
+		member-ports = <0x01>; /* Port 0 = WAN */
+		untag-ports = <0x01>;
+	};
+};
+
+&ohci {
+	status = "okay";
+};
+
+&ehci {
+	status = "okay";
+};
+
+&pcie0 {
+	status = "okay";
+	realtek,refclk-25mhz;
+};
+
+&pcie1 {
+	status = "okay";
+	realtek,refclk-25mhz;
+};

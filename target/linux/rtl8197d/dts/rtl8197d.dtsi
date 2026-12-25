@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: GPL-2.0
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+	compatible = "realtek,rtl8197d-soc", "realtek,rtl819x-soc";
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x00000000 0x04000000>; /* 64 MiB DDR2 */
+	};
+
+	cpuintc: cpuintc {
+		#address-cells = <0>;
+		#interrupt-cells = <1>;
+		interrupt-controller;
+		compatible = "mti,cpu-interrupt-controller";
+	};
+
+	refclk: refclk {
+		#clock-cells = <0>;
+		compatible = "fixed-clock";
+		clock-frequency = <25000000>;
+	};
+
+	slowclk: slowclk {
+		#clock-cells = <0>;
+		compatible = "fixed-clock";
+		clock-frequency = <25000>;
+	};
+
+	busclk: busclk {
+		#clock-cells = <0>;
+		compatible = "fixed-clock";
+		clock-frequency = <200000000>; /* 200 MHz LX bus clock */
+	};
+
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges = <0x00000000 0x18000000 0x04000000>;
+
+		sysc: system-controller@0 {
+			compatible = "realtek,rtl819x-sysc", "syscon";
+			reg = <0x00000000 0x1000>;
+		};
+
+		memc: memory-controller@1000 {
+			compatible = "realtek,rtl819x-memc";
+			reg = <0x00001000 0x100>;
+		};
+
+		spi0: spi@1200 {
+			compatible = "realtek,rtl819x-spi";
+			reg = <0x00001200 0x10>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			clocks = <&busclk>;
+			status = "disabled";
+		};
+
+		uart0: serial@2000 {
+			compatible = "ns16550a";
+			reg = <0x00002000 0x100>;
+			interrupt-parent = <&intc>;
+			interrupts = <12>;
+			reg-shift = <2>;
+			clock-frequency = <200000000>;
+			status = "disabled";
+		};
+
+		intc: intc@3000 {
+			compatible = "realtek,rtl819x-intc";
+			reg = <0x00003000 0x100>;
+			interrupt-controller;
+			#interrupt-cells = <1>;
+			interrupt-parent = <&cpuintc>;
+			interrupts = <2>, <3>;
+			interrupt-names = "cascade", "switch";
+		};
+
+		timer: timer@3100 {
+			compatible = "realtek,rtl8196e-timer", "realtek,rtl819x-timer";
+			reg = <0x00003100 0x1c>;
+			interrupt-parent = <&cpuintc>;
+			interrupts = <7>;
+			clocks = <&slowclk>, <&busclk>;
+			clock-names = "refclk", "busclk";
+		};
+
+		watchdog: watchdog@311c {
+			compatible = "realtek,rtl8196e-wdt";
+			reg = <0x0000311c 0x4>;
+			timeout-sec = <60>;
+		};
+
+		gpio0: gpio-controller@3500 {
+			compatible = "realtek,rtl8196e-gpio";
+			reg = <0x00003500 0x38>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			realtek,syscon = <&sysc>;
+			status = "disabled";
+		};
+
+		ethernet: ethernet@10000 {
+			compatible = "realtek,rtl8196e-mac";
+			reg = <0x00010000 0x1000>,
+			      <0x03000000 0x100000>,
+			      <0x03800000 0x8000>;
+			reg-names = "cpu-interface", "asic-table", "switch-core";
+			interrupt-parent = <&intc>;
+			interrupts = <15>;
+			realtek,syscon = <&sysc>;
+			status = "disabled";
+		};
+
+		/* First-class USB 2.0 Host (OHCI + EHCI) for extroot */
+		ohci: usb@20000 {
+			compatible = "generic-ohci";
+			reg = <0x00020000 0x1000>;
+			interrupt-parent = <&intc>;
+			interrupts = <10>;
+			status = "disabled";
+		};
+
+		ehci: usb@21000 {
+			compatible = "generic-ehci";
+			reg = <0x00021000 0xf000>;
+			interrupt-parent = <&intc>;
+			interrupts = <10>;
+			status = "disabled";
+		};
+
+		/* PCIe0: 2.4 GHz (RTL8192EE on Smart Box One) */
+		pcie0: pcie@b00000 {
+			compatible = "realtek,rtl8197d-pcie", "realtek,rtl819x-pcie";
+			reg = <0x00b00000 0x1000>,
+			      <0x00b10000 0x1000>,
+			      <0x00b01000 0x1000>;
+			reg-names = "rc-cfg", "dev-cfg", "phy";
+			#address-cells = <3>;
+			#size-cells = <2>;
+			#interrupt-cells = <1>;
+			device_type = "pci";
+			bus-range = <0x00 0x01>;
+			ranges = <0x02000000 0 0x19000000 0x01000000 0 0x01000000>;
+			interrupt-parent = <&intc>;
+			interrupts = <21>;
+			interrupt-map-mask = <0 0 0 0>;
+			interrupt-map = <0 0 0 0 &intc 21>;
+			realtek,syscon = <&sysc>;
+			realtek,pcie-port = <0>;
+			status = "disabled";
+		};
+
+		/* PCIe1: 5 GHz (RTL8812AE on Smart Box One) */
+		pcie1: pcie@b20000 {
+			compatible = "realtek,rtl8197d-pcie", "realtek,rtl819x-pcie";
+			reg = <0x00b20000 0x1000>,
+			      <0x00b30000 0x1000>,
+			      <0x00b21000 0x1000>;
+			reg-names = "rc-cfg", "dev-cfg", "phy";
+			#address-cells = <3>;
+			#size-cells = <2>;
+			#interrupt-cells = <1>;
+			device_type = "pci";
+			bus-range = <0x00 0x01>;
+			ranges = <0x02000000 0 0x1a000000 0x02000000 0 0x01000000>;
+			interrupt-parent = <&intc>;
+			interrupts = <22>;
+			interrupt-map-mask = <0 0 0 0>;
+			interrupt-map = <0 0 0 0 &intc 22>;
+			realtek,syscon = <&sysc>;
+			realtek,pcie-port = <1>;
+			status = "disabled";
+		};
+	};
+};
