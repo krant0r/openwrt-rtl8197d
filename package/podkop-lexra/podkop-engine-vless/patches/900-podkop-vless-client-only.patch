@@ -1,0 +1,1194 @@
+diff --git a/cmd/sing-box/cmd_api.go b/cmd/sing-box/cmd_api.go
+index dea0073..dd6bbe5 100644
+--- a/cmd/sing-box/cmd_api.go
++++ b/cmd/sing-box/cmd_api.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_connection.go b/cmd/sing-box/cmd_api_connection.go
+index 80b1f7d..b472748 100644
+--- a/cmd/sing-box/cmd_api_connection.go
++++ b/cmd/sing-box/cmd_api_connection.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_connection_close.go b/cmd/sing-box/cmd_api_connection_close.go
+index 892a055..6853fe8 100644
+--- a/cmd/sing-box/cmd_api_connection_close.go
++++ b/cmd/sing-box/cmd_api_connection_close.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_connection_list.go b/cmd/sing-box/cmd_api_connection_list.go
+index 2859570..4dce57e 100644
+--- a/cmd/sing-box/cmd_api_connection_list.go
++++ b/cmd/sing-box/cmd_api_connection_list.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_connection_show.go b/cmd/sing-box/cmd_api_connection_show.go
+index 1bffe3d..612d8a1 100644
+--- a/cmd/sing-box/cmd_api_connection_show.go
++++ b/cmd/sing-box/cmd_api_connection_show.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_group.go b/cmd/sing-box/cmd_api_group.go
+index 6e0b63f..7e213bb 100644
+--- a/cmd/sing-box/cmd_api_group.go
++++ b/cmd/sing-box/cmd_api_group.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_group_list.go b/cmd/sing-box/cmd_api_group_list.go
+index 2366623..5998a86 100644
+--- a/cmd/sing-box/cmd_api_group_list.go
++++ b/cmd/sing-box/cmd_api_group_list.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_group_select.go b/cmd/sing-box/cmd_api_group_select.go
+index 7ea725c..b3ebf76 100644
+--- a/cmd/sing-box/cmd_api_group_select.go
++++ b/cmd/sing-box/cmd_api_group_select.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_group_show.go b/cmd/sing-box/cmd_api_group_show.go
+index 86de1fe..0cbf778 100644
+--- a/cmd/sing-box/cmd_api_group_show.go
++++ b/cmd/sing-box/cmd_api_group_show.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_group_urltest.go b/cmd/sing-box/cmd_api_group_urltest.go
+index 2dbc59f..90d1701 100644
+--- a/cmd/sing-box/cmd_api_group_urltest.go
++++ b/cmd/sing-box/cmd_api_group_urltest.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_logs.go b/cmd/sing-box/cmd_api_logs.go
+index 5e196c9..4788deb 100644
+--- a/cmd/sing-box/cmd_api_logs.go
++++ b/cmd/sing-box/cmd_api_logs.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_mode.go b/cmd/sing-box/cmd_api_mode.go
+index e8b4da6..0cb550e 100644
+--- a/cmd/sing-box/cmd_api_mode.go
++++ b/cmd/sing-box/cmd_api_mode.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_mode_list.go b/cmd/sing-box/cmd_api_mode_list.go
+index 17badee..4c2f3ed 100644
+--- a/cmd/sing-box/cmd_api_mode_list.go
++++ b/cmd/sing-box/cmd_api_mode_list.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_mode_set.go b/cmd/sing-box/cmd_api_mode_set.go
+index 025e3b3..506539e 100644
+--- a/cmd/sing-box/cmd_api_mode_set.go
++++ b/cmd/sing-box/cmd_api_mode_set.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_networkquality.go b/cmd/sing-box/cmd_api_networkquality.go
+index f0b69bb..e52fa60 100644
+--- a/cmd/sing-box/cmd_api_networkquality.go
++++ b/cmd/sing-box/cmd_api_networkquality.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_openconnect.go b/cmd/sing-box/cmd_api_openconnect.go
+index 041b5fa..02b81c2 100644
+--- a/cmd/sing-box/cmd_api_openconnect.go
++++ b/cmd/sing-box/cmd_api_openconnect.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_openconnect_auth.go b/cmd/sing-box/cmd_api_openconnect_auth.go
+index 12c67a5..582ca52 100644
+--- a/cmd/sing-box/cmd_api_openconnect_auth.go
++++ b/cmd/sing-box/cmd_api_openconnect_auth.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_openconnect_auth_browser.go b/cmd/sing-box/cmd_api_openconnect_auth_browser.go
+index 67a5204..e3a9f86 100644
+--- a/cmd/sing-box/cmd_api_openconnect_auth_browser.go
++++ b/cmd/sing-box/cmd_api_openconnect_auth_browser.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_openconnect_cancel.go b/cmd/sing-box/cmd_api_openconnect_cancel.go
+index a09b376..04b78cb 100644
+--- a/cmd/sing-box/cmd_api_openconnect_cancel.go
++++ b/cmd/sing-box/cmd_api_openconnect_cancel.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_openconnect_openvpn.go b/cmd/sing-box/cmd_api_openconnect_openvpn.go
+index 260b98b..8efed6e 100644
+--- a/cmd/sing-box/cmd_api_openconnect_openvpn.go
++++ b/cmd/sing-box/cmd_api_openconnect_openvpn.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_openconnect_status.go b/cmd/sing-box/cmd_api_openconnect_status.go
+index 912c971..ab82094 100644
+--- a/cmd/sing-box/cmd_api_openconnect_status.go
++++ b/cmd/sing-box/cmd_api_openconnect_status.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_openvpn.go b/cmd/sing-box/cmd_api_openvpn.go
+index e9fc203..67ae404 100644
+--- a/cmd/sing-box/cmd_api_openvpn.go
++++ b/cmd/sing-box/cmd_api_openvpn.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_openvpn_auth.go b/cmd/sing-box/cmd_api_openvpn_auth.go
+index f975551..009a19e 100644
+--- a/cmd/sing-box/cmd_api_openvpn_auth.go
++++ b/cmd/sing-box/cmd_api_openvpn_auth.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_openvpn_cancel.go b/cmd/sing-box/cmd_api_openvpn_cancel.go
+index db0ab08..22880c6 100644
+--- a/cmd/sing-box/cmd_api_openvpn_cancel.go
++++ b/cmd/sing-box/cmd_api_openvpn_cancel.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_openvpn_status.go b/cmd/sing-box/cmd_api_openvpn_status.go
+index 735aa04..3f029be 100644
+--- a/cmd/sing-box/cmd_api_openvpn_status.go
++++ b/cmd/sing-box/cmd_api_openvpn_status.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_outbounds.go b/cmd/sing-box/cmd_api_outbounds.go
+index b8840fd..3113282 100644
+--- a/cmd/sing-box/cmd_api_outbounds.go
++++ b/cmd/sing-box/cmd_api_outbounds.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_output.go b/cmd/sing-box/cmd_api_output.go
+index f56dca3..46cca51 100644
+--- a/cmd/sing-box/cmd_api_output.go
++++ b/cmd/sing-box/cmd_api_output.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_status.go b/cmd/sing-box/cmd_api_status.go
+index 2ac0c0d..dbcf619 100644
+--- a/cmd/sing-box/cmd_api_status.go
++++ b/cmd/sing-box/cmd_api_status.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_stun.go b/cmd/sing-box/cmd_api_stun.go
+index 0fd54bd..82a9810 100644
+--- a/cmd/sing-box/cmd_api_stun.go
++++ b/cmd/sing-box/cmd_api_stun.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale.go b/cmd/sing-box/cmd_api_tailscale.go
+index 2511c28..84b46eb 100644
+--- a/cmd/sing-box/cmd_api_tailscale.go
++++ b/cmd/sing-box/cmd_api_tailscale.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_certificate.go b/cmd/sing-box/cmd_api_tailscale_certificate.go
+index 7fda2ae..9bcc3ef 100644
+--- a/cmd/sing-box/cmd_api_tailscale_certificate.go
++++ b/cmd/sing-box/cmd_api_tailscale_certificate.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_certificate_export.go b/cmd/sing-box/cmd_api_tailscale_certificate_export.go
+index 57369b9..05459f2 100644
+--- a/cmd/sing-box/cmd_api_tailscale_certificate_export.go
++++ b/cmd/sing-box/cmd_api_tailscale_certificate_export.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_certificate_list.go b/cmd/sing-box/cmd_api_tailscale_certificate_list.go
+index b9e507e..578543f 100644
+--- a/cmd/sing-box/cmd_api_tailscale_certificate_list.go
++++ b/cmd/sing-box/cmd_api_tailscale_certificate_list.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_exit_node.go b/cmd/sing-box/cmd_api_tailscale_exit_node.go
+index d056a64..ac1beec 100644
+--- a/cmd/sing-box/cmd_api_tailscale_exit_node.go
++++ b/cmd/sing-box/cmd_api_tailscale_exit_node.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_exit_node_clear.go b/cmd/sing-box/cmd_api_tailscale_exit_node_clear.go
+index 276a76d..4a2b6f5 100644
+--- a/cmd/sing-box/cmd_api_tailscale_exit_node_clear.go
++++ b/cmd/sing-box/cmd_api_tailscale_exit_node_clear.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_exit_node_list.go b/cmd/sing-box/cmd_api_tailscale_exit_node_list.go
+index 6c1b219..166826e 100644
+--- a/cmd/sing-box/cmd_api_tailscale_exit_node_list.go
++++ b/cmd/sing-box/cmd_api_tailscale_exit_node_list.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_exit_node_set.go b/cmd/sing-box/cmd_api_tailscale_exit_node_set.go
+index 29d4c74..33bec58 100644
+--- a/cmd/sing-box/cmd_api_tailscale_exit_node_set.go
++++ b/cmd/sing-box/cmd_api_tailscale_exit_node_set.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_logout.go b/cmd/sing-box/cmd_api_tailscale_logout.go
+index cfab0a4..e52e2a7 100644
+--- a/cmd/sing-box/cmd_api_tailscale_logout.go
++++ b/cmd/sing-box/cmd_api_tailscale_logout.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_peer.go b/cmd/sing-box/cmd_api_tailscale_peer.go
+index 43cc0c1..4bfb544 100644
+--- a/cmd/sing-box/cmd_api_tailscale_peer.go
++++ b/cmd/sing-box/cmd_api_tailscale_peer.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_peer_list.go b/cmd/sing-box/cmd_api_tailscale_peer_list.go
+index eadbeb5..f3af3ca 100644
+--- a/cmd/sing-box/cmd_api_tailscale_peer_list.go
++++ b/cmd/sing-box/cmd_api_tailscale_peer_list.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_peer_show.go b/cmd/sing-box/cmd_api_tailscale_peer_show.go
+index 4aefa6a..2a67465 100644
+--- a/cmd/sing-box/cmd_api_tailscale_peer_show.go
++++ b/cmd/sing-box/cmd_api_tailscale_peer_show.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_ping.go b/cmd/sing-box/cmd_api_tailscale_ping.go
+index be717d7..3497da7 100644
+--- a/cmd/sing-box/cmd_api_tailscale_ping.go
++++ b/cmd/sing-box/cmd_api_tailscale_ping.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_ssh.go b/cmd/sing-box/cmd_api_tailscale_ssh.go
+index f6bbcc4..f0333bf 100644
+--- a/cmd/sing-box/cmd_api_tailscale_ssh.go
++++ b/cmd/sing-box/cmd_api_tailscale_ssh.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_ssh_unix.go b/cmd/sing-box/cmd_api_tailscale_ssh_unix.go
+index 509d49b..42b80da 100644
+--- a/cmd/sing-box/cmd_api_tailscale_ssh_unix.go
++++ b/cmd/sing-box/cmd_api_tailscale_ssh_unix.go
+@@ -1,4 +1,4 @@
+-//go:build !windows
++//go:build (!windows) && !podkop_vless
+ 
+ package main
+ 
+diff --git a/cmd/sing-box/cmd_api_tailscale_ssh_windows.go b/cmd/sing-box/cmd_api_tailscale_ssh_windows.go
+index 709f530..efe2f79 100644
+--- a/cmd/sing-box/cmd_api_tailscale_ssh_windows.go
++++ b/cmd/sing-box/cmd_api_tailscale_ssh_windows.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_status.go b/cmd/sing-box/cmd_api_tailscale_status.go
+index 6199048..b37c176 100644
+--- a/cmd/sing-box/cmd_api_tailscale_status.go
++++ b/cmd/sing-box/cmd_api_tailscale_status.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_taildrop.go b/cmd/sing-box/cmd_api_tailscale_taildrop.go
+index a3f794b..7f2cbe7 100644
+--- a/cmd/sing-box/cmd_api_tailscale_taildrop.go
++++ b/cmd/sing-box/cmd_api_tailscale_taildrop.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_taildrop_delete.go b/cmd/sing-box/cmd_api_tailscale_taildrop_delete.go
+index 4c51c1d..6c2f063 100644
+--- a/cmd/sing-box/cmd_api_tailscale_taildrop_delete.go
++++ b/cmd/sing-box/cmd_api_tailscale_taildrop_delete.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_taildrop_get.go b/cmd/sing-box/cmd_api_tailscale_taildrop_get.go
+index 88aa2f0..cea28e7 100644
+--- a/cmd/sing-box/cmd_api_tailscale_taildrop_get.go
++++ b/cmd/sing-box/cmd_api_tailscale_taildrop_get.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_taildrop_list.go b/cmd/sing-box/cmd_api_tailscale_taildrop_list.go
+index e51d66f..966149d 100644
+--- a/cmd/sing-box/cmd_api_tailscale_taildrop_list.go
++++ b/cmd/sing-box/cmd_api_tailscale_taildrop_list.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_taildrop_send.go b/cmd/sing-box/cmd_api_tailscale_taildrop_send.go
+index 022833d..ae20729 100644
+--- a/cmd/sing-box/cmd_api_tailscale_taildrop_send.go
++++ b/cmd/sing-box/cmd_api_tailscale_taildrop_send.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_tailscale_taildrop_targets.go b/cmd/sing-box/cmd_api_tailscale_taildrop_targets.go
+index 4014470..0a7ecbe 100644
+--- a/cmd/sing-box/cmd_api_tailscale_taildrop_targets.go
++++ b/cmd/sing-box/cmd_api_tailscale_taildrop_targets.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_usbip.go b/cmd/sing-box/cmd_api_usbip.go
+index 1deab7f..7a03126 100644
+--- a/cmd/sing-box/cmd_api_usbip.go
++++ b/cmd/sing-box/cmd_api_usbip.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_usbip_local.go b/cmd/sing-box/cmd_api_usbip_local.go
+index 1fd884b..4875510 100644
+--- a/cmd/sing-box/cmd_api_usbip_local.go
++++ b/cmd/sing-box/cmd_api_usbip_local.go
+@@ -1,4 +1,4 @@
+-//go:build with_usbip && (linux || (darwin && cgo) || windows)
++//go:build (with_usbip && (linux || (darwin && cgo) || windows)) && !podkop_vless
+ 
+ package main
+ 
+diff --git a/cmd/sing-box/cmd_api_usbip_share.go b/cmd/sing-box/cmd_api_usbip_share.go
+index 23b9c11..ae15369 100644
+--- a/cmd/sing-box/cmd_api_usbip_share.go
++++ b/cmd/sing-box/cmd_api_usbip_share.go
+@@ -1,4 +1,4 @@
+-//go:build with_usbip && (linux || (darwin && cgo) || windows)
++//go:build (with_usbip && (linux || (darwin && cgo) || windows)) && !podkop_vless
+ 
+ package main
+ 
+diff --git a/cmd/sing-box/cmd_api_usbip_status.go b/cmd/sing-box/cmd_api_usbip_status.go
+index 9ba93f5..644754a 100644
+--- a/cmd/sing-box/cmd_api_usbip_status.go
++++ b/cmd/sing-box/cmd_api_usbip_status.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_api_usbip_stub.go b/cmd/sing-box/cmd_api_usbip_stub.go
+index 32f6176..dd62dfc 100644
+--- a/cmd/sing-box/cmd_api_usbip_stub.go
++++ b/cmd/sing-box/cmd_api_usbip_stub.go
+@@ -1,4 +1,4 @@
+-//go:build !with_usbip || !(linux || (darwin && cgo) || windows)
++//go:build (!with_usbip || !(linux || (darwin && cgo) || windows)) && !podkop_vless
+ 
+ package main
+ 
+diff --git a/cmd/sing-box/cmd_api_version.go b/cmd/sing-box/cmd_api_version.go
+index 4615435..390250c 100644
+--- a/cmd/sing-box/cmd_api_version.go
++++ b/cmd/sing-box/cmd_api_version.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_format.go b/cmd/sing-box/cmd_format.go
+index b44877b..a487ade 100644
+--- a/cmd/sing-box/cmd_format.go
++++ b/cmd/sing-box/cmd_format.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_generate.go b/cmd/sing-box/cmd_generate.go
+index 74d64c5..793c9e4 100644
+--- a/cmd/sing-box/cmd_generate.go
++++ b/cmd/sing-box/cmd_generate.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_generate_ech.go b/cmd/sing-box/cmd_generate_ech.go
+index 7942d58..7e81c23 100644
+--- a/cmd/sing-box/cmd_generate_ech.go
++++ b/cmd/sing-box/cmd_generate_ech.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_generate_tls.go b/cmd/sing-box/cmd_generate_tls.go
+index 4cd4060..9497ad4 100644
+--- a/cmd/sing-box/cmd_generate_tls.go
++++ b/cmd/sing-box/cmd_generate_tls.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_generate_vapid.go b/cmd/sing-box/cmd_generate_vapid.go
+index e83e6d8..7e9d417 100644
+--- a/cmd/sing-box/cmd_generate_vapid.go
++++ b/cmd/sing-box/cmd_generate_vapid.go
+@@ -1,4 +1,4 @@
+-//go:build go1.20
++//go:build (go1.20) && !podkop_vless
+ 
+ package main
+ 
+diff --git a/cmd/sing-box/cmd_generate_wireguard.go b/cmd/sing-box/cmd_generate_wireguard.go
+index 087e74b..d3f4ac2 100644
+--- a/cmd/sing-box/cmd_generate_wireguard.go
++++ b/cmd/sing-box/cmd_generate_wireguard.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_geoip.go b/cmd/sing-box/cmd_geoip.go
+index dbbbff1..2c27ca5 100644
+--- a/cmd/sing-box/cmd_geoip.go
++++ b/cmd/sing-box/cmd_geoip.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_geoip_export.go b/cmd/sing-box/cmd_geoip_export.go
+index 6f59b4d..9ef4ff5 100644
+--- a/cmd/sing-box/cmd_geoip_export.go
++++ b/cmd/sing-box/cmd_geoip_export.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_geoip_list.go b/cmd/sing-box/cmd_geoip_list.go
+index 54dd426..d22bf8a 100644
+--- a/cmd/sing-box/cmd_geoip_list.go
++++ b/cmd/sing-box/cmd_geoip_list.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_geoip_lookup.go b/cmd/sing-box/cmd_geoip_lookup.go
+index d5157bb..3e2010c 100644
+--- a/cmd/sing-box/cmd_geoip_lookup.go
++++ b/cmd/sing-box/cmd_geoip_lookup.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_geosite.go b/cmd/sing-box/cmd_geosite.go
+index 95db935..1ffa15f 100644
+--- a/cmd/sing-box/cmd_geosite.go
++++ b/cmd/sing-box/cmd_geosite.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_geosite_export.go b/cmd/sing-box/cmd_geosite_export.go
+index 573cc1d..9b6ece1 100644
+--- a/cmd/sing-box/cmd_geosite_export.go
++++ b/cmd/sing-box/cmd_geosite_export.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_geosite_list.go b/cmd/sing-box/cmd_geosite_list.go
+index cedb7ad..ba90a4a 100644
+--- a/cmd/sing-box/cmd_geosite_list.go
++++ b/cmd/sing-box/cmd_geosite_list.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_geosite_lookup.go b/cmd/sing-box/cmd_geosite_lookup.go
+index f648ce6..611b89e 100644
+--- a/cmd/sing-box/cmd_geosite_lookup.go
++++ b/cmd/sing-box/cmd_geosite_lookup.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_geosite_matcher.go b/cmd/sing-box/cmd_geosite_matcher.go
+index 791dba2..399e4ea 100644
+--- a/cmd/sing-box/cmd_geosite_matcher.go
++++ b/cmd/sing-box/cmd_geosite_matcher.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_merge.go b/cmd/sing-box/cmd_merge.go
+index dc7f25d..7e38f9a 100644
+--- a/cmd/sing-box/cmd_merge.go
++++ b/cmd/sing-box/cmd_merge.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_rule_set_compile.go b/cmd/sing-box/cmd_rule_set_compile.go
+index e2cbefc..100eb19 100644
+--- a/cmd/sing-box/cmd_rule_set_compile.go
++++ b/cmd/sing-box/cmd_rule_set_compile.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_rule_set_convert.go b/cmd/sing-box/cmd_rule_set_convert.go
+index f4f8d2c..994c8a5 100644
+--- a/cmd/sing-box/cmd_rule_set_convert.go
++++ b/cmd/sing-box/cmd_rule_set_convert.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_rule_set_format.go b/cmd/sing-box/cmd_rule_set_format.go
+index 6276204..bb83302 100644
+--- a/cmd/sing-box/cmd_rule_set_format.go
++++ b/cmd/sing-box/cmd_rule_set_format.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_rule_set_match.go b/cmd/sing-box/cmd_rule_set_match.go
+index e3dc19b..5443653 100644
+--- a/cmd/sing-box/cmd_rule_set_match.go
++++ b/cmd/sing-box/cmd_rule_set_match.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_rule_set_merge.go b/cmd/sing-box/cmd_rule_set_merge.go
+index 7c8f7a5..da4cff7 100644
+--- a/cmd/sing-box/cmd_rule_set_merge.go
++++ b/cmd/sing-box/cmd_rule_set_merge.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_rule_set_upgrade.go b/cmd/sing-box/cmd_rule_set_upgrade.go
+index 3d77a1d..5d5656d 100644
+--- a/cmd/sing-box/cmd_rule_set_upgrade.go
++++ b/cmd/sing-box/cmd_rule_set_upgrade.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_schema.go b/cmd/sing-box/cmd_schema.go
+index 9994ec0..d84d96c 100644
+--- a/cmd/sing-box/cmd_schema.go
++++ b/cmd/sing-box/cmd_schema.go
+@@ -1,4 +1,4 @@
+-//go:build !podkop_slim || podkop_full
++//go:build (!podkop_slim || podkop_full) && !podkop_vless
+ 
+ package main
+ 
+diff --git a/cmd/sing-box/cmd_tools_connect.go b/cmd/sing-box/cmd_tools_connect.go
+index d352d53..8a297be 100644
+--- a/cmd/sing-box/cmd_tools_connect.go
++++ b/cmd/sing-box/cmd_tools_connect.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_tools_fetch.go b/cmd/sing-box/cmd_tools_fetch.go
+index 5ee3b87..2be70fe 100644
+--- a/cmd/sing-box/cmd_tools_fetch.go
++++ b/cmd/sing-box/cmd_tools_fetch.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/cmd_tools_fetch_http3.go b/cmd/sing-box/cmd_tools_fetch_http3.go
+index f87450b..c161a7d 100644
+--- a/cmd/sing-box/cmd_tools_fetch_http3.go
++++ b/cmd/sing-box/cmd_tools_fetch_http3.go
+@@ -1,4 +1,4 @@
+-//go:build with_quic
++//go:build (with_quic) && !podkop_vless
+ 
+ package main
+ 
+diff --git a/cmd/sing-box/cmd_tools_fetch_http3_stub.go b/cmd/sing-box/cmd_tools_fetch_http3_stub.go
+index ae13f54..ea7574f 100644
+--- a/cmd/sing-box/cmd_tools_fetch_http3_stub.go
++++ b/cmd/sing-box/cmd_tools_fetch_http3_stub.go
+@@ -1,4 +1,4 @@
+-//go:build !with_quic
++//go:build (!with_quic) && !podkop_vless
+ 
+ package main
+ 
+diff --git a/cmd/sing-box/cmd_tools_networkquality.go b/cmd/sing-box/cmd_tools_networkquality.go
+index 31ad9a4..cf6804c 100644
+--- a/cmd/sing-box/cmd_tools_networkquality.go
++++ b/cmd/sing-box/cmd_tools_networkquality.go
+@@ -1,4 +1,4 @@
+-//go:build !podkop_slim || podkop_full
++//go:build (!podkop_slim || podkop_full) && !podkop_vless
+ 
+ package main
+ 
+diff --git a/cmd/sing-box/cmd_tools_stun.go b/cmd/sing-box/cmd_tools_stun.go
+index 0b384c9..1c61d96 100644
+--- a/cmd/sing-box/cmd_tools_stun.go
++++ b/cmd/sing-box/cmd_tools_stun.go
+@@ -1,4 +1,4 @@
+-//go:build !podkop_slim || podkop_full
++//go:build (!podkop_slim || podkop_full) && !podkop_vless
+ 
+ package main
+ 
+diff --git a/cmd/sing-box/cmd_tools_synctime.go b/cmd/sing-box/cmd_tools_synctime.go
+index 09d487e..a10de31 100644
+--- a/cmd/sing-box/cmd_tools_synctime.go
++++ b/cmd/sing-box/cmd_tools_synctime.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package main
+ 
+ import (
+diff --git a/cmd/sing-box/generate_completions.go b/cmd/sing-box/generate_completions.go
+index 51ebc31..ef30cf0 100644
+--- a/cmd/sing-box/generate_completions.go
++++ b/cmd/sing-box/generate_completions.go
+@@ -1,4 +1,4 @@
+-//go:build generate_completions
++//go:build (generate_completions) && !podkop_vless
+ 
+ package main
+ 
+diff --git a/common/tls/acme.go b/common/tls/acme.go
+index 1154c58..0eb84ff 100644
+--- a/common/tls/acme.go
++++ b/common/tls/acme.go
+@@ -1,4 +1,4 @@
+-//go:build with_acme
++//go:build (with_acme) && !podkop_vless
+ 
+ package tls
+ 
+diff --git a/common/tls/acme_stub.go b/common/tls/acme_stub.go
+index 90a312c..28ea806 100644
+--- a/common/tls/acme_stub.go
++++ b/common/tls/acme_stub.go
+@@ -1,4 +1,4 @@
+-//go:build !with_acme
++//go:build !with_acme && !podkop_vless
+ 
+ package tls
+ 
+diff --git a/common/tls/mkcert.go b/common/tls/mkcert.go
+index 1f426df..5d19d03 100644
+--- a/common/tls/mkcert.go
++++ b/common/tls/mkcert.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package tls
+ 
+ import (
+diff --git a/common/tls/reality_server.go b/common/tls/reality_server.go
+index 5f4f0cc..fb19760 100644
+--- a/common/tls/reality_server.go
++++ b/common/tls/reality_server.go
+@@ -1,4 +1,4 @@
+-//go:build with_utls
++//go:build (with_utls) && !podkop_vless
+ 
+ package tls
+ 
+diff --git a/common/tls/server.go b/common/tls/server.go
+index e3a59d2..4d1bb30 100644
+--- a/common/tls/server.go
++++ b/common/tls/server.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package tls
+ 
+ import (
+diff --git a/common/tls/server_vless_stub.go b/common/tls/server_vless_stub.go
+new file mode 100644
+index 0000000..47e2c57
+--- /dev/null
++++ b/common/tls/server_vless_stub.go
+@@ -0,0 +1,38 @@
++//go:build podkop_vless
++
++package tls
++
++import (
++	"context"
++	stdTLS "crypto/tls"
++	"net"
++	"sync"
++
++	"github.com/sagernet/sing-box/log"
++	"github.com/sagernet/sing-box/option"
++	E "github.com/sagernet/sing/common/exceptions"
++)
++
++type ServerOptions struct {
++	Context        context.Context
++	Logger         log.ContextLogger
++	Options        option.InboundTLSOptions
++	KTLSCompatible bool
++}
++
++type STDServerConfig struct {
++	access sync.Mutex
++	config *stdTLS.Config
++}
++
++func NewServer(ctx context.Context, logger log.ContextLogger, options option.InboundTLSOptions) (ServerConfig, error) {
++	return nil, E.New("TLS server is not included in podkop_vless client-only build")
++}
++
++func NewServerWithOptions(options ServerOptions) (ServerConfig, error) {
++	return nil, E.New("TLS server is not included in podkop_vless client-only build")
++}
++
++func ServerHandshake(ctx context.Context, conn net.Conn, config ServerConfig) (Conn, error) {
++	return nil, E.New("TLS server is not included in podkop_vless client-only build")
++}
+diff --git a/common/tls/std_server.go b/common/tls/std_server.go
+index 12850d8..6459659 100644
+--- a/common/tls/std_server.go
++++ b/common/tls/std_server.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package tls
+ 
+ import (
+diff --git a/include/registry.go b/include/registry.go
+index 1021262..8fa77b4 100644
+--- a/include/registry.go
++++ b/include/registry.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package include
+ 
+ import (
+diff --git a/include/registry_vless.go b/include/registry_vless.go
+new file mode 100644
+index 0000000..e59e1b0
+--- /dev/null
++++ b/include/registry_vless.go
+@@ -0,0 +1,109 @@
++//go:build podkop_vless
++
++package include
++
++import (
++	"context"
++
++	"github.com/sagernet/sing-box"
++	"github.com/sagernet/sing-box/adapter"
++	"github.com/sagernet/sing-box/adapter/certificate"
++	"github.com/sagernet/sing-box/adapter/endpoint"
++	"github.com/sagernet/sing-box/adapter/inbound"
++	"github.com/sagernet/sing-box/adapter/outbound"
++	"github.com/sagernet/sing-box/adapter/service"
++	C "github.com/sagernet/sing-box/constant"
++	"github.com/sagernet/sing-box/dns"
++	"github.com/sagernet/sing-box/dns/transport"
++	"github.com/sagernet/sing-box/dns/transport/fakeip"
++	"github.com/sagernet/sing-box/dns/transport/local"
++	"github.com/sagernet/sing-box/log"
++	"github.com/sagernet/sing-box/protocol/block"
++	"github.com/sagernet/sing-box/protocol/direct"
++	"github.com/sagernet/sing-box/protocol/group"
++	"github.com/sagernet/sing-box/protocol/group/urltestgroup"
++	"github.com/sagernet/sing-box/protocol/redirect"
++	"github.com/sagernet/sing-box/protocol/vless"
++	E "github.com/sagernet/sing/common/exceptions"
++)
++
++const notIncludedVLESS = " is not included in podkop-engine-vless (VLESS client-only build)"
++
++func Context(ctx context.Context) context.Context {
++	return box.Context(ctx, InboundRegistry(), OutboundRegistry(), EndpointRegistry(), DNSTransportRegistry(), ServiceRegistry(), CertificateProviderRegistry())
++}
++
++func InboundRegistry() *inbound.Registry {
++	registry := inbound.NewRegistry()
++	redirect.RegisterTProxy(registry)
++	direct.RegisterInbound(registry)
++	for _, t := range []string{
++		C.TypeMixed, C.TypeTun, C.TypeRedirect, C.TypeSOCKS, C.TypeHTTP,
++		C.TypeShadowsocks, C.TypeShadowsocksR, C.TypeSnell, C.TypeVMess,
++		C.TypeTrojan, C.TypeNaive, C.TypeShadowTLS, C.TypeVLESS, C.TypeAnyTLS,
++		C.TypeHysteria, C.TypeTUIC, C.TypeHysteria2,
++	} {
++		inboundType := t
++		inbound.Register[stubOptions](registry, inboundType, func(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options stubOptions) (adapter.Inbound, error) {
++			return nil, E.New(inboundType, " inbound", notIncludedVLESS)
++		})
++	}
++	return registry
++}
++
++func OutboundRegistry() *outbound.Registry {
++	registry := outbound.NewRegistry()
++	direct.RegisterOutbound(registry)
++	block.RegisterOutbound(registry)
++	group.RegisterSelector(registry)
++	urltestgroup.RegisterURLTest(registry)
++	vless.RegisterOutbound(registry)
++
++	for _, t := range []string{
++		C.TypeSOCKS, C.TypeHTTP, C.TypeShadowsocks, C.TypeShadowsocksR,
++		C.TypeTrojan, C.TypeVMess, C.TypeSnell, C.TypeNaive, C.TypeTor,
++		C.TypeSSH, C.TypeShadowTLS, C.TypeAnyTLS, C.TypeHysteria,
++		C.TypeHysteria2, C.TypeTUIC, C.TypeWireGuard, C.TypeBridge,
++	} {
++		outboundType := t
++		outbound.Register[stubOptions](registry, outboundType, func(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options stubOptions) (adapter.Outbound, error) {
++			return nil, E.New(outboundType, " outbound", notIncludedVLESS)
++		})
++	}
++	return registry
++}
++
++func EndpointRegistry() *endpoint.Registry {
++	return endpoint.NewRegistry()
++}
++
++func DNSTransportRegistry() *dns.TransportRegistry {
++	registry := dns.NewTransportRegistry()
++	transport.RegisterTCP(registry)
++	transport.RegisterUDP(registry)
++	transport.RegisterTLS(registry)
++	transport.RegisterHTTPS(registry)
++	local.RegisterTransport(registry)
++	fakeip.RegisterTransport(registry)
++	fakeip.RegisterTableTransport(registry)
++	dns.RegisterGroupTransport(registry)
++	dns.RegisterProviderTransport(registry)
++	for _, t := range []string{
++		C.DNSTypeQUIC, C.DNSTypeHTTP3, C.DNSTypeHosts, C.DNSTypeMDNS,
++		C.DNSTypeDHCP, C.DNSTypeTailscale, C.DNSTypeOpenConnect, C.DNSTypeOpenVPN,
++	} {
++		transportType := t
++		dns.RegisterTransport[stubOptions](registry, transportType, func(ctx context.Context, logger log.ContextLogger, tag string, options stubOptions) (adapter.DNSTransport, error) {
++			return nil, E.New(transportType, " DNS transport", notIncludedVLESS)
++		})
++	}
++	return registry
++}
++
++func ServiceRegistry() *service.Registry {
++	return service.NewRegistry()
++}
++
++func CertificateProviderRegistry() *certificate.Registry {
++	return certificate.NewRegistry()
++}
+diff --git a/protocol/vless/inbound.go b/protocol/vless/inbound.go
+index 99c069c..c9a0090 100644
+--- a/protocol/vless/inbound.go
++++ b/protocol/vless/inbound.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package vless
+ 
+ import (
+diff --git a/transport/v2ray/transport.go b/transport/v2ray/transport.go
+index f58a48c..f97e24c 100644
+--- a/transport/v2ray/transport.go
++++ b/transport/v2ray/transport.go
+@@ -1,3 +1,5 @@
++//go:build !podkop_vless
++
+ package v2ray
+ 
+ import (
+diff --git a/transport/v2ray/transport_vless.go b/transport/v2ray/transport_vless.go
+new file mode 100644
+index 0000000..d3d4f8f
+--- /dev/null
++++ b/transport/v2ray/transport_vless.go
+@@ -0,0 +1,49 @@
++//go:build podkop_vless
++
++package v2ray
++
++import (
++	"context"
++
++	"github.com/sagernet/sing-box/adapter"
++	"github.com/sagernet/sing-box/common/tls"
++	C "github.com/sagernet/sing-box/constant"
++	"github.com/sagernet/sing-box/option"
++	"github.com/sagernet/sing-box/transport/v2rayhttp"
++	"github.com/sagernet/sing-box/transport/v2rayhttpupgrade"
++	"github.com/sagernet/sing-box/transport/v2raywebsocket"
++	"github.com/sagernet/sing-box/transport/v2rayxhttp"
++	E "github.com/sagernet/sing/common/exceptions"
++	"github.com/sagernet/sing/common/logger"
++	M "github.com/sagernet/sing/common/metadata"
++	N "github.com/sagernet/sing/common/network"
++)
++
++type (
++	ServerConstructor[O any] func(ctx context.Context, logger logger.ContextLogger, options O, tlsConfig tls.ServerConfig, handler adapter.V2RayServerTransportHandler) (adapter.V2RayServerTransport, error)
++	ClientConstructor[O any] func(ctx context.Context, dialer N.Dialer, serverAddr M.Socksaddr, options O, tlsConfig tls.Config) (adapter.V2RayClientTransport, error)
++)
++
++func NewServerTransport(ctx context.Context, logger logger.ContextLogger, options option.V2RayTransportOptions, tlsConfig tls.ServerConfig, handler adapter.V2RayServerTransportHandler) (adapter.V2RayServerTransport, error) {
++	return nil, E.New("server transports are not included in podkop_vless client-only build")
++}
++
++func NewClientTransport(ctx context.Context, dialer N.Dialer, serverAddr M.Socksaddr, options option.V2RayTransportOptions, tlsConfig tls.Config) (adapter.V2RayClientTransport, error) {
++	if options.Type == "" {
++		return nil, nil
++	}
++	switch options.Type {
++	case C.V2RayTransportTypeHTTP:
++		return v2rayhttp.NewClient(ctx, dialer, serverAddr, options.HTTPOptions, tlsConfig)
++	case C.V2RayTransportTypeGRPC:
++		return NewGRPCClient(ctx, dialer, serverAddr, options.GRPCOptions, tlsConfig)
++	case C.V2RayTransportTypeWebsocket:
++		return v2raywebsocket.NewClient(ctx, dialer, serverAddr, options.WebsocketOptions, tlsConfig)
++	case C.V2RayTransportTypeHTTPUpgrade:
++		return v2rayhttpupgrade.NewClient(ctx, dialer, serverAddr, options.HTTPUpgradeOptions, tlsConfig)
++	case C.V2RayTransportTypeXHTTP:
++		return v2rayxhttp.NewClient(ctx, dialer, serverAddr, options.XHTTPOptions, tlsConfig)
++	default:
++		return nil, E.New("transport type not included in podkop_vless: " + options.Type)
++	}
++}

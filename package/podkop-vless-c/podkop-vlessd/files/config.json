@@ -1,0 +1,17 @@
+{
+  "inbounds": [
+    { "type": "tproxy", "tag": "tproxy-in", "listen": "127.0.0.1", "listen_port": 1602 },
+    { "type": "direct", "tag": "dns-in", "listen": "127.0.0.42", "listen_port": 53 },
+    { "type": "mixed", "tag": "service-mixed-in", "listen": "127.0.0.1", "listen_port": 4534 }
+  ],
+  "outbounds": [],
+  "dns": {
+    "servers": [
+      { "type": "udp", "tag": "dns-server", "server": "77.88.8.8" }
+    ]
+  },
+  "route": { "default_mark": 2097152 },
+  "experimental": {
+    "clash_api": { "external_controller": "127.0.0.1:9090" }
+  }
+}

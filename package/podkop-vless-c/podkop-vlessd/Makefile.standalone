@@ -1,0 +1,16 @@
+CC ?= gcc
+CFLAGS ?= -Os -Wall -Wextra -Werror -std=c11 -ffunction-sections -fdata-sections
+LDFLAGS ?= -Wl,--gc-sections -lpthread -lz
+
+SRCS = src/crypto.c src/tls_reality.c src/vless.c src/dns.c src/config.c src/clash_api.c src/main.c
+OBJS = $(SRCS:.c=.o)
+
+all: podkop-vlessd
+
+podkop-vlessd: $(OBJS)
+	$(CC) $(CFLAGS) -o $@ $(OBJS) $(LDFLAGS)
+
+clean:
+	rm -f $(OBJS) podkop-vlessd
+
+.PHONY: all clean
