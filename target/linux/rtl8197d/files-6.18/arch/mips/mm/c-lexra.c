@@ -6,6 +6,8 @@
  * Port to 5.4: 2025
  */
 
+#include <linux/build_bug.h>
+#include <linux/cache.h>
 #include <linux/init.h>
 #include <linux/kernel.h>
 #include <linux/sched.h>
@@ -117,6 +119,9 @@ void lexra_cache_init(void);
 		: : "i" (op), "r" (p)			\
 	)
 #endif
+
+/* kmalloc buffers used for DMA must not share a cache line, see kmalloc.h */
+static_assert(ARCH_DMA_MINALIGN == RLX_CACHE_LINE);
 
 /*
  * Flush D-cache range using CACHE instructions
