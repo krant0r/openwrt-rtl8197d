@@ -9,7 +9,8 @@ official 2017.11.14-14.56_DIR_815AC_3.0.1_release.bin:
   1. Realtek 16-byte header: magic='cr6b', startAddr=entry, burnAddr=0x00030000, len=body_len
      The D-Link bootloader compares all four bytes with 'cr6b' (check_image_header) and
      refuses to start 'cs6c' images, although the web UI and its recovery page flash them.
-  2. Kernel (vmlinuz + dir815ac DTB with firmware @ 0x30000..0x1000000), padded to 64 KiB
+  2. Kernel (vmlinuz + dir815ac DTB with firmware @ 0x30000..0x1000000), padded to 64 KiB;
+     the last 256 bytes of the padding hold the MD5 record read by /etc/init.d/fwcheck
   3. SquashFS rootfs + 0xdeadc0de JFFS2 EOF marker (padded to even length)
   4. Realtek 16-bit big-endian checksum so sum(u16_be(body)) & 0xffff == 0
   5. 20-byte D-Link DIR-815/AC signature trailer:
@@ -22,6 +23,8 @@ import sys
 DLINK_DIR815AC_KEY = bytes.fromhex("ae6e179b5ad6432faee0d726332604f5")
 DLINK_MAGIC_END = struct.pack(">I", 0x00c0ffee)
 BURN_ADDR = 0x00030000
+SUM_SIZE = 0x100
+ROOTFS_BLOCK = 0x1000
 MAX_MTD_LINUX_16MB = 0x00fd0000  # 16 MiB - 0x30000 = 16,580,608 bytes
 
 def main():
@@ -35,7 +38,8 @@ def main():
     out_path = sys.argv[4]
 
     # Align kernel end (relative to start of cs6c image, i.e. 16 + len(kernel)) to 64 KiB
-    k_padded_end = (16 + len(kernel) + 0xffff) & ~0xffff
+    # and keep the last 256 bytes of the padding for the checksum record
+    k_padded_end = (16 + len(kernel) + SUM_SIZE + 0xffff) & ~0xffff
     k_pad = k_padded_end - (16 + len(kernel))
 
     # SquashFS + 64 KiB align + 0xdeadc0de JFFS2 EOF marker
@@ -44,12 +48,22 @@ def main():
     if len(body) % 2:
         body.append(0)
 
+    # MD5 record for /etc/init.d/fwcheck; the rootfs sum covers whole 4 KiB blocks
+    hdr = struct.pack(">4sIII", b"cr6b", entry, BURN_ADDR, len(body) + 2)
+    r_blocks = (len(rootfs) + ROOTFS_BLOCK - 1) // ROOTFS_BLOCK
+    r_start = k_padded_end - 16
+    s_start = r_start - SUM_SIZE
+    record = "FWSUM1 %s %d %s\n" % (
+        hashlib.md5(hdr + body[:s_start]).hexdigest(), r_blocks,
+        hashlib.md5(body[r_start:r_start + r_blocks * ROOTFS_BLOCK]).hexdigest())
+    body[s_start:s_start + len(record)] = record.encode()
+
     # Realtek 16-bit big-endian checksum over body + 2-byte csum == 0 mod 65536
     s = sum(struct.unpack(f">{len(body)//2}H", body)) & 0xffff
     csum = (-s) & 0xffff
     body += struct.pack(">H", csum)
 
-    hdr = struct.pack(">4sIII", b"cr6b", entry, BURN_ADDR, len(body))
+    assert len(body) == struct.unpack_from(">I", hdr, 12)[0]
     payload = hdr + bytes(body)
 
     digest = hashlib.md5(DLINK_DIR815AC_KEY + payload).digest()
