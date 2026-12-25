@@ -34,6 +34,19 @@
 
 &gpio0 {
 	status = "okay";
+
+	/*
+	 * PERST of the 5 GHz chip, driven by pci-rtl819x.c through the registers.
+	 * The GPIO driver keeps its own copy of the direction register, taken
+	 * before that. Without the hog, requesting the reset key writes the old
+	 * copy back, turns this pin into an input and leaves the chip in reset.
+	 */
+	pcie1-perst-hog {
+		gpio-hog;
+		gpios = <2 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "pcie1-perst";
+	};
 };
 
 &spi0 {
