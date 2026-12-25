@@ -1,0 +1,25 @@
+diff --git a/batman-adv/Makefile b/batman-adv/Makefile
+index 121d1ca..53e2edd 100644
+--- a/batman-adv/Makefile
++++ b/batman-adv/Makefile
+@@ -83,8 +83,8 @@ define Build/Compile
+ 		$(KERNEL_MAKE_FLAGS) \
+ 		M="$(PKG_BUILD_DIR)/net/batman-adv" \
+ 		$(PKG_EXTRA_KCONFIG) \
+-		EXTRA_CFLAGS="$(PKG_EXTRA_CFLAGS)" \
+-		NOSTDINC_FLAGS="$(NOSTDINC_FLAGS)" \
++		EXTRA_CFLAGS="$(PKG_EXTRA_CFLAGS)" KBUILD_EXTRA_CFLAGS="$(PKG_EXTRA_CFLAGS)" \
++		NOSTDINC_FLAGS="$(NOSTDINC_FLAGS) $(PKG_EXTRA_CFLAGS)" \
+ 		modules
+ endef
+ 
+diff --git a/cjdns/Makefile b/cjdns/Makefile
+index 3638b46..8794c47 100644
+--- a/cjdns/Makefile
++++ b/cjdns/Makefile
+@@ -149,3 +149,5 @@ endef
+ 
+ $(eval $(call BuildPackage,cjdns))
+ $(eval $(call BuildPackage,cjdns-tests))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization

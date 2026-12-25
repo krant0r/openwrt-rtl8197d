@@ -1,0 +1,387 @@
+diff --git a/admin/freeipmi/Makefile b/admin/freeipmi/Makefile
+index 24b0d9e..cf12ab4 100644
+--- a/admin/freeipmi/Makefile
++++ b/admin/freeipmi/Makefile
+@@ -127,3 +127,5 @@ $(eval $(call BuildPackage,libfreeipmi))
+ $(eval $(call BuildPackage,freeipmi-tools))
+ $(eval $(call BuildPackage,libipmiconsole))
+ $(eval $(call BuildPackage,libipmidetect))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/devel/m4/Makefile b/devel/m4/Makefile
+index 8963580..ddd33fc 100644
+--- a/devel/m4/Makefile
++++ b/devel/m4/Makefile
+@@ -40,3 +40,5 @@ define Package/m4/install
+ endef
+ 
+ $(eval $(call BuildPackage,m4))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/lang/golang/golang-values.mk b/lang/golang/golang-values.mk
+index 4d2c61e..1329a7b 100644
+--- a/lang/golang/golang-values.mk
++++ b/lang/golang/golang-values.mk
+@@ -124,7 +124,7 @@ unexport \
+   GOBOOTSTRAP_TOOLEXEC
+ 
+ 
+-GO_DEFAULT_VERSION:=1.26
++GO_DEFAULT_VERSION:=1.27
+ GO_HOST_VERSION:=$(patsubst golang%/host,%,$(filter golang%/host,$(PKG_BUILD_DEPENDS)))
+ ifeq ($(GO_HOST_VERSION),)
+   GO_HOST_VERSION:=$(GO_DEFAULT_VERSION)
+diff --git a/lang/lua/cqueues/Makefile b/lang/lua/cqueues/Makefile
+index ff3aa68..0bb3781 100644
+--- a/lang/lua/cqueues/Makefile
++++ b/lang/lua/cqueues/Makefile
+@@ -111,3 +111,5 @@ endef
+ $(eval $(call BuildPackage,cqueues))
+ $(eval $(call BuildPackage,cqueues-lua5.3))
+ $(eval $(call BuildPackage,cqueues-lua5.4))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/lang/lua/luaossl/Makefile b/lang/lua/luaossl/Makefile
+index d991d73..cbd68ee 100644
+--- a/lang/lua/luaossl/Makefile
++++ b/lang/lua/luaossl/Makefile
+@@ -110,3 +110,5 @@ endef
+ $(eval $(call BuildPackage,luaossl))
+ $(eval $(call BuildPackage,luaossl-lua5.3))
+ $(eval $(call BuildPackage,luaossl-lua5.4))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/lang/python/micropython/Makefile b/lang/python/micropython/Makefile
+index 5c76dae..061fd76 100644
+--- a/lang/python/micropython/Makefile
++++ b/lang/python/micropython/Makefile
+@@ -86,6 +86,7 @@ endif
+ ifeq ($(ARCH),riscv64)
+   MAKE_FLAGS += CFLAGS_EXTRA=-Wno-error=clobbered
+ endif
++MAKE_FLAGS += CFLAGS_EXTRA=-Wno-error=unterminated-string-initialization
+ 
+ MAKE_PATH = ports/unix
+ 
+diff --git a/lang/rust/Makefile b/lang/rust/Makefile
+index 2a01fb6..c6d8735 100644
+--- a/lang/rust/Makefile
++++ b/lang/rust/Makefile
+@@ -77,6 +77,13 @@ HOST_CONFIGURE_ARGS = \
+ 	--enable-cargo-native-static \
+ 	--bootstrap-cache-path=$(DL_DIR)/rustc \
+ 	--set=llvm.download-ci-llvm=false \
++	--set=llvm.targets="X86;Mips" \
++	--set=llvm.experimental-targets="" \
++	--set=llvm.link-jobs=1 \
++	--set=llvm.release-debuginfo=false \
++	--set=llvm.cflags="-g0" \
++	--set=llvm.cxxflags="-g0" \
++	--set=rust.debuginfo-level=0 \
+ 	$(TARGET_CONFIGURE_ARGS)
+ 
+ define Host/Uninstall
+@@ -90,7 +97,7 @@ define Host/Compile
+ 	CARGO_HOME=$(CARGO_HOME) \
+ 	TARGET_CFLAGS="$(TARGET_CFLAGS)" \
+ 	$(if $(RUSTC_TARGET_RUSTFLAGS),$(RUSTC_TARGET_CARGO_RUSTFLAGS)="$(RUSTC_TARGET_RUSTFLAGS)") \
+-	$(PYTHON) $(HOST_BUILD_DIR)/x.py \
++	$(PYTHON) $(HOST_BUILD_DIR)/x.py -j 4 \
+ 		--build-dir $(HOST_BUILD_DIR)/build \
+ 		dist build-manifest rustc rust-std cargo llvm-tools rust-src
+ endef
+diff --git a/libs/libowfat/Makefile b/libs/libowfat/Makefile
+index f07c4d4..8e7b15e 100644
+--- a/libs/libowfat/Makefile
++++ b/libs/libowfat/Makefile
+@@ -70,3 +70,5 @@ endef
+ 
+ $(eval $(call HostBuild))
+ $(eval $(call BuildPackage,libowfat))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/libs/libstrophe/Makefile b/libs/libstrophe/Makefile
+index 9d74c63..b892e78 100644
+--- a/libs/libstrophe/Makefile
++++ b/libs/libstrophe/Makefile
+@@ -68,3 +68,5 @@ define Package/libstrophe/install
+ endef
+ 
+ $(eval $(call BuildPackage,libstrophe))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/libs/psqlodbc/Makefile b/libs/psqlodbc/Makefile
+index c7f16ee..fe599c4 100644
+--- a/libs/psqlodbc/Makefile
++++ b/libs/psqlodbc/Makefile
+@@ -79,3 +79,5 @@ endef
+ 
+ $(eval $(call BuildPackage,psqlodbca))
+ $(eval $(call BuildPackage,psqlodbcw))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/libs/xmlrpc-c/Makefile b/libs/xmlrpc-c/Makefile
+index 3c4a9de..3fc24dc 100644
+--- a/libs/xmlrpc-c/Makefile
++++ b/libs/xmlrpc-c/Makefile
+@@ -183,3 +183,7 @@ $(eval $(call BuildPackage,xmlrpc-c-server))
+ $(eval $(call BuildPackage,xmlrpc-c-abyss))
+ $(eval $(call BuildPackage,xmlrpc-c-server-abyss))
+ $(eval $(call BuildPackage,xmlrpc-c-client))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
++
++TARGET_CFLAGS += -fPIC
+diff --git a/mail/alpine/Makefile b/mail/alpine/Makefile
+index b182c84..e48126c 100644
+--- a/mail/alpine/Makefile
++++ b/mail/alpine/Makefile
+@@ -112,3 +112,5 @@ Package/alpine-nossl/install = $(Package/alpine/install)
+ 
+ $(eval $(call BuildPackage,alpine))
+ $(eval $(call BuildPackage,alpine-nossl))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/mail/postfix/Makefile b/mail/postfix/Makefile
+index 5fbecf1..331cd0d 100644
+--- a/mail/postfix/Makefile
++++ b/mail/postfix/Makefile
+@@ -286,3 +286,5 @@ done
+ endef
+ 
+ $(eval $(call BuildPackage,postfix))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/multimedia/minisatip/Makefile b/multimedia/minisatip/Makefile
+index d1ecf63..1138430 100644
+--- a/multimedia/minisatip/Makefile
++++ b/multimedia/minisatip/Makefile
+@@ -61,3 +61,5 @@ define Package/minisatip/install
+ endef
+ 
+ $(eval $(call BuildPackage,minisatip))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/basicstation/Makefile b/net/basicstation/Makefile
+index 05f0725..257436c 100644
+--- a/net/basicstation/Makefile
++++ b/net/basicstation/Makefile
+@@ -58,3 +58,5 @@ define Package/basicstation/install
+ endef
+ 
+ $(eval $(call BuildPackage,basicstation))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/beanstalkd/Makefile b/net/beanstalkd/Makefile
+index 6606f93..fe95dd0 100644
+--- a/net/beanstalkd/Makefile
++++ b/net/beanstalkd/Makefile
+@@ -46,3 +46,5 @@ define Package/beanstalkd/install
+ endef
+ 
+ $(eval $(call BuildPackage,beanstalkd))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/conserver/Makefile b/net/conserver/Makefile
+index 08e3c70..d2ef732 100644
+--- a/net/conserver/Makefile
++++ b/net/conserver/Makefile
+@@ -109,3 +109,5 @@ Package/conserver-ipmi/install=$(Package/conserver/install)
+ 
+ $(eval $(call BuildPackage,conserver))
+ $(eval $(call BuildPackage,conserver-ipmi))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/fakeidentd/Makefile b/net/fakeidentd/Makefile
+index ec799d1..30e1f69 100644
+--- a/net/fakeidentd/Makefile
++++ b/net/fakeidentd/Makefile
+@@ -46,3 +46,5 @@ define Package/fakeidentd/install
+ endef
+ 
+ $(eval $(call BuildPackage,fakeidentd))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/httptunnel/Makefile b/net/httptunnel/Makefile
+index 83e6a00..919838d 100644
+--- a/net/httptunnel/Makefile
++++ b/net/httptunnel/Makefile
+@@ -39,3 +39,5 @@ define Package/httptunnel/install
+ endef
+ 
+ $(eval $(call BuildPackage,httptunnel))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/lora-gateway-hal/Makefile b/net/lora-gateway-hal/Makefile
+index a4063c3..4b1fb68 100644
+--- a/net/lora-gateway-hal/Makefile
++++ b/net/lora-gateway-hal/Makefile
+@@ -93,3 +93,5 @@ endef
+ $(eval $(call BuildPackage,libloragw))
+ $(eval $(call BuildPackage,libloragw-tests))
+ $(eval $(call BuildPackage,libloragw-utils))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/mac-telnet/Makefile b/net/mac-telnet/Makefile
+index b659ed9..1e81a88 100644
+--- a/net/mac-telnet/Makefile
++++ b/net/mac-telnet/Makefile
+@@ -73,3 +73,5 @@ $(eval $(call BuildPlugin,server,mactelnetd))
+ $(eval $(call BuildPlugin,client,mactelnet))
+ $(eval $(call BuildPlugin,ping,macping))
+ $(eval $(call BuildPlugin,discover,mndp))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/mdnsresponder/Makefile b/net/mdnsresponder/Makefile
+index c18a4eb..670b8a0 100644
+--- a/net/mdnsresponder/Makefile
++++ b/net/mdnsresponder/Makefile
+@@ -163,3 +163,5 @@ endef
+ $(eval $(call BuildPackage,mdns-utils))
+ $(eval $(call BuildPackage,mdnsd))
+ $(eval $(call BuildPackage,mdnsresponder))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/netcat/Makefile b/net/netcat/Makefile
+index b595fe7..634618a 100644
+--- a/net/netcat/Makefile
++++ b/net/netcat/Makefile
+@@ -64,3 +64,5 @@ endef
+ 
+ 
+ $(eval $(call BuildPackage,netcat))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/netdiscover/Makefile b/net/netdiscover/Makefile
+index b581b89..f9ebb98 100644
+--- a/net/netdiscover/Makefile
++++ b/net/netdiscover/Makefile
+@@ -39,3 +39,5 @@ define Package/netdiscover/install
+ endef
+ 
+ $(eval $(call BuildPackage,netdiscover))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/netsniff-ng/Makefile b/net/netsniff-ng/Makefile
+index 60f2280..5132b15 100644
+--- a/net/netsniff-ng/Makefile
++++ b/net/netsniff-ng/Makefile
+@@ -94,3 +94,5 @@ endef
+ 
+ $(eval $(call BuildPackage,netsniff-ng))
+ $(eval $(call BuildPackage,mausezahn))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/nginx/Makefile b/net/nginx/Makefile
+index c8e1771..0f63e52 100644
+--- a/net/nginx/Makefile
++++ b/net/nginx/Makefile
+@@ -428,7 +428,7 @@ define BuildModule
+   $$(eval $$(call BuildPackage,nginx-mod-$(1)))
+ endef
+ 
+-TARGET_CFLAGS += -DNGX_LUA_NO_BY_LUA_BLOCK
++TARGET_CFLAGS += -DNGX_LUA_NO_BY_LUA_BLOCK -Wno-error=unterminated-string-initialization
+ 
+ ifneq ($(CONFIG_PACKAGE_nginx-mod-lua),)
+   CONFIGURE_VARS += LUAJIT_INC=$(STAGING_DIR)/usr/include/luajit-* \
+diff --git a/net/ntripcaster/Makefile b/net/ntripcaster/Makefile
+index 872a5c6..640f60c 100644
+--- a/net/ntripcaster/Makefile
++++ b/net/ntripcaster/Makefile
+@@ -44,3 +44,5 @@ define Package/ntripcaster/install
+ endef
+ 
+ $(eval $(call BuildPackage,ntripcaster))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/pptpd/Makefile b/net/pptpd/Makefile
+index 2e69d89..9604ea3 100644
+--- a/net/pptpd/Makefile
++++ b/net/pptpd/Makefile
+@@ -67,3 +67,5 @@ define Package/pptpd/install
+ endef
+ 
+ $(eval $(call BuildPackage,pptpd))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/softethervpn/Makefile b/net/softethervpn/Makefile
+index 0c15bed..f80f5f0 100644
+--- a/net/softethervpn/Makefile
++++ b/net/softethervpn/Makefile
+@@ -197,3 +197,5 @@ $(eval $(call BuildPackage,softethervpn-server))
+ $(eval $(call BuildPackage,softethervpn-client))
+ $(eval $(call BuildPackage,softethervpn-bridge))
+ $(eval $(call HostBuild))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/tac_plus/Makefile b/net/tac_plus/Makefile
+index de51fb3..b6f49c4 100644
+--- a/net/tac_plus/Makefile
++++ b/net/tac_plus/Makefile
+@@ -94,3 +94,5 @@ endef
+ 
+ $(eval $(call BuildPackage,tac_plus))
+ $(eval $(call BuildPackage,tac_plus-pam))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/vsftpd/Makefile b/net/vsftpd/Makefile
+index 217a587..adfc442 100644
+--- a/net/vsftpd/Makefile
++++ b/net/vsftpd/Makefile
+@@ -102,3 +102,5 @@ Package/vsftpd-tls/install=$(Package/vsftpd/install)
+ 
+ $(eval $(call BuildPackage,vsftpd))
+ $(eval $(call BuildPackage,vsftpd-tls))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/wifidog/Makefile b/net/wifidog/Makefile
+index bca7963..428a3eb 100644
+--- a/net/wifidog/Makefile
++++ b/net/wifidog/Makefile
+@@ -89,3 +89,5 @@ Package/wifidog-tls/install = $(Package/wifidog/install)
+ 
+ $(eval $(call BuildPackage,wifidog))
+ $(eval $(call BuildPackage,wifidog-tls))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/xl2tpd/Makefile b/net/xl2tpd/Makefile
+index b812d05..ff3c818 100644
+--- a/net/xl2tpd/Makefile
++++ b/net/xl2tpd/Makefile
+@@ -91,3 +91,5 @@ define Package/xl2tpd/install
+ endef
+ 
+ $(eval $(call BuildPackage,xl2tpd))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/sound/madplay/Makefile b/sound/madplay/Makefile
+index 5c8c3ab..9fd2a3e 100644
+--- a/sound/madplay/Makefile
++++ b/sound/madplay/Makefile
+@@ -61,3 +61,5 @@ define Package/madplay/install
+ endef
+ 
+ $(eval $(call BuildPackage,madplay))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/utils/jupp/Makefile b/utils/jupp/Makefile
+index d7108df..a2e4409 100644
+--- a/utils/jupp/Makefile
++++ b/utils/jupp/Makefile
+@@ -95,3 +95,5 @@ endef
+ 
+ $(eval $(call BuildPackage,jupp))
+ $(eval $(call BuildPackage,jupp-data))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/utils/open-plc-utils/Makefile b/utils/open-plc-utils/Makefile
+index a0da75b..fdb53ef 100644
+--- a/utils/open-plc-utils/Makefile
++++ b/utils/open-plc-utils/Makefile
+@@ -101,3 +101,5 @@ endef
+ 
+ $(eval $(call BuildPackage,open-plc-utils))
+ $(foreach a,$(OPEN_PLC_UTILS_APPS),$(eval $(call BuildPlugin,open-plc-utils-$(a))))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization

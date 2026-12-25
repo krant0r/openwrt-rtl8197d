@@ -1,0 +1,82 @@
+diff --git a/net/asterisk/Makefile b/net/asterisk/Makefile
+index e0f7d23..a6812ba 100644
+--- a/net/asterisk/Makefile
++++ b/net/asterisk/Makefile
+@@ -343,7 +343,7 @@ include $(INCLUDE_DIR)/nls.mk
+ 
+ define Package/$(PKG_NAME)/install/module
+ 	$(INSTALL_DIR) $(1)/usr/lib/asterisk/modules
+-	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/asterisk/modules/*$(2).so* $(1)/usr/lib/asterisk/modules/
++	-$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/asterisk/modules/*$(2).so* $(1)/usr/lib/asterisk/modules/
+ endef
+ 
+ define Package/$(PKG_NAME)/install/conffile
+@@ -694,7 +694,7 @@ AST_MENUSELECT_OPTS = \
+ define Build/menuselect
+ 	CC="$(HOSTCC)" \
+ 	CFLAGS="$(HOST_CFLAGS)" \
+-	LDFLAGS="$(HOST_LDFLAGS) -Wl,-rpath,$(STAGING_DIR_HOSTPKG)/lib" \
++	LDFLAGS="$(HOST_LDFLAGS) -Wl,-rpath,$(STAGING_DIR_HOSTPKG)/lib" \
+ 	$(MAKE) -C "$(PKG_BUILD_DIR)/menuselect"
+ endef
+ 
+@@ -706,7 +706,7 @@ define Build/Configure
+ 		CC="$(HOSTCC)" \
+ 		CFLAGS="$(HOST_CFLAGS)" \
+ 		CONFIG_SITE= \
+-		LDFLAGS="$(HOST_LDFLAGS) -Wl,-rpath,$(STAGING_DIR_HOSTPKG)/lib" \
++		LDFLAGS="$(HOST_LDFLAGS) -Wl,-rpath,$(STAGING_DIR_HOSTPKG)/lib" \
+ 		./configure \
+ 		$(HOST_CONFIGURE_ARGS) \
+ 		$(AST_MENUSELECT_OPTS)
+diff --git a/net/freeswitch/Makefile b/net/freeswitch/Makefile
+index 3f869cf..800819b 100644
+--- a/net/freeswitch/Makefile
++++ b/net/freeswitch/Makefile
+@@ -1020,3 +1020,6 @@ $(eval $(call Package/freeswitch/Util,fs_ivrd,IVR daemon,The FreeSWITCH IVR daem
+ $(eval $(call Package/freeswitch/Util,fs_tts,TTS to sound file,Use TTS to generate a sound file.,,n))
+ $(eval $(call Package/freeswitch/Util,gentls_cert,TLS certificate,Can be used to create TLS certificates and setup CAs.,+openssl-util,y))
+ $(eval $(call Package/freeswitch/Util,tone2wav,Sound file generation,Generates a sound file from a teletone script. The output can be in\nany format that is supported by libsndfile.,+freeswitch-mod-sndfile,n))
++
++TARGET_CFLAGS += -std=gnu17
++TARGET_CXXFLAGS += -std=gnu++17
+diff --git a/net/kamailio/Makefile b/net/kamailio/Makefile
+index 12b1712..5b73fb1 100644
+--- a/net/kamailio/Makefile
++++ b/net/kamailio/Makefile
+@@ -666,3 +666,5 @@ $(eval $(call BuildKamailioModule,xmlops,XML operations,,))
+ $(eval $(call BuildKamailioModule,xmlrpc,XML RPC module,,,))
+ $(eval $(call BuildKamailioModule,xmpp,SIP-to-XMPP Gateway,,+kamailio-mod-tm +libexpat))
+ $(eval $(call BuildKamailioModule,xprint,Print messages with specifiers,,))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int
+diff --git a/net/sipgrep/Makefile b/net/sipgrep/Makefile
+index 111832e..b0cd11d 100644
+--- a/net/sipgrep/Makefile
++++ b/net/sipgrep/Makefile
+@@ -52,3 +52,5 @@ define Package/sipgrep/install
+ endef
+ 
+ $(eval $(call BuildPackage,sipgrep))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/sngrep/Makefile b/net/sngrep/Makefile
+index 3630f9f..67b9871 100644
+--- a/net/sngrep/Makefile
++++ b/net/sngrep/Makefile
+@@ -99,3 +99,5 @@ define Package/sngrep/install
+ endef
+ 
+ $(eval $(call BuildPackage,sngrep))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
+diff --git a/net/yate/Makefile b/net/yate/Makefile
+index 425d0a8..3469174 100644
+--- a/net/yate/Makefile
++++ b/net/yate/Makefile
+@@ -309,3 +309,5 @@ $(eval $(call BuildPlugin,ysockschan,,SOCKS Channel,,,y))
+ $(eval $(call BuildPlugin,ystunchan,,STUN Support,,,y))
+ $(eval $(call BuildPlugin,zapcard,server,Zaptel PRI/TDM/FXS/FXO cards,@!aarch64 +kmod-dahdi,,y))
+ $(eval $(call BuildPlugin,zlibcompress,,Zlib Compression,+zlib,,y))
++
++TARGET_CFLAGS += -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion -Wno-error=return-mismatch -Wno-error=unterminated-string-initialization
