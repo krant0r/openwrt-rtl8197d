@@ -85,7 +85,8 @@ jobs:
           make -C "$OPENWRT_DIR" toolchain/install -j"$(nproc)" || make -C "$OPENWRT_DIR" toolchain/install -j1 V=s
 
       - name: Build images
-        run: make -C "$OPENWRT_DIR" -j"$(nproc)" || make -C "$OPENWRT_DIR" -j1 V=s
+        # -k: after a failure go on and report every broken package, not only the first
+        run: make -C "$OPENWRT_DIR" -j"$(nproc)" || make -C "$OPENWRT_DIR" -k -j1 V=s
 
       - name: Save downloads and ccache
         if: always()
