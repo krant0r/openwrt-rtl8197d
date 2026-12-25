@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Fail if a built MIPS ELF contains lwl, lwr, swl or swr.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OPENWRT_DIR="${1:-${OPENWRT_DIR:-$ROOT/openwrt}}"
+
+OD="$(find "$OPENWRT_DIR/staging_dir" -type f -name 'mips-openwrt-linux-musl-objdump' | head -n 1 || true)"
+if [[ -z "$OD" ]]; then
+  echo "objdump not found under $OPENWRT_DIR/staging_dir" >&2
+  exit 1
+fi
+
+mapfile -t FILES < <(
+  find "$OPENWRT_DIR/build_dir" "$OPENWRT_DIR/staging_dir" \
+    -type f \( -name '*.ko' -o -name '*.so' -o -name '*.so.*' \) 2>/dev/null || true
+)
+
+if [[ ${#FILES[@]} -eq 0 ]]; then
+  echo "No kernel modules or shared libraries found. Build the target first." >&2
+  exit 1
+fi
+
+bad_total=0
+checked=0
+for f in "${FILES[@]}"; do
+  if ! "$OD" -d "$f" >/dev/null 2>&1; then
+    continue
+  fi
+  checked=$((checked + 1))
+  bad="$("$OD" -d "$f" 2>/dev/null | awk '
+    $0 ~ /^[[:space:]]*[0-9a-f]+:/ {
+      for (i = 1; i <= NF; i++) {
+        if ($i == "lwl" || $i == "lwr" || $i == "swl" || $i == "swr") c++
+      }
+    }
+    END { print c+0 }
+  ')"
+  if [[ "$bad" -gt 0 ]]; then
+    echo "FORBIDDEN $bad  $f"
+    bad_total=$((bad_total + bad))
+  fi
+done
+
+echo "Checked $checked ELF files, forbidden instructions: $bad_total"
+if [[ "$bad_total" -ne 0 ]]; then
+  exit 1
+fi
