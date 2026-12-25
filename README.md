@@ -96,6 +96,12 @@ Upload `factory-beeline.img` from the stock web UI firmware update page. That im
 
 Upload `factory-dir815ac.bin` from the DIR-815/AC web UI firmware update page.
 
+The D-Link bootloader starts only images whose header magic is `cr6b`. Check the first four bytes before flashing: an older `factory-dir815ac.bin` with `cs6c` is accepted and written by the web UI, but does not boot.
+
+Use the same `factory-dir815ac.bin` for later `sysupgrade` runs on this variant. `sysupgrade.bin` is for the Sercomm bootloader.
+
+Recovery: set the PC to `192.168.0.2/24`, hold Reset while powering on for about 15 seconds (at least 8), then open `http://192.168.0.1` and upload the image on the "Emergency Web Server" page. Releasing Reset after 4-7 seconds erases the D-Link configuration instead.
+
 ### Realtek bootloader recovery (cs6c)
 
 1. Connect the PC to a LAN port and set a static address `192.168.1.2/24`.
