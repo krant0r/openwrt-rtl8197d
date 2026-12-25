@@ -1,0 +1,5 @@
+#!/bin/sh
+[ "$ACTION" = "ifup" ] && [ "$INTERFACE" = "lan" ] || exit 0
+if ! nft list chain inet fw4 input 2>/dev/null | grep -q 'iifname "br-lan"'; then
+	fw4 reload >/dev/null 2>&1 &
+fi

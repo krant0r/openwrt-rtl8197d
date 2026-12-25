@@ -1,0 +1,61 @@
+#!/bin/sh
+. /lib/functions/uci-defaults.sh
+. /lib/functions/system.sh
+
+board_config_update
+
+# Returns success if $1 looks like a usable unicast factory MAC.
+smartbox_mac_valid() {
+	local mac="$(echo "$1" | tr 'A-F' 'a-f')"
+
+	echo "$mac" | grep -qE '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || return 1
+	case "$mac" in
+		00:00:00:00:00:00|ff:ff:ff:ff:ff:ff) return 1 ;;
+	esac
+	# Reject erased/blank areas that merely start with a non-zero byte,
+	# e.g. "20:00:00:00:00:00" at offset 0 of the stock "mac_ip" partition.
+	[ "${mac#??:}" = "00:00:00:00:00" ] && return 1
+	# multicast bit must not be set
+	[ $(( 0x${mac%%:*} & 1 )) -eq 0 ] || return 1
+	return 0
+}
+
+# Stock firmware keeps the base (LAN) MAC in the bootloader partition at
+# 0x1e000. The partition named "mac_ip" on this board does not hold a MAC
+# in the stock dump we inspected, but it is checked first in case some
+# units store one there.
+smartbox_base_mac() {
+	local mac
+
+	mac="$(mtd_get_mac_binary mac_ip 0x0)"
+	if smartbox_mac_valid "$mac"; then
+		echo "$mac"
+		return 0
+	fi
+
+	mac="$(mtd_get_mac_binary bootloader 0x1e000)"
+	if smartbox_mac_valid "$mac"; then
+		echo "$mac"
+		return 0
+	fi
+
+	return 1
+}
+
+case "$(board_name)" in
+beeline,smartbox-one)
+	ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "wan"
+	base_mac="$(smartbox_base_mac)"
+	if [ -n "$base_mac" ]; then
+		# Stock layout: eth0/LAN = base MAC, eth1/WAN = base MAC + 1
+		ucidef_set_interface_macaddr "lan" "$base_mac"
+		ucidef_set_interface_macaddr "wan" "$(macaddr_add "$base_mac" 1)"
+	fi
+	;;
+beeline,smartbox-n300|*)
+	ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "wan"
+	;;
+esac
+
+board_config_flush
+exit 0
