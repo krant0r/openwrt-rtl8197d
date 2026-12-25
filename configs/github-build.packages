@@ -1,0 +1,29 @@
+# Added to configs/smartbox-images.config by .github/workflows/build-images.yml.
+# That config marks everything outside the base system as =m (samba, python,
+# tailscale, Rust and Go tools...), which does not fit into a hosted runner.
+# The workflow drops those lines and builds this list instead.
+
+# In the image: same set as in the published Smart Box One image
+CONFIG_PACKAGE_luci=y
+CONFIG_PACKAGE_luci-app-firewall=y
+CONFIG_PACKAGE_luci-app-package-manager=y
+CONFIG_PACKAGE_luci-i18n-base-ru=y
+CONFIG_PACKAGE_luci-i18n-firewall-ru=y
+CONFIG_PACKAGE_luci-i18n-package-manager-ru=y
+CONFIG_PACKAGE_kmod-sched-cake=y
+CONFIG_PACKAGE_kmod-tcp-bbr=y
+CONFIG_PACKAGE_zram-swap=y
+
+# In the image: needed by podkop. Kernel modules from the author's feed do not
+# install on a self-built kernel, so this one has to be built in.
+CONFIG_PACKAGE_kmod-nft-tproxy=y
+
+# As packages
+CONFIG_PACKAGE_podkop-vlessd=m
+CONFIG_PACKAGE_kmod-tun=m
+CONFIG_PACKAGE_kmod-wireguard=m
+
+# Package feed of the port author, as in the published image
+CONFIG_IMAGEOPT=y
+CONFIG_VERSIONOPT=y
+CONFIG_VERSION_REPO="https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d"

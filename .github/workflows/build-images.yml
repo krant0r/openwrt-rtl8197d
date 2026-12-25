@@ -1,0 +1,130 @@
+# Builds Smart Box One images on a GitHub-hosted runner.
+# Runs on every push to ci/github-build. The "Run workflow" button appears only
+# if this file is also on the default branch.
+name: build-images
+
+on:
+  push:
+    branches: [ci/github-build]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      OPENWRT_DIR: ${{ github.workspace }}/openwrt
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL
+          sudo docker image prune -af >/dev/null || true
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential clang \
+            flex bison gawk gettext git libncurses-dev libssl-dev python3 \
+            python3-setuptools rsync swig unzip wget zlib1g-dev file time zstd
+
+      - name: Prepare OpenWrt tree
+        run: |
+          # GitHub mirrors: same commits, no rate limits of git.openwrt.org
+          git config --global url."https://github.com/openwrt/packages.git".insteadOf https://git.openwrt.org/feed/packages.git
+          git config --global url."https://github.com/openwrt/luci.git".insteadOf https://git.openwrt.org/project/luci.git
+          git config --global url."https://github.com/openwrt/routing.git".insteadOf https://git.openwrt.org/feed/routing.git
+          git config --global url."https://github.com/openwrt/telephony.git".insteadOf https://git.openwrt.org/feed/telephony.git
+          # An empty repository makes setup-openwrt.sh fetch one commit, not the whole history
+          git init -q "$OPENWRT_DIR"
+          git -C "$OPENWRT_DIR" remote add origin https://github.com/openwrt/openwrt.git
+          bash scripts/setup-openwrt.sh "$OPENWRT_DIR"
+
+      - name: Configure
+        run: |
+          # The build makes its own key pair, so keep the author's key separately:
+          # without it apk rejects the author's package feed.
+          install -Dm644 public-key.pem "$OPENWRT_DIR/files/etc/apk/keys/rtl8197d-feed.pem"
+          grep -vE '^CONFIG_PACKAGE_[^=]+=m$|smartbox-n300' configs/smartbox-images.config > "$OPENWRT_DIR/.config"
+          cat configs/github-build.packages >> "$OPENWRT_DIR/.config"
+          make -C "$OPENWRT_DIR" defconfig
+          cd "$OPENWRT_DIR"
+          missing=0
+          while read -r line; do
+            grep -qxF "$line" .config || { echo "::error::not accepted by defconfig: $line"; missing=1; }
+          done < <(grep '^CONFIG_' "$GITHUB_WORKSPACE/configs/github-build.packages")
+          ./scripts/diffconfig.sh > "$RUNNER_TEMP/build.diffconfig"
+          exit "$missing"
+
+      - name: Restore downloads and ccache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            openwrt/dl
+            openwrt/.ccache
+          key: openwrt-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: openwrt-
+
+      - name: Download sources
+        run: make -C "$OPENWRT_DIR" download -j8 || make -C "$OPENWRT_DIR" download -j1 V=s
+
+      - name: Build toolchain
+        run: |
+          make -C "$OPENWRT_DIR" tools/install -j"$(nproc)" || make -C "$OPENWRT_DIR" tools/install -j1 V=s
+          make -C "$OPENWRT_DIR" toolchain/install -j"$(nproc)" || make -C "$OPENWRT_DIR" toolchain/install -j1 V=s
+
+      - name: Build images
+        run: make -C "$OPENWRT_DIR" -j"$(nproc)" || make -C "$OPENWRT_DIR" -j1 V=s
+
+      - name: Save downloads and ccache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            openwrt/dl
+            openwrt/.ccache
+          key: openwrt-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Check image headers
+        run: python3 scripts/check-images.py "$OPENWRT_DIR/bin/targets/rtl8197d/generic"
+
+      - name: Check Lexra instructions
+        run: bash scripts/check-lexra.sh "$OPENWRT_DIR"
+
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p out/images
+          cp "$RUNNER_TEMP/build.diffconfig" out/images/ || true
+          cd "$OPENWRT_DIR/bin/targets/rtl8197d/generic"
+          cp ./*smartbox-one* ./*.manifest sha256sums "$GITHUB_WORKSPACE/out/images/" || true
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Upload images
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smartbox-one-images
+          path: out/images
+          retention-days: 90
+
+      - name: Upload packages
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: |
+            openwrt/bin/packages
+            openwrt/bin/targets/rtl8197d/generic/packages
+          retention-days: 30
