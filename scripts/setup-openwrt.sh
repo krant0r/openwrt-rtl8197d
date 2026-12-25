@@ -37,6 +37,13 @@ copy_overlay() {
 
 echo "Overlaying target, packages and toolchain patches"
 copy_overlay "$ROOT/target" "$OPENWRT_DIR/target"
+
+fw_b64="$OPENWRT_DIR/target/linux/rtl8197d/base-files/lib/firmware/rtlwifi/rtl8192eefw.bin.b64"
+fw_bin="$OPENWRT_DIR/target/linux/rtl8197d/base-files/lib/firmware/rtlwifi/rtl8192eefw.bin"
+if [[ -f "$fw_b64" && ! -f "$fw_bin" ]]; then
+  base64 -d "$fw_b64" > "$fw_bin"
+fi
+
 copy_overlay "$ROOT/package" "$OPENWRT_DIR/package"
 copy_overlay "$ROOT/toolchain" "$OPENWRT_DIR/toolchain"
 
@@ -86,6 +93,10 @@ if [[ -d "$ROOT/feeds-overlay/packages" ]]; then
   echo "Overlaying Lexra patches onto the packages feed"
   copy_overlay "$ROOT/feeds-overlay/packages" "$OPENWRT_DIR/feeds/packages"
 fi
+
+# GitHub contents upload does not preserve the executable bit.
+chmod +x "$ROOT"/scripts/*.sh || true
+find "$OPENWRT_DIR/target/linux/rtl8197d" "$OPENWRT_DIR/package/podkop-lexra" -type f \( -name '*.sh' -o -name '*.py' -o -name '*.init' -o -path '*/etc/init.d/*' -o -path '*/etc/board.d/*' -o -path '*/etc/uci-defaults/*' -o -path '*/etc/hotplug.d/*' -o -name failsafe -o -name lists-recovered -o -name podkop \) -exec chmod +x {} +
 
 echo "Installing feeds"
 "$OPENWRT_DIR/scripts/feeds" install -a
