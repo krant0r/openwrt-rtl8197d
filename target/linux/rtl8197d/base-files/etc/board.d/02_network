@@ -15,6 +15,9 @@ smartbox_mac_valid() {
 	# Reject erased/blank areas that merely start with a non-zero byte,
 	# e.g. "20:00:00:00:00:00" at offset 0 of the stock "mac_ip" partition.
 	[ "${mac#??:}" = "00:00:00:00:00" ] && return 1
+	# Same for short text left there by the stock firmware: "0\n" followed by
+	# zeros reads as 30:0a:00:00:00:00.
+	[ "${mac#??:??:}" = "00:00:00:00" ] && return 1
 	# multicast bit must not be set
 	[ $(( 0x${mac%%:*} & 1 )) -eq 0 ] || return 1
 	return 0
