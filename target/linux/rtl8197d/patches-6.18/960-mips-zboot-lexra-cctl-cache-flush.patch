@@ -1,0 +1,84 @@
+--- a/arch/mips/boot/compressed/decompress.c
++++ b/arch/mips/boot/compressed/decompress.c
+@@ -80,6 +80,53 @@
+ {
+ 	unsigned long zimage_start, zimage_size;
+ 
++#ifdef CONFIG_REALTEK
++	/*
++	 * Quiesce Realtek bootloader NIC/Switch DMA before decompressing
++	 * vmlinux into 0x80000000; otherwise live RX DMA corrupts kernel .text.
++	 * Only touch Switch Core / NIC MMIO when CLK_MANAGE BIT(11)
++	 * (ACTIVE_SWCORE) is set (i.e. after <RealTek> monitor eth_startup);
++	 * during cold auto-boot the switch core is still clock-gated and
++	 * accessing 0xb801xxxx / 0xbb80xxxx hangs the bus.
++	 */
++	if (*(volatile u32 *)0xb8000010 & (1U << 11)) {
++		*(volatile u32 *)0xb8010000 = 0;          /* CPUICR: stop TX/RX DMA */
++		*(volatile u32 *)0xbb804204 = 0;          /* SIRR: deassert TRXRDY */
++		*(volatile u32 *)0xb8010028 = 0;          /* CPUIIMR: mask NIC IRQs */
++		*(volatile u32 *)0xb801002c = 0xffffffff; /* CPUIISR: clear pending */
++	}
++
++	/*
++	 * Disable Lexra RLX5281 on-chip IMEM0/DMEM0/IROM0 (CP0 $20, 0) and
++	 * IMEM1/DMEM1 (CP0 $20, 1) windows left active by the Realtek stage-2
++	 * bootloader (e.g. over physical 0x00414000), then flush D-cache and
++	 * invalidate I-cache. All CCTL actions trigger on a 0 -> 1 edge.
++	 */
++	__asm__ __volatile__(
++		".set push\n"
++		".set noreorder\n"
++		".set mips32\n"
++		"mtc0 $0, $20, 0\n"
++		"nop; nop; nop\n"
++		"li   $8, 0x8a0\n"    /* IMEM0OFF | IROM0OFF | DMEM0OFF */
++		"mtc0 $8, $20, 0\n"
++		"nop; nop; nop\n"
++		"mtc0 $0, $20, 1\n"
++		"nop; nop; nop\n"
++		"mtc0 $8, $20, 1\n"   /* IMEM1OFF | DMEM1OFF */
++		"nop; nop; nop\n"
++		"mtc0 $0, $20, 0\n"
++		"nop; nop; nop\n"
++		"li   $8, 0x202\n"    /* DWBInval | IInval */
++		"mtc0 $8, $20, 0\n"
++		"nop; nop; nop\n"
++		"mtc0 $0, $20, 0\n"
++		"nop; nop; nop\n"
++		".set pop\n"
++		::: "$8", "memory"
++	);
++#endif
++
+ 	zimage_start = (unsigned long)(__image_begin);
+ 	zimage_size = (unsigned long)(__image_end) -
+ 	    (unsigned long)(__image_begin);
+@@ -124,6 +171,27 @@
+ 		       __appended_dtb, dtb_size);
+ 	}
+ 
++	/* Lexra RLX5281: flush D-cache (0x200) and invalidate I-cache (0x2) via CP0 $20 (CCTL) */
++#ifdef CONFIG_REALTEK
++	__asm__ __volatile__(
++		".set push\n"
++		".set noreorder\n"
++		"mtc0 $0, $20\n"
++		"nop; nop; nop\n"
++		"li   $8, 0x200\n"    /* CCTL_DWBInval */
++		"mtc0 $8, $20\n"
++		"nop; nop; nop\n"
++		"mtc0 $0, $20\n"
++		"nop; nop; nop\n"
++		"li   $8, 0x2\n"      /* CCTL_IInval */
++		"mtc0 $8, $20\n"
++		"nop; nop; nop\n"
++		"mtc0 $0, $20\n"
++		"nop; nop; nop\n"
++		".set pop\n"
++		::: "$8", "memory"
++	);
++#endif
+ 	/* FIXME: should we flush cache here? */
+ 	puts("Now, booting the kernel...\n");
+ }

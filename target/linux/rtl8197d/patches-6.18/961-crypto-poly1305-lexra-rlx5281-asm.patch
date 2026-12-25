@@ -1,0 +1,38 @@
+From: OpenWrt Lexra RLX5281 Port
+Subject: [PATCH] crypto: poly1305: enable native Lexra RLX5281 MIPS assembly
+
+Lexra RLX4181/RLX5281 lacks the patented lwl/lwr instructions, just like
+MIPS32r6. Enable the existing pure-MIPS-I aligned-lw fast path and
+shift-combine unaligned fallback in lib/crypto/mips/poly1305-mips.pl for
+__mlexra / CONFIG_CPU_RLX4181 so WireGuard and kernel Poly1305 run at full
+hand-tuned assembly speed with 0 lwl/lwr instructions.
+
+--- a/lib/crypto/mips/poly1305-mips.pl
++++ b/lib/crypto/mips/poly1305-mips.pl
+@@ -597,7 +597,7 @@
+ 
+ 	beqz	$inp,.Lno_key
+ 
+-#if defined(_MIPS_ARCH_MIPS32R6)
++#if defined(_MIPS_ARCH_MIPS32R6) || defined(__mlexra) || defined(CONFIG_CPU_RLX4181)
+ 	andi	$tmp0,$inp,3		# $inp % 4
+ 	subu	$inp,$inp,$tmp0		# align $inp
+ 	sll	$tmp0,$tmp0,3		# byte to bit offset
+@@ -764,7 +764,7 @@
+ 	li	$one,1
+ 	beqz	$len,.Labort
+ 
+-#if defined(_MIPS_ARCH_MIPS32R6)
++#if defined(_MIPS_ARCH_MIPS32R6) || defined(__mlexra) || defined(CONFIG_CPU_RLX4181)
+ 	andi	$shr,$inp,3
+ 	subu	$inp,$inp,$shr		# align $inp
+ 	sll	$shr,$shr,3		# byte to bit offset
+@@ -790,7 +790,7 @@
+ 
+ .align	4
+ .Loop:
+-#if defined(_MIPS_ARCH_MIPS32R6)
++#if defined(_MIPS_ARCH_MIPS32R6) || defined(__mlexra) || defined(CONFIG_CPU_RLX4181)
+ 	lw	$d0,0($inp)		# load input
+ 	lw	$d1,4($inp)
+ 	lw	$d2,8($inp)

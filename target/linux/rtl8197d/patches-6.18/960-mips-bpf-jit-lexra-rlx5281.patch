@@ -1,0 +1,204 @@
+From: OpenWrt Lexra RLX5281 Port
+Subject: [PATCH] mips: bpf: harden 32-bit eBPF JIT for Lexra RLX4181/RLX5281
+
+Compile-time disable MIPS-II/MIPS32/LLSC emitters under CONFIG_CPU_RLX4181
+so the 32-bit eBPF JIT strictly emits RLX5281-safe MIPS-I instructions,
+preserves load delay slots, uses non-ll/sc atomic helpers, and defaults
+BPF_JIT_DEFAULT_ON when CONFIG_BPF_JIT is enabled.
+
+--- a/arch/mips/Kconfig
++++ b/arch/mips/Kconfig
+@@ -70,6 +70,7 @@
+ 	select HAVE_DMA_CONTIGUOUS
+ 	select HAVE_DYNAMIC_FTRACE
+ 	select HAVE_EBPF_JIT if !CPU_MICROMIPS
++	select ARCH_WANT_DEFAULT_BPF_JIT if CPU_RLX4181
+ 	select HAVE_EXIT_THREAD
+ 	select HAVE_GUP_FAST
+ 	select HAVE_FUNCTION_GRAPH_TRACER
+--- a/arch/mips/net/bpf_jit_comp.h
++++ b/arch/mips/net/bpf_jit_comp.h
+@@ -104,6 +104,29 @@
+ #define LLSC_beqz	beqz
+ #endif
+ 
++/*
++ * Lexra RLX4181/RLX5281 implements MIPS-I without unaligned loads/stores,
++ * MIPS-II/MIPS32 extensions (mul, movz/movn, wsbh, rotr), or ll/sc.
++ * Force these feature checks to compile-time constants so the 32-bit eBPF JIT
++ * only emits RLX5281-safe instructions, keeps MIPS-I load delay slots, and
++ * uses the non-ll/sc atomic helpers.
++ */
++#ifdef CONFIG_CPU_RLX4181
++#define jit_has_mips_2		0
++#define jit_has_mips_2_3_4_5_r	0
++#define jit_has_mips32r1	0
++#define jit_has_mips32r2	0
++#define jit_has_mips32r6	0
++#define jit_has_llsc		0
++#else
++#define jit_has_mips_2		cpu_has_mips_2
++#define jit_has_mips_2_3_4_5_r	cpu_has_mips_2_3_4_5_r
++#define jit_has_mips32r1	cpu_has_mips32r1
++#define jit_has_mips32r2	cpu_has_mips32r2
++#define jit_has_mips32r6	cpu_has_mips32r6
++#define jit_has_llsc		cpu_has_llsc
++#endif
++
+ /* Workaround for Loongson-3 ll/sc errata */
+ #ifdef CONFIG_CPU_LOONGSON3_WORKAROUNDS
+ #define LLSC_sync(ctx)	emit(ctx, sync, 0)
+--- a/arch/mips/net/bpf_jit_comp.c
++++ b/arch/mips/net/bpf_jit_comp.c
+@@ -376,7 +376,7 @@
+ 		break;
+ 	/* dst = dst * src */
+ 	case BPF_MUL:
+-		if (cpu_has_mips32r1 || cpu_has_mips32r6) {
++		if (jit_has_mips32r1 || jit_has_mips32r6) {
+ 			emit(ctx, mul, dst, dst, src);
+ 		} else {
+ 			emit(ctx, multu, dst, src);
+@@ -385,7 +385,7 @@
+ 		break;
+ 	/* dst = dst / src */
+ 	case BPF_DIV:
+-		if (cpu_has_mips32r6) {
++		if (jit_has_mips32r6) {
+ 			emit(ctx, divu_r6, dst, dst, src);
+ 		} else {
+ 			emit(ctx, divu, dst, src);
+@@ -394,7 +394,7 @@
+ 		break;
+ 	/* dst = dst % src */
+ 	case BPF_MOD:
+-		if (cpu_has_mips32r6) {
++		if (jit_has_mips32r6) {
+ 			emit(ctx, modu, dst, dst, src);
+ 		} else {
+ 			emit(ctx, divu, dst, src);
+@@ -463,7 +463,7 @@
+ 	switch (width) {
+ 	/* Swap bytes in a word */
+ 	case 32:
+-		if (cpu_has_mips32r2 || cpu_has_mips32r6) {
++		if (jit_has_mips32r2 || jit_has_mips32r6) {
+ 			emit(ctx, wsbh, dst, dst);
+ 			emit(ctx, rotr, dst, dst, 16);
+ 		} else {
+@@ -483,7 +483,7 @@
+ 		break;
+ 	/* Swap bytes in a half word */
+ 	case 16:
+-		if (cpu_has_mips32r2 || cpu_has_mips32r6) {
++		if (jit_has_mips32r2 || jit_has_mips32r6) {
+ 			emit(ctx, wsbh, dst, dst);
+ 			emit(ctx, andi, dst, dst, 0xffff);
+ 		} else {
+--- a/arch/mips/net/bpf_jit_comp32.c
++++ b/arch/mips/net/bpf_jit_comp32.c
+@@ -193,7 +193,7 @@
+ /* Load delay slot, if ISA mandates it */
+ static void emit_load_delay(struct jit_context *ctx)
+ {
+-	if (!cpu_has_mips_2_3_4_5_r)
++	if (!jit_has_mips_2_3_4_5_r)
+ 		emit(ctx, nop);
+ }
+ 
+@@ -441,7 +441,7 @@
+ 	default:
+ 		/* hi(dst) = hi(dst) * src(imm) */
+ 		emit_mov_i(ctx, src, imm);
+-		if (cpu_has_mips32r1 || cpu_has_mips32r6) {
++		if (jit_has_mips32r1 || jit_has_mips32r6) {
+ 			emit(ctx, mul, hi(dst), hi(dst), src);
+ 		} else {
+ 			emit(ctx, multu, hi(dst), src);
+@@ -454,7 +454,7 @@
+ 
+ 		/* tmp = lo(dst) * src(imm) >> 32 */
+ 		/* lo(dst) = lo(dst) * src(imm) */
+-		if (cpu_has_mips32r6) {
++		if (jit_has_mips32r6) {
+ 			emit(ctx, muhu, tmp, lo(dst), src);
+ 			emit(ctx, mulu, lo(dst), lo(dst), src);
+ 		} else {
+@@ -478,7 +478,7 @@
+ 	u8 tmp = MIPS_R_T9;
+ 
+ 	/* acc = hi(dst) * lo(src) */
+-	if (cpu_has_mips32r1 || cpu_has_mips32r6) {
++	if (jit_has_mips32r1 || jit_has_mips32r6) {
+ 		emit(ctx, mul, acc, hi(dst), lo(src));
+ 	} else {
+ 		emit(ctx, multu, hi(dst), lo(src));
+@@ -486,7 +486,7 @@
+ 	}
+ 
+ 	/* tmp = lo(dst) * hi(src) */
+-	if (cpu_has_mips32r1 || cpu_has_mips32r6) {
++	if (jit_has_mips32r1 || jit_has_mips32r6) {
+ 		emit(ctx, mul, tmp, lo(dst), hi(src));
+ 	} else {
+ 		emit(ctx, multu, lo(dst), hi(src));
+@@ -498,7 +498,7 @@
+ 
+ 	/* tmp = lo(dst) * lo(src) >> 32 */
+ 	/* lo(dst) = lo(dst) * lo(src) */
+-	if (cpu_has_mips32r6) {
++	if (jit_has_mips32r6) {
+ 		emit(ctx, muhu, tmp, lo(dst), lo(src));
+ 		emit(ctx, mulu, lo(dst), lo(dst), lo(src));
+ 	} else {
+@@ -603,7 +603,7 @@
+ 	switch (width) {
+ 	/* Swap bytes in a double word */
+ 	case 64:
+-		if (cpu_has_mips32r2 || cpu_has_mips32r6) {
++		if (jit_has_mips32r2 || jit_has_mips32r6) {
+ 			emit(ctx, rotr, tmp, hi(dst), 16);
+ 			emit(ctx, rotr, hi(dst), lo(dst), 16);
+ 			emit(ctx, wsbh, lo(dst), tmp);
+@@ -946,9 +946,9 @@
+  */
+ static void emit_movz_r(struct jit_context *ctx, u8 rd, u8 rs, u8 rt)
+ {
+-	if (cpu_has_mips_2) {
++	if (jit_has_mips_2) {
+ 		emit(ctx, movz, rd, rs, rt);           /* rd = rt ? rd : rs  */
+-	} else if (cpu_has_mips32r6) {
++	} else if (jit_has_mips32r6) {
+ 		if (rs != MIPS_R_ZERO)
+ 			emit(ctx, seleqz, rs, rs, rt); /* rs = 0 if rt == 0  */
+ 		emit(ctx, selnez, rd, rd, rt);         /* rd = 0 if rt != 0  */
+@@ -969,9 +969,9 @@
+  */
+ static void emit_movn_r(struct jit_context *ctx, u8 rd, u8 rs, u8 rt)
+ {
+-	if (cpu_has_mips_2) {
++	if (jit_has_mips_2) {
+ 		emit(ctx, movn, rd, rs, rt);           /* rd = rt ? rs : rd  */
+-	} else if (cpu_has_mips32r6) {
++	} else if (jit_has_mips32r6) {
+ 		if (rs != MIPS_R_ZERO)
+ 			emit(ctx, selnez, rs, rs, rt); /* rs = 0 if rt == 0  */
+ 		emit(ctx, seleqz, rd, rd, rt);         /* rd = 0 if rt != 0  */
+@@ -1698,7 +1698,7 @@
+ 		case BPF_XOR:
+ 		case BPF_XOR | BPF_FETCH:
+ 		case BPF_XCHG:
+-			if (cpu_has_llsc)
++			if (jit_has_llsc)
+ 				emit_atomic_r(ctx, lo(dst), lo(src), off, imm);
+ 			else /* Non-ll/sc fallback */
+ 				emit_atomic_r32(ctx, lo(dst), lo(src),
+@@ -1707,7 +1707,7 @@
+ 				emit_zext_ver(ctx, src);
+ 			break;
+ 		case BPF_CMPXCHG:
+-			if (cpu_has_llsc)
++			if (jit_has_llsc)
+ 				emit_cmpxchg_r(ctx, lo(dst), lo(src),
+ 					       lo(res), off);
+ 			else /* Non-ll/sc fallback */

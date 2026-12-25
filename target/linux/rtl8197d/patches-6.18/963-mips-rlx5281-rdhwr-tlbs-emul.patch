@@ -1,0 +1,30 @@
+--- a/arch/mips/mm/fault.c
++++ b/arch/mips/mm/fault.c
+@@ -98,6 +98,27 @@
+ 	if (user_mode(regs))
+ 		flags |= FAULT_FLAG_USER;
+ 
++#ifdef CONFIG_SOC_RTL8197D
++	/*
++	 * Lexra RLX5281 (RTL8197D) decodes MIPS32r2 rdhwr $rt, $29
++	 * (0x7c00e83b | rt<<16, opcode 0x1f) as a Radiax store to 0($0),
++	 * raising TLBS with BadVAddr=0 instead of RI. Emulate TLS read here.
++	 */
++	if (unlikely(write && address == 0 && user_mode(regs))) {
++		unsigned int __user *epc = (unsigned int __user *)exception_epc(regs);
++		unsigned int insn;
++
++		if (!get_user(insn, epc) && (insn & 0xffe0ffff) == 0x7c00e83b) {
++			unsigned int rt = (insn >> 16) & 0x1f;
++			if (rt)
++				regs->regs[rt] = current_thread_info()->tp_value;
++			if (compute_return_epc(regs) < 0)
++				goto bad_area_nosemaphore;
++			return;
++		}
++	}
++#endif
++
+ 	perf_sw_event(PERF_COUNT_SW_PAGE_FAULTS, 1, regs, address);
+ retry:
+ 	vma = lock_mm_and_find_vma(mm, address, regs);

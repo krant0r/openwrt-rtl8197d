@@ -1,0 +1,24 @@
+From: N302R <n302r@localhost>
+Subject: [PATCH] mtdsplit: the stock Realtek bootloader's cs6c firmware (kernel + squashfs in one section)
+
+--- a/drivers/mtd/mtdsplit/Kconfig
++++ b/drivers/mtd/mtdsplit/Kconfig
+@@ -28,6 +28,11 @@
+ 
+ comment "Firmware partition parsers"
+ 
++config MTD_SPLIT_CS6C_FW
++	bool "Realtek cs6c firmware parser"
++	depends on MTD_SPLIT_SUPPORT
++	select MTD_SPLIT
++
+ config MTD_SPLIT_BCM63XX_FW
+ 	bool "BCM63xx firmware parser"
+ 	depends on MTD_SPLIT_SUPPORT
+--- a/drivers/mtd/mtdsplit/Makefile
++++ b/drivers/mtd/mtdsplit/Makefile
+@@ -1,3 +1,4 @@
++obj-$(CONFIG_MTD_SPLIT_CS6C_FW) += mtdsplit_cs6c.o
+ obj-$(CONFIG_MTD_SPLIT)		+= mtdsplit.o
+ obj-$(CONFIG_MTD_SPLIT_BCM63XX_FW) += mtdsplit_bcm63xx.o
+ obj-$(CONFIG_MTD_SPLIT_BCM_WFI_FW) += mtdsplit_bcm_wfi.o

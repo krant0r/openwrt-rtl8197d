@@ -1,0 +1,27 @@
+--- a/arch/mips/mm/cache.c
++++ b/arch/mips/mm/cache.c
+@@ -79,6 +79,13 @@
+ void (*_dma_cache_wback_inv)(unsigned long start, unsigned long size);
+ void (*_dma_cache_wback)(unsigned long start, unsigned long size);
+ void (*_dma_cache_inv)(unsigned long start, unsigned long size);
++/*
++ * For out-of-tree vendor drivers (PCIe Wi-Fi) that call dma_cache_*()
++ * directly. In-tree code uses the DMA API, which does this maintenance.
++ */
++EXPORT_SYMBOL_GPL(_dma_cache_wback_inv);
++EXPORT_SYMBOL_GPL(_dma_cache_wback);
++EXPORT_SYMBOL_GPL(_dma_cache_inv);
+ 
+ #endif /* CONFIG_DMA_NONCOHERENT */
+ 
+@@ -214,5 +221,10 @@
+ 	if (IS_ENABLED(CONFIG_CPU_CAVIUM_OCTEON) && cpu_has_octeon_cache)
+ 		octeon_cache_init();
+ 
++	if (IS_ENABLED(CONFIG_CPU_RLX4181) && cpu_has_lexra_cache) {
++		extern void __weak lexra_cache_init(void);
++		lexra_cache_init();
++	}
++
+ 	setup_protection_map();
+ }

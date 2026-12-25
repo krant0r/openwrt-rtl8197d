@@ -1,0 +1,12 @@
+--- a/gcc/config/mips/mips.h	2026-12-11 00:02:51
++++ b/gcc/config/mips/mips.h	2026-12-11 00:02:51
+@@ -1208,7 +1208,8 @@
+ 				 && !TARGET_MIPS16)
+ 
+ #define ISA_HAS_LWL_LWR		(mips_isa_rev <= 5 \
+-				 && (!TARGET_MIPS16 || ISA_HAS_MIPS16E2))
++				 && (!TARGET_MIPS16 || ISA_HAS_MIPS16E2) \
++				 && !TARGET_LEXRA)
+ 
+ #define ISA_HAS_IEEE_754_LEGACY	(mips_isa_rev <= 5)
+ 

@@ -1,0 +1,12 @@
+--- a/arch/mips/boot/compressed/calc_vmlinuz_load_addr.c
++++ b/arch/mips/boot/compressed/calc_vmlinuz_load_addr.c
+@@ -42,7 +42,8 @@ int main(int argc, char *argv[])
+ 	}
+ 
+ 	vmlinux_size = (uint64_t)sb.st_size;
+-	vmlinuz_load_addr = vmlinux_load_addr + vmlinux_size;
++	/* Reserve 2 MiB above vmlinux.bin for 1 MiB .appended_dtb + .bss (_end) */
++	vmlinuz_load_addr = vmlinux_load_addr + vmlinux_size + SZ_2M;
+ 
+ 	/*
+ 	 * Align with 64KB: KEXEC needs load sections to be aligned to PAGE_SIZE,

@@ -1,0 +1,15 @@
+--- a/arch/mips/kernel/irq.c
++++ b/arch/mips/kernel/irq.c
+@@ -100,7 +100,11 @@
+  * SMP cross-CPU interrupts have their own specific
+  * handlers).
+  */
+-void __irq_entry do_IRQ(unsigned int irq)
++/*
++ * Not __irq_entry: do_IRQ() stays in ordinary text, where the I-MEM
++ * policies and text layouts built on this platform were measured.
++ */
++void do_IRQ(unsigned int irq)
+ {
+ 	irq_enter();
+ 	check_stack_overflow();
