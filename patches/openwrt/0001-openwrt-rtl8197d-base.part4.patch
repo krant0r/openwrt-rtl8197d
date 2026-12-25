@@ -1,0 +1,1572 @@
+diff --git a/target/linux/generic/pending-6.12/809-03-nvmem-layouts-ascii-env-handle-CRLF-while-parsing.patch b/target/linux/generic/pending-6.12/809-03-nvmem-layouts-ascii-env-handle-CRLF-while-parsing.patch
+deleted file mode 100644
+index 3a5bcc6f..00000000
+--- a/target/linux/generic/pending-6.12/809-03-nvmem-layouts-ascii-env-handle-CRLF-while-parsing.patch
++++ /dev/null
+@@ -1,59 +0,0 @@
+-From 02481fb1d9045853da17c339e510649b2a97079c Mon Sep 17 00:00:00 2001
+-From: George Moussalem <george.moussalem@outlook.com>
+-Date: Thu, 06 Feb 2025 21:55:28 +0400
+-Subject: [PATCH] nvmem: layouts: ascii-env handle CRLF while parsing
+-
+-The current driver supports LF line endings only.
+-
+-For CRLF-based line endings in the ASCII env, the length of the value of
+-the variable passed to nvmem_layout_parse_mac_base is 18 bytes instead
+-of an expected length of 17 causing the parsing to fail.
+-So, let's add the ability to handle CRLF line endings by adding a
+-condition to check if the value ends with a '\r' character and replace it
+-with '\0' to properly parse the mac address.
+-
+-Tested on Linksys MX2000, MX5500, and SPNMX56.
+-
+-Signed-off-by: George Moussalem <george.moussalem@outlook.com>
+----
+---- a/drivers/nvmem/layouts/ascii-env.c
+-+++ b/drivers/nvmem/layouts/ascii-env.c
+-@@ -25,18 +25,20 @@ struct ascii_env_match_data {
+- static int ascii_env_parse_cells(struct device *dev, struct nvmem_device *nvmem, uint8_t *buf,
+- 				 size_t data_len, const char delim)
+- {
+--	char *var, *value, *eq, *lf;
+-+	char *var, *value, *eq, *lf, *cr;
+- 	char *data = buf;
+-+	uint incr = 0;
+- 
+- 	/*
+- 	 * Warning the inner loop take care of replacing '\n'
+- 	 * with '\0', hence we can use strlen on value.
+- 	 */
+- 	for (var = data; var < data + data_len && *var;
+--	     var = value + strlen(value) + 1) {
+-+	     var = value + strlen(value) + incr) {
+- 		struct nvmem_cell_info info = {};
+- 		struct device_node *child;
+- 		const char *label;
+-+		incr = 0;
+- 
+- 		eq = strchr(var, delim);
+- 		if (!eq)
+-@@ -49,6 +51,15 @@ static int ascii_env_parse_cells(struct
+- 		if (!lf)
+- 			break;
+- 		*lf = '\0';
+-+		incr++;
+-+
+-+		/* For CRLF based env, replace '\r' with '\0' too to use strlen
+-+		 * for value, and increment var by one in loop for next variable */
+-+		cr = strchr(value, '\r');
+-+		if (cr) {
+-+			*cr = '\0';
+-+			incr++;
+-+		}
+- 
+- 		info.name = devm_kstrdup(dev, var, GFP_KERNEL);
+- 		if (!info.name)
+diff --git a/target/linux/generic/pending-6.12/810-pci_disable_common_quirks.patch b/target/linux/generic/pending-6.12/810-pci_disable_common_quirks.patch
+deleted file mode 100644
+index 9838bb9d..00000000
+--- a/target/linux/generic/pending-6.12/810-pci_disable_common_quirks.patch
++++ /dev/null
+@@ -1,64 +0,0 @@
+-From 96da91f5e07760958d4349b1cfd4e263da867fe7 Mon Sep 17 00:00:00 2001
+-From: Gabor Juhos <juhosg@openwrt.org>
+-Date: Thu, 18 Oct 2007 15:14:55 +0000
+-Subject: debloat: add kernel config option to disabling common PCI quirks
+-
+-Signed-off-by: Gabor Juhos <juhosg@openwrt.org>
+----
+- drivers/pci/Kconfig  | 6 ++++++
+- drivers/pci/quirks.c | 6 ++++++
+- 2 files changed, 12 insertions(+)
+-
+---- a/drivers/pci/Kconfig
+-+++ b/drivers/pci/Kconfig
+-@@ -118,6 +118,13 @@ config XEN_PCIDEV_FRONTEND
+- 	  The PCI device frontend driver allows the kernel to import arbitrary
+- 	  PCI devices from a PCI backend to support PCI driver domains.
+- 
+-+config PCI_DISABLE_COMMON_QUIRKS
+-+	bool "PCI disable common quirks"
+-+	depends on PCI
+-+	help
+-+	  If you don't know what to do here, say N.
+-+
+-+
+- config PCI_ATS
+- 	bool
+- 
+---- a/drivers/pci/quirks.c
+-+++ b/drivers/pci/quirks.c
+-@@ -306,6 +306,7 @@ static void quirk_mmio_always_on(struct
+- DECLARE_PCI_FIXUP_CLASS_EARLY(PCI_ANY_ID, PCI_ANY_ID,
+- 				PCI_CLASS_BRIDGE_HOST, 8, quirk_mmio_always_on);
+- 
+-+#ifndef CONFIG_PCI_DISABLE_COMMON_QUIRKS
+- /*
+-  * The Mellanox Tavor device gives false positive parity errors.  Disable
+-  * parity error reporting.
+-@@ -3522,6 +3523,8 @@ DECLARE_PCI_FIXUP_HEADER(PCI_VENDOR_ID_I
+- DECLARE_PCI_FIXUP_HEADER(PCI_VENDOR_ID_INTEL, 0x65f9, quirk_intel_mc_errata);
+- DECLARE_PCI_FIXUP_HEADER(PCI_VENDOR_ID_INTEL, 0x65fa, quirk_intel_mc_errata);
+- 
+-+#endif /* !CONFIG_PCI_DISABLE_COMMON_QUIRKS */
+-+
+- /*
+-  * Ivytown NTB BAR sizes are misreported by the hardware due to an erratum.
+-  * To work around this, query the size it should be configured to by the
+-@@ -3547,6 +3550,8 @@ static void quirk_intel_ntb(struct pci_d
+- DECLARE_PCI_FIXUP_HEADER(PCI_VENDOR_ID_INTEL, 0x0e08, quirk_intel_ntb);
+- DECLARE_PCI_FIXUP_HEADER(PCI_VENDOR_ID_INTEL, 0x0e0d, quirk_intel_ntb);
+- 
+-+#ifndef CONFIG_PCI_DISABLE_COMMON_QUIRKS
+-+
+- /*
+-  * Some BIOS implementations leave the Intel GPU interrupts enabled, even
+-  * though no one is handling them (e.g., if the i915 driver is never
+-@@ -3585,6 +3590,8 @@ DECLARE_PCI_FIXUP_FINAL(PCI_VENDOR_ID_IN
+- DECLARE_PCI_FIXUP_FINAL(PCI_VENDOR_ID_INTEL, 0x010a, disable_igfx_irq);
+- DECLARE_PCI_FIXUP_FINAL(PCI_VENDOR_ID_INTEL, 0x0152, disable_igfx_irq);
+- 
+-+#endif /* !CONFIG_PCI_DISABLE_COMMON_QUIRKS */
+-+
+- /*
+-  * PCI devices which are on Intel chips can skip the 10ms delay
+-  * before entering D3 mode.
+diff --git a/target/linux/generic/pending-6.12/811-pci_disable_usb_common_quirks.patch b/target/linux/generic/pending-6.12/811-pci_disable_usb_common_quirks.patch
+deleted file mode 100644
+index 803a5463..00000000
+--- a/target/linux/generic/pending-6.12/811-pci_disable_usb_common_quirks.patch
++++ /dev/null
+@@ -1,64 +0,0 @@
+-From 7b1f833ffcf173143f49cee1f49a62c5bce00536 Mon Sep 17 00:00:00 2001
+-From: Felix Fietkau <nbd@nbd.name>
+-Date: Sat, 26 Apr 2025 21:10:40 +0200
+-Subject: [PATCH] debloat: disable common USB quirks
+-
+-Signed-off-by: Felix Fietkau <nbd@nbd.name>
+----
+- drivers/usb/host/pci-quirks.c | 7 +++++++
+- drivers/usb/host/pci-quirks.h | 4 ++++
+- 2 files changed, 11 insertions(+)
+-
+---- a/drivers/usb/host/pci-quirks.c
+-+++ b/drivers/usb/host/pci-quirks.c
+-@@ -590,6 +590,7 @@ bool usb_amd_pt_check_port(struct device
+- EXPORT_SYMBOL_GPL(usb_amd_pt_check_port);
+- #endif /* CONFIG_USB_PCI_AMD */
+- 
+-+#ifndef CONFIG_PCI_DISABLE_COMMON_QUIRKS
+- static int usb_asmedia_wait_write(struct pci_dev *pdev)
+- {
+- 	unsigned long retry_count;
+-@@ -642,6 +643,7 @@ static inline int io_type_enabled(struct
+- }
+- 
+- #define mmio_enabled(dev) io_type_enabled(dev, PCI_COMMAND_MEMORY)
+-+#endif /* !CONFIG_PCI_DISABLE_COMMON_QUIRKS */
+- 
+- #if defined(CONFIG_HAS_IOPORT) && IS_ENABLED(CONFIG_USB_UHCI_HCD)
+- /*
+-@@ -724,6 +726,10 @@ reset_needed:
+- 	return 1;
+- }
+- EXPORT_SYMBOL_GPL(uhci_check_and_reset_hc);
+-+#endif
+-+
+-+#ifndef CONFIG_PCI_DISABLE_COMMON_QUIRKS
+-+#if defined(CONFIG_HAS_IOPORT) && IS_ENABLED(CONFIG_USB_UHCI_HCD)
+- 
+- #define pio_enabled(dev) io_type_enabled(dev, PCI_COMMAND_IO)
+- 
+-@@ -1308,3 +1314,4 @@ static void quirk_usb_early_handoff(stru
+- }
+- DECLARE_PCI_FIXUP_CLASS_FINAL(PCI_ANY_ID, PCI_ANY_ID,
+- 			PCI_CLASS_SERIAL_USB, 8, quirk_usb_early_handoff);
+-+#endif /* !CONFIG_PCI_DISABLE_COMMON_QUIRKS */
+---- a/drivers/usb/host/pci-quirks.h
+-+++ b/drivers/usb/host/pci-quirks.h
+-@@ -38,12 +38,16 @@ static inline bool usb_amd_pt_check_port
+- #ifdef CONFIG_USB_PCI
+- void uhci_reset_hc(struct pci_dev *pdev, unsigned long base);
+- int uhci_check_and_reset_hc(struct pci_dev *pdev, unsigned long base);
+-+#endif
+-+
+-+#if defined(CONFIG_USB_PCI) && !defined(CONFIG_PCI_DISABLE_COMMON_QUIRKS)
+- void usb_asmedia_modifyflowcontrol(struct pci_dev *pdev);
+- void usb_enable_intel_xhci_ports(struct pci_dev *xhci_pdev);
+- void usb_disable_xhci_ports(struct pci_dev *xhci_pdev);
+- #else
+- struct pci_dev;
+- static inline void usb_asmedia_modifyflowcontrol(struct pci_dev *pdev) {}
+-+static inline void usb_enable_intel_xhci_ports(struct pci_dev *xhci_pdev) {}
+- static inline void usb_disable_xhci_ports(struct pci_dev *xhci_pdev) {}
+- #endif  /* CONFIG_USB_PCI */
+- 
+diff --git a/target/linux/generic/pending-6.12/812-PCI-sysfs-enforce-single-creation-of-sysfs-entry-for.patch b/target/linux/generic/pending-6.12/812-PCI-sysfs-enforce-single-creation-of-sysfs-entry-for.patch
+deleted file mode 100644
+index 8c110c48..00000000
+--- a/target/linux/generic/pending-6.12/812-PCI-sysfs-enforce-single-creation-of-sysfs-entry-for.patch
++++ /dev/null
+@@ -1,142 +0,0 @@
+-From d33941523a8379e30070374b133b28a2077dcef8 Mon Sep 17 00:00:00 2001
+-From: Christian Marangi <ansuelsmth@gmail.com>
+-Date: Mon, 13 Oct 2025 20:45:25 +0200
+-Subject: [PATCH] PCI/sysfs: enforce single creation of sysfs entry for pdev
+-MIME-Version: 1.0
+-Content-Type: text/plain; charset=UTF-8
+-Content-Transfer-Encoding: 8bit
+-
+-In some specific scenario it's possible that the
+-pci_create_resource_files() gets called multiple times and the created
+-entry actually gets wrongly deleted with extreme case of having a NULL
+-pointer dereference when the PCI is removed.
+-
+-This mainly happen due to bad timing where the PCI bus is adding PCI
+-devices and at the same time the sysfs code is adding the entry causing
+-double execution of the pci_create_resource_files function and kernel
+-WARNING.
+-
+-To be more precise there is a race between the late_initcall of
+-pci-sysfs with pci_sysfs_init and PCI bus.c pci_bus_add_device that also
+-call pci_create_sysfs_dev_files.
+-
+-With correct amount of ""luck"" (or better say bad luck)
+-pci_create_sysfs_dev_files in bus.c might be called with pci_sysfs_init
+-is executing the loop.
+-
+-This has been reported multiple times and on multiple system, like imx6
+-system, ipq806x systems...
+-
+-To address this, imlement multiple improvement to the implementation:
+-1. Add a bool to pci_dev to flag when sysfs entry are created
+-   (sysfs_init)
+-2. Implement a simple completion to wait pci_sysfs_init execution.
+-3. Permit additional call of pci_create_sysfs_dev_files only after
+-   pci_sysfs_init has finished.
+-
+-With such logic in place, we address al kind of timing problem with
+-minimal change to any driver.
+-
+-A notice worth to mention is that the remove function are not affected
+-by this as the pci_remove_resource_files have enough check in place to
+-always work and it's always called by pci_stop_dev.
+-
+-Cc: stable@vger.kernel.org
+-Reported-by: Krzysztof Hałasa <khalasa@piap.pl>
+-Closes: https://bugzilla.kernel.org/show_bug.cgi?id=215515
+-Signed-off-by: Christian Marangi <ansuelsmth@gmail.com>
+----
+- drivers/pci/pci-sysfs.c | 34 +++++++++++++++++++++++++++++-----
+- include/linux/pci.h     |  1 +
+- 2 files changed, 30 insertions(+), 5 deletions(-)
+-
+---- a/drivers/pci/pci-sysfs.c
+-+++ b/drivers/pci/pci-sysfs.c
+-@@ -13,6 +13,7 @@
+-  */
+- 
+- #include <linux/bitfield.h>
+-+#include <linux/completion.h>
+- #include <linux/kernel.h>
+- #include <linux/sched.h>
+- #include <linux/pci.h>
+-@@ -36,6 +37,7 @@
+- #endif
+- 
+- static int sysfs_initialized;	/* = 0 */
+-+static DECLARE_COMPLETION(sysfs_init_completion);
+- 
+- /* show configuration fields */
+- #define pci_config_attr(field, format_string)				\
+-@@ -1520,12 +1522,32 @@ static const struct attribute_group pci_
+- 	.is_visible = resource_resize_is_visible,
+- };
+- 
+-+static int __pci_create_sysfs_dev_files(struct pci_dev *pdev)
+-+{
+-+	int ret;
+-+
+-+	ret = pci_create_resource_files(pdev);
+-+	if (ret)
+-+		return ret;
+-+
+-+	/* on success set sysfs correctly created */
+-+	pdev->sysfs_init = true;
+-+	return 0;
+-+}
+-+
+- int __must_check pci_create_sysfs_dev_files(struct pci_dev *pdev)
+- {
+- 	if (!sysfs_initialized)
+- 		return -EACCES;
+- 
+--	return pci_create_resource_files(pdev);
+-+	/* sysfs entry already created */
+-+	if (pdev->sysfs_init)
+-+		return 0;
+-+
+-+	/* wait for pci_sysfs_init */
+-+	wait_for_completion(&sysfs_init_completion);
+-+
+-+	return __pci_create_sysfs_dev_files(pdev);
+- }
+- 
+- /**
+-@@ -1546,21 +1568,23 @@ static int __init pci_sysfs_init(void)
+- {
+- 	struct pci_dev *pdev = NULL;
+- 	struct pci_bus *pbus = NULL;
+--	int retval;
+-+	int retval = 0;
+- 
+- 	sysfs_initialized = 1;
+- 	for_each_pci_dev(pdev) {
+--		retval = pci_create_sysfs_dev_files(pdev);
+-+		retval = __pci_create_sysfs_dev_files(pdev);
+- 		if (retval) {
+- 			pci_dev_put(pdev);
+--			return retval;
+-+			goto exit;
+- 		}
+- 	}
+- 
+- 	while ((pbus = pci_find_next_bus(pbus)))
+- 		pci_create_legacy_files(pbus);
+- 
+--	return 0;
+-+exit:
+-+	complete_all(&sysfs_init_completion);
+-+	return retval;
+- }
+- late_initcall(pci_sysfs_init);
+- 
+---- a/include/linux/pci.h
+-+++ b/include/linux/pci.h
+-@@ -498,6 +498,7 @@ struct pci_dev {
+- 	unsigned int	rom_attr_enabled:1;	/* Display of ROM attribute enabled? */
+- 	pci_dev_flags_t dev_flags;
+- 	atomic_t	enable_cnt;	/* pci_enable_device has been called */
+-+	bool		sysfs_init;	/* sysfs entry has been created */
+- 
+- 	spinlock_t	pcie_cap_lock;		/* Protects RMW ops in capability accessors */
+- 	u32		saved_config_space[16]; /* Config space saved at suspend time */
+diff --git a/target/linux/generic/pending-6.12/834-ledtrig-libata.patch b/target/linux/generic/pending-6.12/834-ledtrig-libata.patch
+deleted file mode 100644
+index e8472300..00000000
+--- a/target/linux/generic/pending-6.12/834-ledtrig-libata.patch
++++ /dev/null
+@@ -1,147 +0,0 @@
+-From ee6b5c600751b7e744faf3d5114e6f9cc1715a86 Mon Sep 17 00:00:00 2001
+-From: Daniel Golle <daniel@makrotopia.org>
+-Date: Fri, 12 Dec 2014 20:24:21 +0000
+-Subject: libata: add ledtrig support
+-
+-This adds a LED trigger for each ATA port indicating disk activity.
+-
+-As this is needed only on specific platforms (NAS SoCs and such),
+-these platforms should define ARCH_WANTS_LIBATA_LEDS if there
+-are boards with LED(s) intended to indicate ATA disk activity and
+-need the OS to take care of that.
+-In that way, if not selected, LED trigger support not will be
+-included in libata-core and both, codepaths and structures remain
+-untouched.
+-
+-Signed-off-by: Daniel Golle <daniel@makrotopia.org>
+----
+- drivers/ata/Kconfig       | 16 ++++++++++++++++
+- drivers/ata/libata-core.c | 41 +++++++++++++++++++++++++++++++++++++++++
+- include/linux/libata.h    |  9 +++++++++
+- 3 files changed, 66 insertions(+)
+-
+---- a/drivers/ata/Kconfig
+-+++ b/drivers/ata/Kconfig
+-@@ -67,6 +67,22 @@ config ATA_FORCE
+- 
+- 	  If unsure, say Y.
+- 
+-+config ARCH_WANT_LIBATA_LEDS
+-+	bool
+-+
+-+config ATA_LEDS
+-+	bool "support ATA port LED triggers"
+-+	depends on ARCH_WANT_LIBATA_LEDS
+-+	select NEW_LEDS
+-+	select LEDS_CLASS
+-+	select LEDS_TRIGGERS
+-+	default y
+-+	help
+-+	  This option adds a LED trigger for each registered ATA port.
+-+	  It is used to drive disk activity leds connected via GPIO.
+-+
+-+	  If unsure, say N.
+-+
+- config ATA_ACPI
+- 	bool "ATA ACPI Support"
+- 	depends on ACPI
+---- a/drivers/ata/libata-core.c
+-+++ b/drivers/ata/libata-core.c
+-@@ -715,6 +715,17 @@ static inline void ata_set_tf_cdl(struct
+- 	qc->flags |= ATA_QCFLAG_HAS_CDL | ATA_QCFLAG_RESULT_TF;
+- }
+- 
+-+#ifdef CONFIG_ATA_LEDS
+-+#define LIBATA_BLINK_DELAY 20 /* ms */
+-+static inline void ata_led_act(struct ata_port *ap)
+-+{
+-+	if (unlikely(!ap->ledtrig))
+-+		return;
+-+
+-+	led_trigger_blink_oneshot(ap->ledtrig, LIBATA_BLINK_DELAY, LIBATA_BLINK_DELAY, 0);
+-+}
+-+#endif
+-+
+- /**
+-  *	ata_build_rw_tf - Build ATA taskfile for given read/write request
+-  *	@qc: Metadata associated with the taskfile to build
+-@@ -4875,6 +4886,9 @@ void __ata_qc_complete(struct ata_queued
+- 		link->active_tag = ATA_TAG_POISON;
+- 		ap->nr_active_links--;
+- 	}
+-+#ifdef CONFIG_ATA_LEDS
+-+	ata_led_act(ap);
+-+#endif
+- 
+- 	/* clear exclusive status */
+- 	if (unlikely(qc->flags & ATA_QCFLAG_CLEAR_EXCL &&
+-@@ -5604,6 +5618,9 @@ struct ata_port *ata_port_alloc(struct a
+- 	ap->stats.unhandled_irq = 1;
+- 	ap->stats.idle_irq = 1;
+- #endif
+-+#ifdef CONFIG_ATA_LEDS
+-+	ap->ledtrig = kzalloc(sizeof(struct led_trigger), GFP_KERNEL);
+-+#endif
+- 	ata_sff_port_init(ap);
+- 
+- 	ata_force_pflags(ap);
+-@@ -5620,6 +5637,12 @@ void ata_port_free(struct ata_port *ap)
+- 	kfree(ap->pmp_link);
+- 	kfree(ap->slave_link);
+- 	ida_free(&ata_ida, ap->print_id);
+-+#ifdef CONFIG_ATA_LEDS
+-+	if (ap->ledtrig) {
+-+		led_trigger_unregister(ap->ledtrig);
+-+		kfree(ap->ledtrig);
+-+	};
+-+#endif
+- 	kfree(ap);
+- }
+- EXPORT_SYMBOL_GPL(ata_port_free);
+-@@ -6070,7 +6093,23 @@ int ata_host_register(struct ata_host *h
+- 		WARN_ON(1);
+- 		return -EINVAL;
+- 	}
+-+#ifdef CONFIG_ATA_LEDS
+-+	for (i = 0; i < host->n_ports; i++) {
+-+		if (unlikely(!host->ports[i]->ledtrig))
+-+			continue;
+- 
+-+		snprintf(host->ports[i]->ledtrig_name,
+-+			sizeof(host->ports[i]->ledtrig_name), "ata%u",
+-+			host->ports[i]->print_id);
+-+
+-+		host->ports[i]->ledtrig->name = host->ports[i]->ledtrig_name;
+-+
+-+		if (led_trigger_register(host->ports[i]->ledtrig)) {
+-+			kfree(host->ports[i]->ledtrig);
+-+			host->ports[i]->ledtrig = NULL;
+-+		}
+-+	}
+-+#endif
+- 	/* Create associated sysfs transport objects  */
+- 	for (i = 0; i < host->n_ports; i++) {
+- 		rc = ata_tport_add(host->dev,host->ports[i]);
+---- a/include/linux/libata.h
+-+++ b/include/linux/libata.h
+-@@ -23,6 +23,9 @@
+- #include <linux/cdrom.h>
+- #include <linux/sched.h>
+- #include <linux/async.h>
+-+#ifdef CONFIG_ATA_LEDS
+-+#include <linux/leds.h>
+-+#endif
+- 
+- /*
+-  * Define if arch has non-standard setup.  This is a _PCI_ standard
+-@@ -938,6 +941,10 @@ struct ata_port {
+- #ifdef CONFIG_ATA_ACPI
+- 	struct ata_acpi_gtm	__acpi_init_gtm; /* use ata_acpi_init_gtm() */
+- #endif
+-+#ifdef CONFIG_ATA_LEDS
+-+	struct led_trigger	*ledtrig;
+-+	char			ledtrig_name[8];
+-+#endif
+- };
+- 
+- /* The following initializer overrides a method to NULL whether one of
+diff --git a/target/linux/generic/pending-6.12/840-hwrng-bcm2835-set-quality-to-1000.patch b/target/linux/generic/pending-6.12/840-hwrng-bcm2835-set-quality-to-1000.patch
+deleted file mode 100644
+index 3172ad5a..00000000
+--- a/target/linux/generic/pending-6.12/840-hwrng-bcm2835-set-quality-to-1000.patch
++++ /dev/null
+@@ -1,26 +0,0 @@
+-From d6988cf1d16faac56899918bb2b1be8d85155e3f Mon Sep 17 00:00:00 2001
+-From: =?UTF-8?q?=C3=81lvaro=20Fern=C3=A1ndez=20Rojas?= <noltari@gmail.com>
+-Date: Sat, 20 Feb 2021 18:36:38 +0100
+-Subject: [PATCH] hwrng: bcm2835: set quality to 1000
+-MIME-Version: 1.0
+-Content-Type: text/plain; charset=UTF-8
+-Content-Transfer-Encoding: 8bit
+-
+-This allows devices without a high precission timer to reduce boot from >100s
+-to <30s.
+-
+-Signed-off-by: Álvaro Fernández Rojas <noltari@gmail.com>
+----
+- drivers/char/hw_random/bcm2835-rng.c | 1 +
+- 1 file changed, 1 insertion(+)
+-
+---- a/drivers/char/hw_random/bcm2835-rng.c
+-+++ b/drivers/char/hw_random/bcm2835-rng.c
+-@@ -169,6 +169,7 @@ static int bcm2835_rng_probe(struct plat
+- 	priv->rng.init = bcm2835_rng_init;
+- 	priv->rng.read = bcm2835_rng_read;
+- 	priv->rng.cleanup = bcm2835_rng_cleanup;
+-+	priv->rng.quality = 1000;
+- 
+- 	if (dev_of_node(dev)) {
+- 		rng_id = of_match_node(bcm2835_rng_of_match, dev->of_node);
+diff --git a/target/linux/generic/pending-6.12/850-0023-PCI-aardvark-Make-main-irq_chip-structure-a-static-d.patch b/target/linux/generic/pending-6.12/850-0023-PCI-aardvark-Make-main-irq_chip-structure-a-static-d.patch
+deleted file mode 100644
+index 6a90959f..00000000
+--- a/target/linux/generic/pending-6.12/850-0023-PCI-aardvark-Make-main-irq_chip-structure-a-static-d.patch
++++ /dev/null
+@@ -1,102 +0,0 @@
+-From 663b9f99bb35dbc0c7b685f71ee3668a60d31320 Mon Sep 17 00:00:00 2001
+-From: =?UTF-8?q?Marek=20Beh=C3=BAn?= <kabel@kernel.org>
+-Date: Mon, 10 Jan 2022 02:02:00 +0100
+-Subject: [PATCH] PCI: aardvark: Make main irq_chip structure a static driver
+- structure
+-MIME-Version: 1.0
+-Content-Type: text/plain; charset=UTF-8
+-Content-Transfer-Encoding: 8bit
+-
+-Marc Zyngier says [1] that we should use struct irq_chip as a global
+-static struct in the driver. Even though the structure currently
+-contains a dynamic member (parent_device), Marc says [2] that he plans
+-to kill it and make the structure completely static.
+-
+-We have already converted others irq_chip structures in this driver in
+-this way, but we omitted this one because the .name member is
+-dynamically created from device's name, and the name is displayed in
+-sysfs, so changing it would break sysfs ABI.
+-
+-The rationale for changing the name (to "advk-INT") in spite of sysfs
+-ABI, and thus allowing to convert to a static structure, is that after
+-the other changes we made in this series, the IRQ chip is basically
+-something different: it no logner generates ERR and PME interrupts (they
+-are generated by emulated bridge's rp_irq_chip).
+-
+-[1] https://lore.kernel.org/linux-pci/877dbcvngf.wl-maz@kernel.org/
+-[2] https://lore.kernel.org/linux-pci/874k6gvkhz.wl-maz@kernel.org/
+-
+-Signed-off-by: Marek Behún <kabel@kernel.org>
+----
+- drivers/pci/controller/pci-aardvark.c | 25 +++++++------------------
+- 1 file changed, 7 insertions(+), 18 deletions(-)
+-
+---- a/drivers/pci/controller/pci-aardvark.c
+-+++ b/drivers/pci/controller/pci-aardvark.c
+-@@ -276,7 +276,6 @@ struct advk_pcie {
+- 	u8 wins_count;
+- 	struct irq_domain *rp_irq_domain;
+- 	struct irq_domain *irq_domain;
+--	struct irq_chip irq_chip;
+- 	raw_spinlock_t irq_lock;
+- 	struct irq_domain *msi_domain;
+- 	struct irq_domain *msi_inner_domain;
+-@@ -1418,14 +1417,19 @@ static void advk_pcie_irq_unmask(struct
+- 	raw_spin_unlock_irqrestore(&pcie->irq_lock, flags);
+- }
+- 
+-+static struct irq_chip advk_irq_chip = {
+-+	.name		= "advk-INT",
+-+	.irq_mask	= advk_pcie_irq_mask,
+-+	.irq_unmask	= advk_pcie_irq_unmask,
+-+};
+-+
+- static int advk_pcie_irq_map(struct irq_domain *h,
+- 			     unsigned int virq, irq_hw_number_t hwirq)
+- {
+- 	struct advk_pcie *pcie = h->host_data;
+- 
+- 	irq_set_status_flags(virq, IRQ_LEVEL);
+--	irq_set_chip_and_handler(virq, &pcie->irq_chip,
+--				 handle_level_irq);
+-+	irq_set_chip_and_handler(virq, &advk_irq_chip, handle_level_irq);
+- 	irq_set_chip_data(virq, pcie);
+- 
+- 	return 0;
+-@@ -1485,7 +1489,6 @@ static int advk_pcie_init_irq_domain(str
+- 	struct device *dev = &pcie->pdev->dev;
+- 	struct device_node *node = dev->of_node;
+- 	struct device_node *pcie_intc_node;
+--	struct irq_chip *irq_chip;
+- 	int ret = 0;
+- 
+- 	raw_spin_lock_init(&pcie->irq_lock);
+-@@ -1496,28 +1499,14 @@ static int advk_pcie_init_irq_domain(str
+- 		return -ENODEV;
+- 	}
+- 
+--	irq_chip = &pcie->irq_chip;
+--
+--	irq_chip->name = devm_kasprintf(dev, GFP_KERNEL, "%s-irq",
+--					dev_name(dev));
+--	if (!irq_chip->name) {
+--		ret = -ENOMEM;
+--		goto out_put_node;
+--	}
+--
+--	irq_chip->irq_mask = advk_pcie_irq_mask;
+--	irq_chip->irq_unmask = advk_pcie_irq_unmask;
+--
+- 	pcie->irq_domain =
+- 		irq_domain_add_linear(pcie_intc_node, PCI_NUM_INTX,
+- 				      &advk_pcie_irq_domain_ops, pcie);
+- 	if (!pcie->irq_domain) {
+- 		dev_err(dev, "Failed to get a INTx IRQ domain\n");
+- 		ret = -ENOMEM;
+--		goto out_put_node;
+- 	}
+- 
+--out_put_node:
+- 	of_node_put(pcie_intc_node);
+- 	return ret;
+- }
+diff --git a/target/linux/generic/pending-6.12/890-usb-serial-add-support-for-CH348.patch b/target/linux/generic/pending-6.12/890-usb-serial-add-support-for-CH348.patch
+deleted file mode 100644
+index 028ecf41..00000000
+--- a/target/linux/generic/pending-6.12/890-usb-serial-add-support-for-CH348.patch
++++ /dev/null
+@@ -1,783 +0,0 @@
+-From df1357358eec062241bddd2995e7ef0ce86cf45a Mon Sep 17 00:00:00 2001
+-X-Patchwork-Submitter: Corentin Labbe <clabbe@baylibre.com>
+-X-Patchwork-Id: 13656881
+-Message-Id: <20240507131522.3546113-2-clabbe@baylibre.com>
+-X-Mailer: git-send-email 2.25.1
+-In-Reply-To: <20240507131522.3546113-1-clabbe@baylibre.com>
+-References: <20240507131522.3546113-1-clabbe@baylibre.com>
+-Precedence: bulk
+-X-Mailing-List: linux-usb@vger.kernel.org
+-List-Id: <linux-usb.vger.kernel.org>
+-From: Corentin Labbe <clabbe@baylibre.com>
+-Date: Tue, 7 May 2024 13:15:22 +0000
+-Subject: [PATCH v7] usb: serial: add support for CH348
+-
+-The CH348 is an USB octo port serial adapter.
+-The device multiplexes all 8 ports in the same pair of Bulk endpoints.
+-Since there is no public datasheet, unfortunately it remains some magic values
+-
+-Signed-off-by: Corentin Labbe <clabbe@baylibre.com>
+-Tested-by: Martin Blumenstingl <martin.blumenstingl@googlemail.com>
+----
+- drivers/usb/serial/Kconfig  |   9 +
+- drivers/usb/serial/Makefile |   1 +
+- drivers/usb/serial/ch348.c  | 725 ++++++++++++++++++++++++++++++++++++
+- 3 files changed, 735 insertions(+)
+- create mode 100644 drivers/usb/serial/ch348.c
+-
+---- a/drivers/usb/serial/Kconfig
+-+++ b/drivers/usb/serial/Kconfig
+-@@ -112,6 +112,15 @@ config USB_SERIAL_CH341
+- 	  To compile this driver as a module, choose M here: the
+- 	  module will be called ch341.
+- 
+-+config USB_SERIAL_CH348
+-+	tristate "USB Winchiphead CH348 Octo Port Serial Driver"
+-+	help
+-+	  Say Y here if you want to use a Winchiphead CH348 octo port
+-+	  USB to serial adapter.
+-+
+-+	  To compile this driver as a module, choose M here: the
+-+	  module will be called ch348.
+-+
+- config USB_SERIAL_WHITEHEAT
+- 	tristate "USB ConnectTech WhiteHEAT Serial Driver"
+- 	select USB_EZUSB_FX2
+---- a/drivers/usb/serial/Makefile
+-+++ b/drivers/usb/serial/Makefile
+-@@ -15,6 +15,7 @@ obj-$(CONFIG_USB_SERIAL_AIRCABLE)		+= ai
+- obj-$(CONFIG_USB_SERIAL_ARK3116)		+= ark3116.o
+- obj-$(CONFIG_USB_SERIAL_BELKIN)			+= belkin_sa.o
+- obj-$(CONFIG_USB_SERIAL_CH341)			+= ch341.o
+-+obj-$(CONFIG_USB_SERIAL_CH348)			+= ch348.o
+- obj-$(CONFIG_USB_SERIAL_CP210X)			+= cp210x.o
+- obj-$(CONFIG_USB_SERIAL_CYBERJACK)		+= cyberjack.o
+- obj-$(CONFIG_USB_SERIAL_CYPRESS_M8)		+= cypress_m8.o
+---- /dev/null
+-+++ b/drivers/usb/serial/ch348.c
+-@@ -0,0 +1,725 @@
+-+// SPDX-License-Identifier: GPL-2.0
+-+/*
+-+ * USB serial driver for USB to Octal UARTs chip ch348.
+-+ *
+-+ * Copyright (C) 2022 Corentin Labbe <clabbe@baylibre.com>
+-+ * With the help of Neil Armstrong <neil.armstrong@linaro.org>
+-+ * and the help of Martin Blumenstingl <martin.blumenstingl@googlemail.com>
+-+ */
+-+
+-+#include <linux/completion.h>
+-+#include <linux/errno.h>
+-+#include <linux/init.h>
+-+#include <linux/kernel.h>
+-+#include <linux/module.h>
+-+#include <linux/mutex.h>
+-+#include <linux/overflow.h>
+-+#include <linux/serial.h>
+-+#include <linux/slab.h>
+-+#include <linux/tty.h>
+-+#include <linux/tty_driver.h>
+-+#include <linux/tty_flip.h>
+-+#include <linux/usb.h>
+-+#include <linux/usb/serial.h>
+-+
+-+#define CH348_CMD_TIMEOUT   2000
+-+
+-+#define CH348_CTO_D	0x01
+-+#define CH348_CTO_R	0x02
+-+
+-+#define CH348_CTI_C	0x10
+-+#define CH348_CTI_DSR	0x20
+-+#define CH348_CTI_R	0x40
+-+#define CH348_CTI_DCD	0x80
+-+
+-+#define CH348_LO	0x02
+-+#define CH348_LP	0x04
+-+#define CH348_LF	0x08
+-+#define CH348_LB	0x10
+-+
+-+#define CMD_W_R		0xC0
+-+#define CMD_W_BR	0x80
+-+
+-+#define CMD_WB_E	0x90
+-+#define CMD_RB_E	0xC0
+-+
+-+#define M_NOR		0x00
+-+#define M_HF		0x03
+-+
+-+#define R_MOD		0x97
+-+#define R_IO_D		0x98
+-+#define R_IO_O		0x99
+-+#define R_IO_I		0x9b
+-+#define R_TM_O		0x9c
+-+#define R_INIT		0xa1
+-+
+-+#define R_C1		0x01
+-+#define R_C2		0x02
+-+#define R_C4		0x04
+-+#define R_C5		0x06
+-+
+-+#define R_II_B1		0x06
+-+#define R_II_B2		0x02
+-+#define R_II_B3		0x00
+-+
+-+#define CMD_VER		0x96
+-+
+-+#define CH348_RX_PORT_CHUNK_LENGTH	32
+-+#define CH348_RX_PORT_MAX_LENGTH	30
+-+
+-+struct ch348_rxbuf {
+-+	u8 port;
+-+	u8 length;
+-+	u8 data[CH348_RX_PORT_MAX_LENGTH];
+-+} __packed;
+-+
+-+struct ch348_txbuf {
+-+	u8 port;
+-+	__le16 length;
+-+	u8 data[];
+-+} __packed;
+-+
+-+#define CH348_TX_HDRSIZE offsetof(struct ch348_txbuf, data)
+-+
+-+struct ch348_initbuf {
+-+	u8 cmd;
+-+	u8 reg;
+-+	u8 port;
+-+	__be32 baudrate;
+-+	u8 format;
+-+	u8 paritytype;
+-+	u8 databits;
+-+	u8 rate;
+-+	u8 unknown;
+-+} __packed;
+-+
+-+#define CH348_MAXPORT 8
+-+
+-+/*
+-+ * The CH348 multiplexes rx & tx into a pair of Bulk USB endpoints for
+-+ * the 8 serial ports, and another pair of Bulk USB endpoints to
+-+ * set port settings and receive port status events.
+-+ *
+-+ * The USB serial cores ties every Bulk endpoints pairs to each ports,
+-+ * but in our case it will set port 0 with the rx/tx endpoints
+-+ * and port 1 with the setup/status endpoints.
+-+ *
+-+ * To still take advantage of the generic code, we (re-)initialize
+-+ * the USB serial port structure with the correct USB endpoint
+-+ * for read and write, and write proper process_read_urb()
+-+ * and prepare_write_buffer() to correctly (de-)multiplex data.
+-+ * Also we use a custom write() implementation to wait until the buffer
+-+ * has been fully transmitted to prevent TX buffer overruns.
+-+ */
+-+
+-+/*
+-+ * struct ch348_port - per-port information
+-+ * @uartmode:		UART port current mode
+-+ * @write_completion:	completion event when the TX buffer has been written out
+-+ */
+-+struct ch348_port {
+-+	u8 uartmode;
+-+	struct completion write_completion;
+-+};
+-+
+-+/*
+-+ * struct ch348 - main container for all this driver information
+-+ * @udev:		pointer to the CH348 USB device
+-+ * @ports:		List of per-port information
+-+ * @serial:		pointer to the serial structure
+-+ * @write_lock:		protect against concurrent writes so we don't lose data
+-+ * @cmd_ep:		endpoint number for configure operations
+-+ * @status_urb:		URB for status
+-+ * @status_buffer:	buffer used by status_urb
+-+ */
+-+struct ch348 {
+-+	struct usb_device *udev;
+-+	struct ch348_port ports[CH348_MAXPORT];
+-+	struct usb_serial *serial;
+-+
+-+	struct mutex write_lock;
+-+
+-+	int cmd_ep;
+-+
+-+	struct urb *status_urb;
+-+	u8 status_buffer[];
+-+};
+-+
+-+struct ch348_magic {
+-+	u8 action;
+-+	u8 reg;
+-+	u8 control;
+-+} __packed;
+-+
+-+struct ch348_status_entry {
+-+	u8 portnum:4;
+-+	u8 unused:4;
+-+	u8 reg_iir;
+-+	union {
+-+		u8 lsr_signal;
+-+		u8 modem_signal;
+-+		u8 init_data[10];
+-+	};
+-+} __packed;
+-+
+-+static void ch348_process_status_urb(struct urb *urb)
+-+{
+-+	struct ch348_status_entry *status_entry;
+-+	struct ch348 *ch348 = urb->context;
+-+	int ret, status = urb->status;
+-+	struct usb_serial_port *port;
+-+	unsigned int i, status_len;
+-+
+-+	switch (status) {
+-+	case 0:
+-+		/* success */
+-+		break;
+-+	case -ECONNRESET:
+-+	case -ENOENT:
+-+	case -ESHUTDOWN:
+-+		/* this urb is terminated, clean up */
+-+		dev_dbg(&urb->dev->dev, "%s - urb shutting down with status: %d\n",
+-+			__func__, status);
+-+		return;
+-+	default:
+-+		dev_err(&urb->dev->dev, "%s - nonzero urb status received: %d\n",
+-+			__func__, status);
+-+		goto exit;
+-+	}
+-+
+-+	if (urb->actual_length < 3) {
+-+		dev_warn(&ch348->udev->dev,
+-+			 "Received too short status buffer with %u bytes\n",
+-+			 urb->actual_length);
+-+		goto exit;
+-+	}
+-+
+-+	for (i = 0; i < urb->actual_length;) {
+-+		status_entry = urb->transfer_buffer + i;
+-+
+-+		if (status_entry->portnum >= CH348_MAXPORT) {
+-+			dev_warn(&ch348->udev->dev,
+-+				 "Invalid port %d in status entry\n",
+-+				 status_entry->portnum);
+-+			break;
+-+		}
+-+
+-+		port = ch348->serial->port[status_entry->portnum];
+-+		status_len = 3;
+-+
+-+		if (!status_entry->reg_iir) {
+-+			dev_dbg(&port->dev, "Ignoring status with zero reg_iir\n");
+-+		} else if (status_entry->reg_iir == R_INIT) {
+-+			status_len = 12;
+-+		} else if ((status_entry->reg_iir & 0x0f) == R_II_B1) {
+-+			if (status_entry->lsr_signal & CH348_LO)
+-+				port->icount.overrun++;
+-+			if (status_entry->lsr_signal & CH348_LP)
+-+				port->icount.parity++;
+-+			if (status_entry->lsr_signal & CH348_LF)
+-+				port->icount.frame++;
+-+			if (status_entry->lsr_signal & CH348_LF)
+-+				port->icount.brk++;
+-+		} else if ((status_entry->reg_iir & 0x0f) == R_II_B2) {
+-+			complete_all(&ch348->ports[status_entry->portnum].write_completion);
+-+		} else {
+-+			dev_warn(&port->dev,
+-+				 "Unsupported status with reg_iir 0x%02x\n",
+-+				 status_entry->reg_iir);
+-+		}
+-+
+-+		usb_serial_debug_data(&port->dev, __func__, status_len,
+-+				      urb->transfer_buffer + i);
+-+
+-+		i += status_len;
+-+	}
+-+
+-+exit:
+-+	ret = usb_submit_urb(urb, GFP_ATOMIC);
+-+	if (ret)
+-+		dev_err(&urb->dev->dev, "%s - usb_submit_urb failed; %d\n",
+-+			__func__, ret);
+-+}
+-+
+-+/*
+-+ * Some values came from vendor tree, and we have no meaning for them, this
+-+ * function simply use them.
+-+ */
+-+static int ch348_do_magic(struct ch348 *ch348, int portnum, u8 action, u8 reg, u8 control)
+-+{
+-+	struct ch348_magic *buffer;
+-+	int ret, len;
+-+
+-+	buffer = kzalloc(sizeof(*buffer), GFP_KERNEL);
+-+	if (!buffer)
+-+		return -ENOMEM;
+-+
+-+	if (portnum < 4)
+-+		reg += 0x10 * portnum;
+-+	else
+-+		reg += 0x10 * (portnum - 4) + 0x08;
+-+
+-+	buffer->action = action;
+-+	buffer->reg = reg;
+-+	buffer->control = control;
+-+
+-+	ret = usb_bulk_msg(ch348->udev, ch348->cmd_ep, buffer, 3, &len,
+-+			   CH348_CMD_TIMEOUT);
+-+	if (ret)
+-+		dev_err(&ch348->udev->dev, "Failed to write magic err=%d\n", ret);
+-+
+-+	kfree(buffer);
+-+
+-+	return ret;
+-+}
+-+
+-+static int ch348_configure(struct ch348 *ch348, int portnum)
+-+{
+-+	int ret;
+-+
+-+	ret = ch348_do_magic(ch348, portnum, CMD_W_R, R_C2, 0x87);
+-+	if (ret)
+-+		return ret;
+-+
+-+	return ch348_do_magic(ch348, portnum, CMD_W_R, R_C4, 0x08);
+-+}
+-+
+-+static void ch348_process_read_urb(struct urb *urb)
+-+{
+-+	struct usb_serial_port *port = urb->context;
+-+	struct ch348 *ch348 = usb_get_serial_data(port->serial);
+-+	unsigned int portnum, usblen, i;
+-+	struct ch348_rxbuf *rxb;
+-+
+-+	if (urb->actual_length < 2) {
+-+		dev_dbg(&ch348->udev->dev, "Empty rx buffer\n");
+-+		return;
+-+	}
+-+
+-+	for (i = 0; i < urb->actual_length; i += CH348_RX_PORT_CHUNK_LENGTH) {
+-+		rxb = urb->transfer_buffer + i;
+-+		portnum = rxb->port;
+-+		if (portnum >= CH348_MAXPORT) {
+-+			dev_dbg(&ch348->udev->dev, "Invalid port %d\n", portnum);
+-+			break;
+-+		}
+-+
+-+		port = ch348->serial->port[portnum];
+-+
+-+		usblen = rxb->length;
+-+		if (usblen > CH348_RX_PORT_MAX_LENGTH) {
+-+			dev_dbg(&port->dev, "Invalid length %d for port %d\n",
+-+				usblen, portnum);
+-+			break;
+-+		}
+-+
+-+		tty_insert_flip_string(&port->port, rxb->data, usblen);
+-+		tty_flip_buffer_push(&port->port);
+-+		port->icount.rx += usblen;
+-+		usb_serial_debug_data(&port->dev, __func__, usblen, rxb->data);
+-+	}
+-+}
+-+
+-+static int ch348_prepare_write_buffer(struct usb_serial_port *port, void *dest, size_t size)
+-+{
+-+	struct ch348_txbuf *rxt = dest;
+-+	int count;
+-+
+-+	count = kfifo_out_locked(&port->write_fifo, rxt->data,
+-+				 size - CH348_TX_HDRSIZE, &port->lock);
+-+
+-+	rxt->port = port->port_number;
+-+	rxt->length = cpu_to_le16(count);
+-+
+-+	return count + CH348_TX_HDRSIZE;
+-+}
+-+
+-+static int ch348_write(struct tty_struct *tty, struct usb_serial_port *port,
+-+		       const unsigned char *buf, int count)
+-+{
+-+	struct ch348 *ch348 = usb_get_serial_data(port->serial);
+-+	struct ch348_port *ch348_port = &ch348->ports[port->port_number];
+-+	int ret, max_tx_size;
+-+
+-+	if (tty_get_baud_rate(tty) < 9600 && count >= 128)
+-+		/*
+-+		 * Writing larger buffers can take longer than the hardware
+-+		 * allows before discarding the write buffer. Limit the
+-+		 * transfer size in such cases.
+-+		 * These values have been found by empirical testing.
+-+		 */
+-+		max_tx_size = 128;
+-+	else
+-+		/*
+-+		* Only ingest as many bytes as we can transfer with one URB at
+-+		* a time. Once an URB has been written we need to wait for the
+-+		* R_II_B2 status event before we are allowed to send more data.
+-+		* If we ingest more data then usb_serial_generic_write() will
+-+		* internally try to process as much data as possible with any
+-+		* number of URBs without giving us the chance to wait in
+-+		* between transfers.
+-+		*/
+-+		max_tx_size = port->bulk_out_size - CH348_TX_HDRSIZE;
+-+
+-+	reinit_completion(&ch348_port->write_completion);
+-+
+-+	mutex_lock(&ch348->write_lock);
+-+
+-+	/*
+-+	 * For any (remaining) bytes that we did not transfer TTY core will
+-+	 * call us again, with the buffer and count adjusted to the remaining
+-+	 * data.
+-+	 */
+-+	ret = usb_serial_generic_write(tty, port, buf, min(count, max_tx_size));
+-+
+-+	mutex_unlock(&ch348->write_lock);
+-+
+-+	if (ret <= 0)
+-+		return ret;
+-+
+-+	if (!wait_for_completion_interruptible_timeout(&ch348_port->write_completion,
+-+						       msecs_to_jiffies(CH348_CMD_TIMEOUT))) {
+-+		dev_err_console(port, "Failed to wait for TX buffer flush\n");
+-+		return -ETIMEDOUT;
+-+	}
+-+
+-+	return ret;
+-+}
+-+
+-+static int ch348_set_uartmode(struct ch348 *ch348, int portnum, u8 mode)
+-+{
+-+	int ret;
+-+
+-+	if (ch348->ports[portnum].uartmode == M_NOR && mode == M_HF) {
+-+		ret = ch348_do_magic(ch348, portnum, CMD_W_BR, R_C4, 0x51);
+-+		if (ret)
+-+			return ret;
+-+		ch348->ports[portnum].uartmode = M_HF;
+-+	}
+-+
+-+	if (ch348->ports[portnum].uartmode == M_HF && mode == M_NOR) {
+-+		ret = ch348_do_magic(ch348, portnum, CMD_W_BR, R_C4, 0x50);
+-+		if (ret)
+-+			return ret;
+-+		ch348->ports[portnum].uartmode = M_NOR;
+-+	}
+-+	return 0;
+-+}
+-+
+-+static void ch348_set_termios(struct tty_struct *tty, struct usb_serial_port *port,
+-+			      const struct ktermios *termios_old)
+-+{
+-+	struct ch348 *ch348 = usb_get_serial_data(port->serial);
+-+	struct ktermios *termios = &tty->termios;
+-+	int ret, portnum = port->port_number;
+-+	struct ch348_initbuf *buffer;
+-+	speed_t	baudrate;
+-+	u8 format;
+-+
+-+	if (termios_old && !tty_termios_hw_change(&tty->termios, termios_old))
+-+		return;
+-+
+-+	buffer = kzalloc(sizeof(*buffer), GFP_KERNEL);
+-+	if (!buffer) {
+-+		if (termios_old)
+-+			tty->termios = *termios_old;
+-+		return;
+-+	}
+-+
+-+	/*
+-+	 * The datasheet states that only baud rates in range of 1200..6000000
+-+	 * are supported. Tests however show that even baud rates as low as 50
+-+	 * and as high as 12000000 are working in practice.
+-+	 */
+-+	baudrate = clamp(tty_get_baud_rate(tty), 50, 12000000);
+-+
+-+	format = termios->c_cflag & CSTOPB ? 2 : 1;
+-+
+-+	buffer->paritytype = 0;
+-+	if (termios->c_cflag & PARENB) {
+-+		if (termios->c_cflag & PARODD)
+-+			buffer->paritytype += 1;
+-+		else
+-+			buffer->paritytype += 2;
+-+		if  (termios->c_cflag & CMSPAR)
+-+			buffer->paritytype += 2;
+-+	}
+-+
+-+	switch (C_CSIZE(tty)) {
+-+	case CS5:
+-+		buffer->databits = 5;
+-+		break;
+-+	case CS6:
+-+		buffer->databits = 6;
+-+		break;
+-+	case CS7:
+-+		buffer->databits = 7;
+-+		break;
+-+	case CS8:
+-+	default:
+-+		buffer->databits = 8;
+-+		break;
+-+	}
+-+	buffer->cmd = CMD_WB_E | (portnum & 0x0F);
+-+	buffer->reg = R_INIT;
+-+	buffer->port = portnum;
+-+	buffer->baudrate = cpu_to_be32(baudrate);
+-+
+-+	if (format == 2)
+-+		buffer->format = 0x02;
+-+	else if (format == 1)
+-+		buffer->format = 0x00;
+-+
+-+	buffer->rate = max_t(speed_t, 5, (10000 * 15 / baudrate) + 1);
+-+
+-+	ret = usb_bulk_msg(ch348->udev, ch348->cmd_ep, buffer,
+-+			   sizeof(*buffer), NULL, CH348_CMD_TIMEOUT);
+-+	if (ret < 0) {
+-+		dev_err(&ch348->udev->dev, "Failed to change line settings: err=%d\n",
+-+			ret);
+-+		goto out;
+-+	}
+-+
+-+	ret = ch348_do_magic(ch348, portnum, CMD_W_R, R_C1, 0x0F);
+-+	if (ret < 0)
+-+		goto out;
+-+
+-+	if (C_CRTSCTS(tty))
+-+		ret = ch348_set_uartmode(ch348, portnum, M_HF);
+-+	else
+-+		ret = ch348_set_uartmode(ch348, portnum, M_NOR);
+-+
+-+out:
+-+	kfree(buffer);
+-+}
+-+
+-+static int ch348_open(struct tty_struct *tty, struct usb_serial_port *port)
+-+{
+-+	struct ch348 *ch348 = usb_get_serial_data(port->serial);
+-+	int ret;
+-+
+-+	if (tty)
+-+		ch348_set_termios(tty, port, NULL);
+-+
+-+	ret = ch348_configure(ch348, port->port_number);
+-+	if (ret) {
+-+		dev_err(&ch348->udev->dev, "Fail to configure err=%d\n", ret);
+-+		return ret;
+-+	}
+-+
+-+	return usb_serial_generic_open(tty, port);
+-+}
+-+
+-+static int ch348_attach(struct usb_serial *serial)
+-+{
+-+	struct usb_endpoint_descriptor *epcmd, *epstatus;
+-+	struct usb_serial_port *port0 = serial->port[1];
+-+	struct usb_device *usb_dev = serial->dev;
+-+	int status_buffer_size, i, ret;
+-+	struct usb_interface *intf;
+-+	struct ch348 *ch348;
+-+
+-+	intf = usb_ifnum_to_if(usb_dev, 0);
+-+	epstatus = &intf->cur_altsetting->endpoint[2].desc;
+-+	epcmd = &intf->cur_altsetting->endpoint[3].desc;
+-+
+-+	status_buffer_size = usb_endpoint_maxp(epstatus);
+-+
+-+	ch348 = kzalloc(struct_size(ch348, status_buffer, status_buffer_size),
+-+			GFP_KERNEL);
+-+	if (!ch348)
+-+		return -ENOMEM;
+-+
+-+	usb_set_serial_data(serial, ch348);
+-+
+-+	ch348->udev = serial->dev;
+-+	ch348->serial = serial;
+-+	mutex_init(&ch348->write_lock);
+-+
+-+	for (i = 0; i < CH348_MAXPORT; i++)
+-+		init_completion(&ch348->ports[i].write_completion);
+-+
+-+	ch348->status_urb = usb_alloc_urb(0, GFP_KERNEL);
+-+	if (!ch348->status_urb) {
+-+		ret = -ENOMEM;
+-+		goto err_free_ch348;
+-+	}
+-+
+-+	usb_fill_bulk_urb(ch348->status_urb, ch348->udev,
+-+			  usb_rcvbulkpipe(ch348->udev, epstatus->bEndpointAddress),
+-+			  ch348->status_buffer, status_buffer_size,
+-+			  ch348_process_status_urb, ch348);
+-+
+-+	ret = usb_submit_urb(ch348->status_urb, GFP_KERNEL);
+-+	if (ret) {
+-+		dev_err(&ch348->udev->dev,
+-+			"%s - failed to submit status/interrupt urb %i\n",
+-+			__func__, ret);
+-+		goto err_free_status_urb;
+-+	}
+-+
+-+	ret = usb_serial_generic_submit_read_urbs(port0, GFP_KERNEL);
+-+	if (ret)
+-+		goto err_kill_status_urb;
+-+
+-+	ch348->cmd_ep = usb_sndbulkpipe(usb_dev, epcmd->bEndpointAddress);
+-+
+-+	return 0;
+-+
+-+err_kill_status_urb:
+-+	usb_kill_urb(ch348->status_urb);
+-+err_free_status_urb:
+-+	usb_free_urb(ch348->status_urb);
+-+err_free_ch348:
+-+	kfree(ch348);
+-+	return ret;
+-+}
+-+
+-+static void ch348_release(struct usb_serial *serial)
+-+{
+-+	struct ch348 *ch348 = usb_get_serial_data(serial);
+-+
+-+	usb_kill_urb(ch348->status_urb);
+-+	usb_free_urb(ch348->status_urb);
+-+
+-+	kfree(ch348);
+-+}
+-+
+-+static void ch348_print_version(struct usb_serial *serial)
+-+{
+-+	u8 *version_buf;
+-+	int ret;
+-+
+-+	version_buf = kzalloc(4, GFP_KERNEL);
+-+	if (!version_buf)
+-+		return;
+-+
+-+	ret = usb_control_msg(serial->dev, usb_rcvctrlpipe(serial->dev, 0),
+-+			      CMD_VER,
+-+			      USB_TYPE_VENDOR | USB_RECIP_DEVICE | USB_DIR_IN,
+-+			      0, 0, version_buf, 4, CH348_CMD_TIMEOUT);
+-+	if (ret < 0)
+-+		dev_dbg(&serial->dev->dev, "Failed to read CMD_VER: %d\n", ret);
+-+	else
+-+		dev_info(&serial->dev->dev, "Found WCH CH348%s\n",
+-+			 (version_buf[1] & 0x80) ? "Q" : "L");
+-+
+-+	kfree(version_buf);
+-+}
+-+
+-+static int ch348_probe(struct usb_serial *serial, const struct usb_device_id *id)
+-+{
+-+	struct usb_endpoint_descriptor *epread, *epwrite, *epstatus, *epcmd;
+-+	struct usb_device *usb_dev = serial->dev;
+-+	struct usb_interface *intf;
+-+	int ret;
+-+
+-+	intf = usb_ifnum_to_if(usb_dev, 0);
+-+
+-+	ret = usb_find_common_endpoints(intf->cur_altsetting, &epread, &epwrite,
+-+					NULL, NULL);
+-+	if (ret) {
+-+		dev_err(&serial->dev->dev, "Failed to find basic endpoints ret=%d\n", ret);
+-+		return ret;
+-+	}
+-+
+-+	epstatus = &intf->cur_altsetting->endpoint[2].desc;
+-+	if (!usb_endpoint_is_bulk_in(epstatus)) {
+-+		dev_err(&serial->dev->dev, "Missing second bulk in (STATUS/INT)\n");
+-+		return -ENODEV;
+-+	}
+-+
+-+	epcmd = &intf->cur_altsetting->endpoint[3].desc;
+-+	if (!usb_endpoint_is_bulk_out(epcmd)) {
+-+		dev_err(&serial->dev->dev, "Missing second bulk out (CMD)\n");
+-+		return -ENODEV;
+-+	}
+-+
+-+	ch348_print_version(serial);
+-+
+-+	return 0;
+-+}
+-+
+-+static int ch348_calc_num_ports(struct usb_serial *serial,
+-+				struct usb_serial_endpoints *epds)
+-+{
+-+	int i;
+-+
+-+	for (i = 1; i < CH348_MAXPORT; ++i) {
+-+		epds->bulk_out[i] = epds->bulk_out[0];
+-+		epds->bulk_in[i] = epds->bulk_in[0];
+-+	}
+-+
+-+	epds->num_bulk_out = CH348_MAXPORT;
+-+	epds->num_bulk_in = CH348_MAXPORT;
+-+
+-+	return CH348_MAXPORT;
+-+}
+-+
+-+static int ch348_suspend(struct usb_serial *serial, pm_message_t message)
+-+{
+-+	struct ch348 *ch348 = usb_get_serial_data(serial);
+-+
+-+	usb_kill_urb(ch348->status_urb);
+-+
+-+	return 0;
+-+}
+-+
+-+static int ch348_resume(struct usb_serial *serial)
+-+{
+-+	struct ch348 *ch348 = usb_get_serial_data(serial);
+-+	int ret;
+-+
+-+	ret = usb_submit_urb(ch348->status_urb, GFP_KERNEL);
+-+	if (ret) {
+-+		dev_err(&ch348->udev->dev,
+-+			"%s - failed to submit status/interrupt urb %i\n",
+-+			__func__, ret);
+-+		return ret;
+-+	}
+-+
+-+	ret = usb_serial_generic_resume(serial);
+-+	if (ret)
+-+		usb_kill_urb(ch348->status_urb);
+-+
+-+	return ret;
+-+}
+-+
+-+static const struct usb_device_id ch348_ids[] = {
+-+	{ USB_DEVICE(0x1a86, 0x55d9), },
+-+	{ /* sentinel */ }
+-+};
+-+
+-+MODULE_DEVICE_TABLE(usb, ch348_ids);
+-+
+-+static struct usb_serial_driver ch348_device = {
+-+	.driver = {
+-+		.owner = THIS_MODULE,
+-+		.name = "ch348",
+-+	},
+-+	.id_table =		ch348_ids,
+-+	.num_ports =		CH348_MAXPORT,
+-+	.num_bulk_in =		1,
+-+	.num_bulk_out =		1,
+-+	.open =			ch348_open,
+-+	.set_termios =		ch348_set_termios,
+-+	.process_read_urb =	ch348_process_read_urb,
+-+	.prepare_write_buffer =	ch348_prepare_write_buffer,
+-+	.write =		ch348_write,
+-+	.probe =		ch348_probe,
+-+	.calc_num_ports =	ch348_calc_num_ports,
+-+	.attach =		ch348_attach,
+-+	.release =		ch348_release,
+-+	.suspend =		ch348_suspend,
+-+	.resume =		ch348_resume,
+-+};
+-+
+-+static struct usb_serial_driver * const serial_drivers[] = {
+-+	&ch348_device, NULL
+-+};
+-+
+-+module_usb_serial_driver(serial_drivers, ch348_ids);
+-+
+-+MODULE_AUTHOR("Corentin Labbe <clabbe@baylibre.com>");
+-+MODULE_DESCRIPTION("USB CH348 Octo port serial converter driver");
+-+MODULE_LICENSE("GPL");
+diff --git a/target/linux/generic/pending-6.12/900-net-ag71xx-fix-qca9530-and-qca9550-mdio-probe.patch b/target/linux/generic/pending-6.12/900-net-ag71xx-fix-qca9530-and-qca9550-mdio-probe.patch
+deleted file mode 100644
+index c0e318e8..00000000
+--- a/target/linux/generic/pending-6.12/900-net-ag71xx-fix-qca9530-and-qca9550-mdio-probe.patch
++++ /dev/null
+@@ -1,25 +0,0 @@
+-From 440415703692af4548e836832ef0434e87fbc357 Mon Sep 17 00:00:00 2001
+-From: Oskari Lemmela <oskari@lemmela.net>
+-Date: Sat, 13 Jul 2024 18:56:59 +0300
+-Subject: [PATCH] net: ag71xx: fix qca9530 and qca9550 mdio probe
+-
+-Newer QCA9530 and QCA9550 devices should use same div table as AR933X.
+-
+-Fixes: d51b6ce441d3 ("net: ethernet: add ag71xx driver")
+-Signed-off-by: Oskari Lemmela <oskari@lemmela.net>
+----
+- drivers/net/ethernet/atheros/ag71xx.c | 3 ++-
+- 1 file changed, 2 insertions(+), 1 deletion(-)
+-
+---- a/drivers/net/ethernet/atheros/ag71xx.c
+-+++ b/drivers/net/ethernet/atheros/ag71xx.c
+-@@ -641,7 +641,8 @@ static int ag71xx_mdio_get_divider(struc
+- 	if (!ref_clock)
+- 		return -EINVAL;
+- 
+--	if (ag71xx_is(ag, AR9330) || ag71xx_is(ag, AR9340)) {
+-+	if (ag71xx_is(ag, AR9330) || ag71xx_is(ag, AR9340) ||
+-+	    ag71xx_is(ag, QCA9530) || ag71xx_is(ag, QCA9550)) {
+- 		table = ar933x_mdio_div_table;
+- 		ndivs = ARRAY_SIZE(ar933x_mdio_div_table);
+- 	} else if (ag71xx_is(ag, AR7240)) {
+diff --git a/target/linux/generic/pending-6.12/920-mangle_bootargs.patch b/target/linux/generic/pending-6.12/920-mangle_bootargs.patch
+deleted file mode 100644
+index 8ddaa03e..00000000
+--- a/target/linux/generic/pending-6.12/920-mangle_bootargs.patch
++++ /dev/null
+@@ -1,73 +0,0 @@
+-From 17fb965d6baadc0ac6d39e7cb89954722f2ea7d2 Mon Sep 17 00:00:00 2001
+-From: Imre Kaloz <kaloz@openwrt.org>
+-Date: Tue, 31 Mar 2015 19:18:03 +0000
+-Subject: init: add CONFIG_MANGLE_BOOTARGS and disable it by default
+-
+-Enabling this option renames the bootloader supplied root=
+-and rootfstype= variables, which might have to be know but
+-would break the automatisms OpenWrt uses.
+-
+-Signed-off-by: Imre Kaloz <kaloz@openwrt.org>
+----
+- init/Kconfig |  9 +++++++++
+- init/main.c  | 24 ++++++++++++++++++++++++
+- 2 files changed, 33 insertions(+)
+-
+---- a/init/Kconfig
+-+++ b/init/Kconfig
+-@@ -1899,6 +1899,15 @@ config ARCH_HAS_MEMBARRIER_CALLBACKS
+- config ARCH_HAS_MEMBARRIER_SYNC_CORE
+- 	bool
+- 
+-+config MANGLE_BOOTARGS
+-+	bool "Rename offending bootargs"
+-+	depends on EXPERT
+-+	help
+-+	  Sometimes the bootloader passed bogus root= and rootfstype=
+-+	  parameters to the kernel, and while you want to ignore them,
+-+	  you need to know the values f.e. to support dual firmware
+-+	  layouts on the flash.
+-+
+- config HAVE_PERF_EVENTS
+- 	bool
+- 	help
+---- a/init/main.c
+-+++ b/init/main.c
+-@@ -599,6 +599,29 @@ static inline void setup_nr_cpu_ids(void
+- static inline void smp_prepare_cpus(unsigned int maxcpus) { }
+- #endif
+- 
+-+#ifdef CONFIG_MANGLE_BOOTARGS
+-+static void __init mangle_bootargs(char *command_line)
+-+{
+-+	char *rootdev;
+-+	char *rootfs;
+-+
+-+	rootdev = strstr(command_line, "root=/dev/mtdblock");
+-+
+-+	if (rootdev)
+-+		strncpy(rootdev, "mangled_rootblock=", 18);
+-+
+-+	rootfs = strstr(command_line, "rootfstype");
+-+
+-+	if (rootfs)
+-+		strncpy(rootfs, "mangled_fs", 10);
+-+
+-+}
+-+#else
+-+static void __init mangle_bootargs(char *command_line)
+-+{
+-+}
+-+#endif
+-+
+- /*
+-  * We need to store the untouched command line for future reference.
+-  * We also need to store the touched command line since the parameter
+-@@ -904,6 +927,7 @@ void start_kernel(void)
+- 	jump_label_init();
+- 	static_call_init();
+- 	early_security_init();
+-+	mangle_bootargs(command_line);
+- 	setup_boot_config();
+- 	setup_command_line(command_line);
+- 	setup_nr_cpu_ids();
+diff --git a/toolchain/gcc/patches-15.x/300-mips_Os_cpu_rtx_cost_model.patch b/toolchain/gcc/patches-15.x/300-mips_Os_cpu_rtx_cost_model.patch
+deleted file mode 100644
+index fe9e69b3..00000000
+--- a/toolchain/gcc/patches-15.x/300-mips_Os_cpu_rtx_cost_model.patch
++++ /dev/null
+@@ -1,21 +0,0 @@
+-commit ecf7671b769fe96f7b5134be442089f8bdba55d2
+-Author: Felix Fietkau <nbd@nbd.name>
+-Date:   Thu Aug 4 20:29:45 2016 +0200
+-
+-gcc: add a patch to generate better code with Os on mips
+-
+-Also happens to reduce compressed code size a bit
+-
+-Signed-off-by: Felix Fietkau <nbd@nbd.name>
+-
+---- a/gcc/config/mips/mips.cc
+-+++ b/gcc/config/mips/mips.cc
+-@@ -20605,7 +20605,7 @@ mips_option_override (void)
+-     flag_pcc_struct_return = 0;
+- 
+-   /* Decide which rtx_costs structure to use.  */
+--  if (optimize_size)
+-+  if (0 && optimize_size)
+-     mips_cost = &mips_rtx_cost_optimize_size;
+-   else
+-     mips_cost = &mips_rtx_cost_data[mips_tune];

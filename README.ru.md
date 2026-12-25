@@ -49,7 +49,7 @@ docs/                     план портирования и описание 
 public-key.pem            открытый ключ репозитория пакетов
 ```
 
-`patches/openwrt/0001-openwrt-rtl8197d-base.patch` — diff отслеживаемых файлов OpenWrt относительно `b5d9aadb`. В нём обновления упаковки ядра под Linux 6.18 и удаление старых generic-патчей 6.12.
+`patches/openwrt/0001-openwrt-rtl8197d-base.part*.patch` — diff отслеживаемых файлов OpenWrt относительно `b5d9aadb`. В нём обновления упаковки ядра под Linux 6.18 и удаление старых generic-патчей 6.12.
 
 ## Сборка из исходников
 
@@ -63,7 +63,7 @@ scripts/prepare-toolchain.sh
 scripts/build.sh
 ```
 
-`scripts/setup-openwrt.sh` клонирует OpenWrt на коммит из `configs/openwrt-commit.txt`, применяет `patches/openwrt/0001-openwrt-rtl8197d-base.patch`, копирует `target/`, `package/` и `toolchain/`, переключает фиды на коммиты из `configs/feeds.buildinfo`, применяет патчи фидов и копирует `feeds-overlay/`.
+`scripts/setup-openwrt.sh` клонирует OpenWrt на коммит из `configs/openwrt-commit.txt`, применяет `patches/openwrt/0001-openwrt-rtl8197d-base.part*.patch`, копирует `target/`, `package/` и `toolchain/`, переключает фиды на коммиты из `configs/feeds.buildinfo`, применяет патчи фидов и копирует `feeds-overlay/`.
 
 `PROFILE` для `scripts/build.sh`:
 

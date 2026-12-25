@@ -49,7 +49,7 @@ docs/                     porting plan and DSA design / test matrix
 public-key.pem            public key of the package repository, if present
 ```
 
-`patches/openwrt/0001-openwrt-rtl8197d-base.patch` is the diff of tracked OpenWrt files against `b5d9aadb`. It includes the Linux 6.18 updates of generic kernel packaging and the removal of the old 6.12 generic patches.
+`patches/openwrt/0001-openwrt-rtl8197d-base.part*.patch` is the diff of tracked OpenWrt files against `b5d9aadb`. It includes the Linux 6.18 updates of generic kernel packaging and the removal of the old 6.12 generic patches.
 
 ## Build from source
 
@@ -63,7 +63,7 @@ scripts/prepare-toolchain.sh
 scripts/build.sh
 ```
 
-`scripts/setup-openwrt.sh` clones OpenWrt at the commit in `configs/openwrt-commit.txt`, applies `patches/openwrt/0001-openwrt-rtl8197d-base.patch`, copies this repository's `target/`, `package/` and `toolchain/`, checks out the feed commits in `configs/feeds.buildinfo`, applies the feed patches and copies `feeds-overlay/`.
+`scripts/setup-openwrt.sh` clones OpenWrt at the commit in `configs/openwrt-commit.txt`, applies `patches/openwrt/0001-openwrt-rtl8197d-base.part*.patch`, copies this repository's `target/`, `package/` and `toolchain/`, checks out the feed commits in `configs/feeds.buildinfo`, applies the feed patches and copies `feeds-overlay/`.
 
 `PROFILE` for `scripts/build.sh`:
 

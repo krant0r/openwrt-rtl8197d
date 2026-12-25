@@ -16,3 +16,5 @@ private-key.pem
 id_rsa
 id_ed25519
 .env
+
+patches/openwrt/0001-openwrt-rtl8197d-base.patch
