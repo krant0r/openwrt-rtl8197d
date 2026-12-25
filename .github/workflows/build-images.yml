@@ -109,6 +109,10 @@ jobs:
           cp "$RUNNER_TEMP/build.diffconfig" out/images/ || true
           cd "$OPENWRT_DIR/bin/targets/rtl8197d/generic"
           cp ./*smartbox-one* ./*.manifest sha256sums "$GITHUB_WORKSPACE/out/images/" || true
+          # The D-Link recovery page takes the same image without the 20-byte web UI trailer
+          for f in ./*smartbox-one*factory-dir815ac.bin; do
+            [ -f "$f" ] && head -c -20 "$f" > "$GITHUB_WORKSPACE/out/images/$(basename "$f" .bin)-emergency.bin"
+          done
           df -h "$GITHUB_WORKSPACE"
 
       - name: Upload images
