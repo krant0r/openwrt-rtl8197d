@@ -3,6 +3,9 @@
 
 #include "rtl8197d.dtsi"
 
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+
 / {
 	model = "Beeline Smart Box One";
 	compatible = "beeline,smartbox-one", "realtek,rtl8197d-soc";
@@ -10,6 +13,18 @@
 	chosen {
 		bootargs = "console=ttyS0,38400 earlyprintk idle=poll";
 		stdout-path = &uart0;
+	};
+
+	/* The GPIO controller has no interrupt support, so the key is polled. */
+	keys {
+		compatible = "gpio-keys-polled";
+		poll-interval = <100>;
+
+		reset {
+			label = "reset";
+			gpios = <&gpio0 5 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RESTART>;
+		};
 	};
 };
 
