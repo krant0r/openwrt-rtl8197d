@@ -6,7 +6,9 @@ Web UI on 16 MiB Beeline Smart Box One (RTL8197DL + D-Link/Realtek bootloader).
 Format verified by disassembling /lib/libdhal.so (check_firmware_in_buffer,
 fw_is_placed_on_mtd, update_firmware_from_buffer) and /sbin/fw_update from
 official 2017.11.14-14.56_DIR_815AC_3.0.1_release.bin:
-  1. Realtek 16-byte header: magic='cs6c', startAddr=entry, burnAddr=0x00030000, len=body_len
+  1. Realtek 16-byte header: magic='cr6b', startAddr=entry, burnAddr=0x00030000, len=body_len
+     The D-Link bootloader compares all four bytes with 'cr6b' (check_image_header) and
+     refuses to start 'cs6c' images, although the web UI and its recovery page flash them.
   2. Kernel (vmlinuz + dir815ac DTB with firmware @ 0x30000..0x1000000), padded to 64 KiB
   3. SquashFS rootfs + 0xdeadc0de JFFS2 EOF marker (padded to even length)
   4. Realtek 16-bit big-endian checksum so sum(u16_be(body)) & 0xffff == 0
@@ -47,7 +49,7 @@ def main():
     csum = (-s) & 0xffff
     body += struct.pack(">H", csum)
 
-    hdr = struct.pack(">4sIII", b"cs6c", entry, BURN_ADDR, len(body))
+    hdr = struct.pack(">4sIII", b"cr6b", entry, BURN_ADDR, len(body))
     payload = hdr + bytes(body)
 
     digest = hashlib.md5(DLINK_DIR815AC_KEY + payload).digest()
@@ -55,7 +57,7 @@ def main():
 
     assert len(final) <= MAX_MTD_LINUX_16MB, f"Image {len(final)} > 16MB mtd Linux ({MAX_MTD_LINUX_16MB})"
     open(out_path, "wb").write(final)
-    print(f"Wrote {out_path}: {len(final)} bytes (cs6c @ {hex(BURN_ADDR)}, entry={hex(entry)}, hsqs={hex(k_padded_end)}, md5={digest.hex()})")
+    print(f"Wrote {out_path}: {len(final)} bytes (cr6b @ {hex(BURN_ADDR)}, entry={hex(entry)}, hsqs={hex(k_padded_end)}, md5={digest.hex()})")
 
 if __name__ == "__main__":
     main()
