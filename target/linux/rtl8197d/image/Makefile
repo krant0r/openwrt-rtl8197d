@@ -64,7 +64,7 @@ define Device/beeline_smartbox-one
   DEVICE_MODEL := Smart Box One
   DEVICE_DTS := rtl8197d-beeline-smartbox-one
   DEVICE_DTS_DIR := ../files-6.18/arch/mips/boot/dts/realtek
-  DEVICE_PACKAGES := kmod-rtl8192ee kmod-rtl8821ae kmod-usb-storage kmod-fs-vfat kmod-nls-cp437 kmod-nls-iso8859-1 kmod-nls-utf8 block-mount usbutils wpad-mesh-mbedtls
+  DEVICE_PACKAGES := kmod-gpio-button-hotplug kmod-rtl8192ee kmod-rtl8821ae kmod-usb-storage kmod-fs-vfat kmod-nls-cp437 kmod-nls-iso8859-1 kmod-nls-utf8 block-mount usbutils wpad-mesh-mbedtls
   IMAGES := factory-beeline.img factory-dir815ac.bin factory-cs6c.bin sysupgrade.bin
   IMAGE/factory-beeline.img := beeline-factory
   IMAGE/factory-dir815ac.bin := dir815ac-factory
