@@ -23,7 +23,12 @@ The base OpenWrt commit is `b5d9aadbded572a880250b823718d247c4238c0a` (OpenWrt 2
 - `kmod-rtl8196e-dsa` is built into the images and autoloaded. The same module is also published as a separate `.apk`.
 - ASIC hardware NAT. Measured forwarding is about 95–97 Mbit/s with CPU load under 3%.
 - Mainline `mac80211` / `rtlwifi` support, including RTL8192EE fixes for big-endian MIPS and AP mode.
-- Optional `podkop-vlessd`: a C11 VLESS client, plus the LuCI application from the podkop packages. It is not part of the default image.
+- Optional `podkop-vlessd`: a C11 VLESS client, plus the LuCI application from the podkop packages. It is not part of the default image. Limits of this client:
+  - TCP only, over TLS or REALITY. UDP to the listed addresses is rejected, not proxied.
+  - It does not verify certificates. Without REALITY the link must have `allowInsecure=1`, and then anybody on the path can pose as the server. Prefer REALITY.
+  - Plain UDP DNS upstream only (`dns_type` `udp`), no DoH or DoT.
+  - One proxy section. Exclusion and block sections, `routing_excluded_ips`, WebSocket and gRPC are refused with a message in the log. `urltest` uses the first server.
+  - The cryptography is its own code. It passes public test vectors but has had no independent audit and is not hardened against cache timing.
 - Factory images for stock Beeline firmware, for the D-Link DIR-815/AC bootloader variant of Smart Box One, and Realtek `cs6c` images for the N300. `sysupgrade` images are included for both devices.
 
 ## Repository layout
