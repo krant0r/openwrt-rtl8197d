@@ -116,9 +116,12 @@ static inline void rtk_wr(struct realtek_spi_data *rsd, unsigned reg, u32 val)
 static int rtk_wait_ready(struct realtek_spi_data *rsd)
 {
 	u32 v;
-	/* 10 ms timeout, poll every ~1 µs */
-	return readl_poll_timeout(rsd->base + RTK_SPI_CONTROL_STATUS_OFFSET, v,
-				  v & RTK_SPI_READY, 1, 10000);
+	/*
+	 * 10 ms timeout, poll every ~1 µs. Four bytes take 1.3 µs at 25 MHz, so
+	 * do not sleep: the 25 kHz timer makes a sleep last 40 µs or more.
+	 */
+	return readl_poll_timeout_atomic(rsd->base + RTK_SPI_CONTROL_STATUS_OFFSET,
+					 v, v & RTK_SPI_READY, 1, 10000);
 }
 
 static void rtk_set_txrx_size(struct realtek_spi_data *rsd, u32 size)
