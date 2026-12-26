@@ -233,7 +233,7 @@
    - В `rtl_hwnat_block_cb()` передавать `in_dev` не от conduit, а из `meta.key->ingress_ifindex` (`dev_get_by_index_rcu`), т.к. `TC_SETUP_FT` привязан к conduit `eth0`, а `ingress_ifindex` в правиле указывает на конкретный DSA user-порт (`lan1`..`lan4` или `wan`)! **Это ключевая деталь**, без которой `rtl_flow_replace()` отбрасывал бы все правила на строке 745 (`meta.key->ingress_ifindex != in_dev->ifindex`)!
 
 5. **Проверка `bridge_vlan_filtering` + `fw4` flow offload:**
-   - В OpenWrt `99-rtl8197d-flow-offload` уже включает `flow_offloading='1'` и `flow_offloading_hw='1'`.
+   - В OpenWrt `99-rtl8197d-flow-offload` включает `flow_offloading='1'`; `flow_offloading_hw='0'` до проверки на устройстве, для тестов HW NAT включить вручную.
    - В `fw4` (nftables) `flowtable ft` привязывается к устройствам зон (`br-lan`, `wan`, `br-lan.10`, `wan.20`). Ядро рекурсивно спускается до нижних DSA-портов (`lan1..lan4`, `wan`) и вызывает `dsa_user_setup_tc(..., TC_SETUP_FT, ...)` → `rtl8196e_hwnat_setup_tc()`.
 
 ---
