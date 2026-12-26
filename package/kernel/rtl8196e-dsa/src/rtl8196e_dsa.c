@@ -1134,7 +1134,8 @@ static int rtl8196e_dsa_port_fdb_dump(struct dsa_switch *ds, int port,
 		mac[5] = row ^ mac[0] ^ mac[1] ^ mac[2] ^ mac[3] ^ mac[4] ^
 			 rtl8196e_fid_hash[fid];
 
-		if (is_broadcast_ether_addr(mac))
+		/* Broadcast and MDB entries are not part of the FDB */
+		if (is_multicast_ether_addr(mac))
 			continue;
 
 		/* Map FID back to a matching active VID on this port if filtering */
