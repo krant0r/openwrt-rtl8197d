@@ -1,0 +1,121 @@
+Lexra RLX5281 can skip instructions after a jump from the last 64 bytes of one
+page to the last two words of another page. For C code the compiler keeps such
+targets away, but the JIT writes its code at a random address with 4-byte
+alignment, so about one image in twelve had a jump like that.
+
+Check the placed image and, if it is unsafe, place it again. If no safe place
+is found, the program runs in the interpreter.
+
+--- a/arch/mips/net/bpf_jit_comp.c
++++ b/arch/mips/net/bpf_jit_comp.c
+@@ -111,6 +111,7 @@
+ #include <asm/bitops.h>
+ #include <asm/cacheflush.h>
+ #include <asm/cpu-features.h>
++#include <asm/inst.h>
+ #include <asm/isa-rev.h>
+ #include <asm/uasm.h>
+ 
+@@ -846,6 +847,66 @@
+ 	return 0;
+ }
+ 
++#ifdef CONFIG_CPU_RLX4181
++/*
++ * Lexra RLX5281 can skip instructions after a jump from the last 64 bytes of
++ * one page to the last two words of another page. Check that the image, as
++ * placed, has no jump like that. Callees and callers are unknown here, so
++ * assume the worst about them.
++ */
++static bool jit_placement_ok(const struct jit_context *ctx)
++{
++#define FROM_PAGE_END(addr)	(((addr) & ~PAGE_MASK) >= PAGE_SIZE - 64)
++#define TO_PAGE_END(addr)	(((addr) & ~PAGE_MASK) >= PAGE_SIZE - 8)
++	unsigned long start = (unsigned long)ctx->target;
++	u32 i;
++
++	/* Entry points of a normal call and of a tail call */
++	if (TO_PAGE_END(start) || TO_PAGE_END(start + 3 * sizeof(u32)))
++		return false;
++
++	for (i = 0; i < ctx->jit_index; i++) {
++		union mips_instruction insn = { .word = ctx->target[i] };
++		unsigned long pc = start + i * sizeof(u32);
++		unsigned long target;
++
++		switch (insn.i_format.opcode) {
++		case spec_op:
++			if (insn.r_format.func == jalr_op &&
++			    TO_PAGE_END(pc + 2 * sizeof(u32)))
++				return false;
++			if (insn.r_format.func == jr_op && FROM_PAGE_END(pc))
++				return false;
++			continue;
++		case j_op:
++			target = (pc & ~MIPS_JMP_MASK) |
++				 (insn.j_format.target << 2);
++			break;
++		case beq_op:
++		case bne_op:
++		case blez_op:
++			target = pc + sizeof(u32) +
++				 insn.i_format.simmediate * (long)sizeof(u32);
++			break;
++		default:
++			continue;
++		}
++
++		if (FROM_PAGE_END(pc) && TO_PAGE_END(target) &&
++		    ((pc ^ target) & PAGE_MASK))
++			return false;
++	}
++	return true;
++#undef FROM_PAGE_END
++#undef TO_PAGE_END
++}
++#else
++static bool jit_placement_ok(const struct jit_context *ctx)
++{
++	return true;
++}
++#endif
++
+ /* Build the program body from eBPF bytecode */
+ static int build_body(struct jit_context *ctx)
+ {
+@@ -985,6 +1046,8 @@
+ 
+ 	/* Now we know the size of the structure to make */
+ 	image_size = sizeof(u32) * ctx.jit_index;
++	tries = JIT_MAX_PLACEMENTS;
++place:
+ 	header = bpf_jit_binary_alloc(image_size, &image_ptr,
+ 				      sizeof(u32), jit_fill_hole);
+ 	/*
+@@ -1007,6 +1070,14 @@
+ 		goto out_err;
+ 	build_epilogue(&ctx, MIPS_R_RA);
+ 
++	/* The image is placed at random, so a bad place is unlikely to repeat */
++	if (!jit_placement_ok(&ctx)) {
++		if (--tries == 0)
++			goto out_err;
++		bpf_jit_binary_free(header);
++		goto place;
++	}
++
+ 	/* Populate line info meta data */
+ 	set_convert_flag(&ctx, false);
+ 	bpf_prog_fill_jited_linfo(prog, &ctx.descriptors[1]);
+--- a/arch/mips/net/bpf_jit_comp.h
++++ b/arch/mips/net/bpf_jit_comp.h
+@@ -61,6 +61,9 @@
+ /* Maximum number of iterations in offset table computation */
+ #define JIT_MAX_ITERATIONS	8
+ 
++/* Maximum number of attempts to place the image, see jit_placement_ok() */
++#define JIT_MAX_PLACEMENTS	16
++
+ /*
+  * Jump pseudo-instructions used internally
+  * for branch conversion and branch optimization.
