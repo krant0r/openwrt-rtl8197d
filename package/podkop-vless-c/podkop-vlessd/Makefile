@@ -44,6 +44,7 @@ define Build/Compile
 	$(TARGET_CC) $(TARGET_CFLAGS) -Os -fno-plt -flto -ffunction-sections -fdata-sections \
 		-Wall -Wextra -Werror -std=c11 \
 		$(PKG_BUILD_DIR)/src/crypto.c \
+		$(PKG_BUILD_DIR)/src/mlkem.c \
 		$(PKG_BUILD_DIR)/src/tls_reality.c \
 		$(PKG_BUILD_DIR)/src/vless.c \
 		$(PKG_BUILD_DIR)/src/dns.c \
