@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "tls_reality.h"
 #include "crypto.h"
+#include "mlkem.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -233,7 +234,11 @@ static int is_all_zero(const uint8_t *p, size_t len) {
     return acc == 0;
 }
 
+#define GROUP_X25519         0x001d
+#define GROUP_X25519MLKEM768 0x11ec
+
 static int build_client_hello(const tls_client_cfg *cfg,
+                              const uint8_t mlkem_ek[MLKEM768_EK_LEN],
                               const uint8_t client_priv[32],
                               uint8_t auth_key_out[32],
                               uint8_t *rec_out, size_t *rec_len_out) {
@@ -276,9 +281,10 @@ static int build_client_hello(const tls_client_cfg *cfg,
     put16(hs + p, 0x0017); p += 2; put16(hs + p, 0); p += 2;
     put16(hs + p, 0xff01); p += 2; put16(hs + p, 1); p += 2; hs[p++] = 0;
 
-    put16(hs + p, 0x000a); p += 2; put16(hs + p, 6); p += 2;
-    put16(hs + p, 4); p += 2;
-    put16(hs + p, 0x001d); p += 2;
+    put16(hs + p, 0x000a); p += 2; put16(hs + p, 8); p += 2;
+    put16(hs + p, 6); p += 2;
+    put16(hs + p, GROUP_X25519MLKEM768); p += 2;
+    put16(hs + p, GROUP_X25519); p += 2;
     put16(hs + p, 0x0017); p += 2;
 
     put16(hs + p, 0x000b); p += 2; put16(hs + p, 2); p += 2;
@@ -293,9 +299,15 @@ static int build_client_hello(const tls_client_cfg *cfg,
     hs[p++] = 1; put16(hs + p, 0); p += 2; put16(hs + p, 0); p += 2;
 
     put16(hs + p, 0x0033); p += 2;
-    put16(hs + p, 38); p += 2;
-    put16(hs + p, 36); p += 2;
-    put16(hs + p, 0x001d); p += 2;
+    put16(hs + p, 38 + 4 + MLKEM768_EK_LEN + 32); p += 2;
+    put16(hs + p, 36 + 4 + MLKEM768_EK_LEN + 32); p += 2;
+    /* REALITY servers since September 2026 (Xray 26.9.9) take a client without
+     * this share, placed before X25519, for a stranger. */
+    put16(hs + p, GROUP_X25519MLKEM768); p += 2;
+    put16(hs + p, MLKEM768_EK_LEN + 32); p += 2;
+    memcpy(hs + p, mlkem_ek, MLKEM768_EK_LEN); p += MLKEM768_EK_LEN;
+    memcpy(hs + p, client_pub, 32); p += 32;
+    put16(hs + p, GROUP_X25519); p += 2;
     put16(hs + p, 32); p += 2;
     memcpy(hs + p, client_pub, 32); p += 32;
 
@@ -354,10 +366,14 @@ int tls_client_handshake(tls_conn *tc, int fd, const tls_client_cfg *cfg) {
     uint8_t client_priv[32];
     if (csprng_bytes(client_priv, 32) != 0) return -1;
 
-    uint8_t ch_rec[1024];
+    uint8_t mlkem_seed[64], mlkem_ek[MLKEM768_EK_LEN], mlkem_dk[MLKEM768_DK_LEN];
+    if (csprng_bytes(mlkem_seed, sizeof(mlkem_seed)) != 0) return -1;
+    mlkem768_keypair(mlkem_ek, mlkem_dk, mlkem_seed);
+
+    uint8_t ch_rec[2048];
     size_t ch_rec_len = 0;
     uint8_t auth_key[32];
-    int ch_hs_len = build_client_hello(cfg, client_priv, auth_key, ch_rec, &ch_rec_len);
+    int ch_hs_len = build_client_hello(cfg, mlkem_ek, client_priv, auth_key, ch_rec, &ch_rec_len);
     if (ch_hs_len < 0) return -2;
 
     if (send_all(fd, ch_rec, ch_rec_len) != 0) return -3;
@@ -403,6 +419,9 @@ int tls_client_handshake(tls_conn *tc, int fd, const tls_client_cfg *cfg) {
     if (exts_end > 4 + sh_len) return -10;
 
     uint8_t server_pub[32];
+    /* HKDF input: ML-KEM secret (only with the hybrid group), then X25519 */
+    uint8_t shared[64];
+    size_t shared_len = 32;
     int got_key_share = 0, got_tls13 = 0;
     while (p + 4 <= exts_end) {
         uint16_t etype = get16(rec_buf + p); p += 2;
@@ -413,8 +432,14 @@ int tls_client_handshake(tls_conn *tc, int fd, const tls_client_cfg *cfg) {
         } else if (etype == 0x0033 && elen >= 4) {
             uint16_t group = get16(rec_buf + p);
             uint16_t klen  = get16(rec_buf + p + 2);
-            if (group == 0x001d && klen == 32 && elen >= 36) {
+            if (group == GROUP_X25519 && klen == 32 && elen >= 36) {
                 memcpy(server_pub, rec_buf + p + 4, 32);
+                shared_len = 32;
+                got_key_share = 1;
+            } else if (group == GROUP_X25519MLKEM768 && klen == MLKEM768_CT_LEN + 32 && elen >= 4 + klen) {
+                mlkem768_decaps(shared, mlkem_dk, rec_buf + p + 4);
+                memcpy(server_pub, rec_buf + p + 4 + MLKEM768_CT_LEN, 32);
+                shared_len = 64;
                 got_key_share = 1;
             }
         }
@@ -425,6 +450,7 @@ int tls_client_handshake(tls_conn *tc, int fd, const tls_client_cfg *cfg) {
     uint8_t ecdhe_shared[32];
     x25519(ecdhe_shared, client_priv, server_pub);
     if (is_all_zero(ecdhe_shared, 32)) return -21;
+    memcpy(shared + shared_len - 32, ecdhe_shared, 32);
 
     uint8_t zeros[48] = {0};
     uint8_t early_secret[48], empty_hash[48], derived[48], hs_secret[48];
@@ -434,7 +460,7 @@ int tls_client_handshake(tls_conn *tc, int fd, const tls_client_cfg *cfg) {
         sha384(NULL, 0, empty_hash);
         hkdf_sha384_extract(zeros, 48, zeros, 48, early_secret);
         hkdf_expand_label(1, early_secret, "derived", empty_hash, 48, derived, 48);
-        hkdf_sha384_extract(derived, 48, ecdhe_shared, 32, hs_secret);
+        hkdf_sha384_extract(derived, 48, shared, shared_len, hs_secret);
         sha512_ctx tmp = th384; sha384_final(&tmp, th_sh);
         hkdf_expand_label(1, hs_secret, "c hs traffic", th_sh, 48, c_hs_secret, 48);
         hkdf_expand_label(1, hs_secret, "s hs traffic", th_sh, 48, s_hs_secret, 48);
@@ -442,7 +468,7 @@ int tls_client_handshake(tls_conn *tc, int fd, const tls_client_cfg *cfg) {
         sha256(NULL, 0, empty_hash);
         hkdf_sha256_extract(zeros, 32, zeros, 32, early_secret);
         hkdf_expand_label(0, early_secret, "derived", empty_hash, 32, derived, 32);
-        hkdf_sha256_extract(derived, 32, ecdhe_shared, 32, hs_secret);
+        hkdf_sha256_extract(derived, 32, shared, shared_len, hs_secret);
         sha256_ctx tmp = th256; sha256_final(&tmp, th_sh);
         hkdf_expand_label(0, hs_secret, "c hs traffic", th_sh, 32, c_hs_secret, 32);
         hkdf_expand_label(0, hs_secret, "s hs traffic", th_sh, 32, s_hs_secret, 32);
