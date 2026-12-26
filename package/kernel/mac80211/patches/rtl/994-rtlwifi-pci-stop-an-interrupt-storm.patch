@@ -1,0 +1,79 @@
+rtlwifi: pci: stop an interrupt storm of a hung chip
+
+When the chip hangs with its INTx asserted, or its registers cannot be reached
+any more, the handler can neither find a cause nor mask the interrupt. The line
+is level-triggered, so a single CPU never leaves the interrupt and the whole
+router hangs with the chip.
+
+After 1000 interrupts in a row without a cause, disable the line. It is enabled
+again when the chip is started, after the interface was down.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.c
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.c
+@@ -851,6 +851,21 @@ no_new:
+ 	}
+ }
+ 
++/* A chip that hangs with its INTx asserted, or whose registers read 0, cannot
++ * be told to release the line. The CPU would do nothing but enter the handler,
++ * so disable the line until the chip is started again.
++ */
++static void _rtl_pci_irq_empty(struct rtl_pci *rtlpci, int irq)
++{
++	if (rtlpci->irq_stuck || ++rtlpci->irq_empty < 1000)
++		return;
++
++	rtlpci->irq_stuck = true;
++	disable_irq_nosync(irq);
++	pr_err("%s: the chip hangs, interrupt disabled\n",
++	       pci_name(rtlpci->pdev));
++}
++
+ static irqreturn_t _rtl_pci_interrupt(int irq, void *dev_id)
+ {
+ 	struct ieee80211_hw *hw = dev_id;
+@@ -869,6 +884,7 @@ static irqreturn_t _rtl_pci_interrupt(in
+ 		spin_lock_irqsave(&rtlpriv->locks.irq_th_lock, flags);
+ 		rtlpriv->cfg->ops->disable_interrupt(hw);
+ 		rtlpriv->cfg->ops->interrupt_recognized(hw, &intvec);
++		_rtl_pci_irq_empty(rtlpci, irq);
+ 		spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
+ 		return IRQ_NONE;
+ 	}
+@@ -880,8 +896,11 @@ static irqreturn_t _rtl_pci_interrupt(in
+ 	rtlpriv->cfg->ops->interrupt_recognized(hw, &intvec);
+ 
+ 	/*Shared IRQ or HW disappeared */
+-	if ((!intvec.inta && !intvec.intb) || intvec.inta == 0xffffffff)
++	if ((!intvec.inta && !intvec.intb) || intvec.inta == 0xffffffff) {
++		_rtl_pci_irq_empty(rtlpci, irq);
+ 		goto done;
++	}
++	rtlpci->irq_empty = 0;
+ 
+ 	/*<1> beacon related */
+ 	if (intvec.inta & rtlpriv->cfg->maps[RTL_IMR_TBDOK]) {
+@@ -1831,6 +1850,11 @@ static int rtl_pci_start(struct ieee8021
+ 	rtlpriv->cfg->ops->set_hw_reg(hw, HW_VAR_RETRY_LIMIT,
+ 			&rtlmac->retry_long);
+ 
++	rtlpci->irq_empty = 0;
++	if (rtlpci->irq_stuck) {
++		rtlpci->irq_stuck = false;
++		enable_irq(rtlpci->pdev->irq);
++	}
+ 	rtlpriv->cfg->ops->enable_interrupt(hw);
+ 	rtl_dbg(rtlpriv, COMP_INIT, DBG_LOUD, "enable_interrupt OK\n");
+ 
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.h
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.h
+@@ -151,6 +151,9 @@ struct rtl8192_rx_ring {
+ struct rtl_pci {
+ 	struct pci_dev *pdev;
+ 	bool irq_enabled;
++	/* interrupts in a row without a cause; line disabled because of that */
++	u16 irq_empty;
++	bool irq_stuck;
+ 
+ 	bool driver_is_goingto_unload;
+ 	bool up_first_time;
