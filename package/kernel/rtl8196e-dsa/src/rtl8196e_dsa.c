@@ -35,7 +35,8 @@
 #define RTL8196E_DSA_NUM_PORTS		6 /* 0..4 user PHYs, 5 CPU */
 #define RTL8196E_DSA_CPU_PORT		5
 #define RTL8196E_DSA_STANDALONE_VID(p)	(4090 + (p)) /* 4090..4094 */
-#define RTL8196E_DSA_BRIDGE_VID(n)	(4089 - ((n) & 0x7))
+#define RTL8196E_DSA_MAX_BRIDGES	3 /* bridge numbers 1..3 */
+#define RTL8196E_DSA_BRIDGE_VID(n)	(4089 - ((n) & 0x7)) /* 4086..4088 */
 #define RTL8196E_DSA_DROP_PVID		4095 /* Not in VLAN table -> drop untagged */
 
 #define RTL8196E_DSA_MAX_SW_VLANS	64
@@ -609,6 +610,12 @@ static int rtl8196e_dsa_setup(struct dsa_switch *ds)
 	ds->configure_vlan_while_not_filtering = true;
 	ds->untag_bridge_pvid = false;
 	ds->assisted_learning_on_cpu_port = true;
+	/*
+	 * Without this DSA numbers every bridge 0 and all VLAN-unaware bridges
+	 * end up in one ASIC VLAN. Bridges are numbered from 1, one per FID
+	 * 1..3; a fourth one gets -EOPNOTSUPP and is bridged in software.
+	 */
+	ds->max_num_bridges = RTL8196E_DSA_MAX_BRIDGES + 1;
 
 	mutex_lock(&priv->lock);
 	for (p = 0; p < RTL8196E_NUM_PHY_PORTS; p++) {
