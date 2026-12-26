@@ -1,0 +1,32 @@
+rtlwifi: advertise the VHT MPDU length the RX buffers can hold
+
+The VHT capabilities promise to receive MPDUs of 11454 bytes, but an RX buffer
+has 9100 bytes. The hardware acknowledges the frame and the driver drops it,
+so the sender does not repeat it. A client that uses A-MSDUs of the full size
+loses all of these frames.
+
+Advertise 7991 bytes. This fits together with the PHY status, and it is close
+to the limit of 802.11n. Larger buffers would cost time for every frame, as the
+cache is invalidated for the whole buffer. The vendor driver advertises 3895
+by default.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/base.c
++++ b/drivers/net/wireless/realtek/rtlwifi/base.c
+@@ -231,7 +231,7 @@ static void _rtl_init_hw_vht_capab(struct ieee80211_hw *hw,
+ 
+ 		vht_cap->vht_supported = true;
+ 		vht_cap->cap =
+-			IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_11454 |
++			IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_7991 |
+ 			IEEE80211_VHT_CAP_SHORT_GI_80 |
+ 			IEEE80211_VHT_CAP_TXSTBC |
+ 			IEEE80211_VHT_CAP_RXSTBC_1 |
+@@ -261,7 +261,7 @@ static void _rtl_init_hw_vht_capab(struct ieee80211_hw *hw,
+ 
+ 		vht_cap->vht_supported = true;
+ 		vht_cap->cap =
+-			IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_11454 |
++			IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_7991 |
+ 			IEEE80211_VHT_CAP_SHORT_GI_80 |
+ 			IEEE80211_VHT_CAP_TXSTBC |
+ 			IEEE80211_VHT_CAP_RXSTBC_1 |
