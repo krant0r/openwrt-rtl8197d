@@ -23,6 +23,7 @@
 #include <asm/io.h>
 #include "rtl8196e_ring.h"
 #include "rtl8196e_regs.h"
+#include "rtl8196e_dsa_api.h"
 
 /*
  * Compile-time guard on the descriptor ABI shared with the switch ASIC.
@@ -792,8 +793,10 @@ int rtl8196e_ring_rx_poll(struct rtl8196e_ring *ring, int budget,
 			if (ring->dsa_rx_vlan_tag &&
 			    src_port < RTL8196E_NUM_PHY_PORTS &&
 			    ring->dsa_rx_vlan_tag(ring->dsa_priv, src_port) &&
-			    !eth_type_vlan(skb->protocol) &&
-			    ph->ph_vlanId >= 1 && ph->ph_vlanId < VLAN_N_VID)
+			    /* skb->protocol is ETH_P_XDSA here: look at the frame */
+			    eth_hdr(skb)->h_proto != htons(ETH_P_8021Q) &&
+			    ph->ph_vlanId >= 1 &&
+			    ph->ph_vlanId < RTL8196E_DSA_RSVD_VID_BASE)
 				__vlan_hwaccel_put_tag(skb, htons(ETH_P_8021Q),
 						       ph->ph_vlanId);
 		}
