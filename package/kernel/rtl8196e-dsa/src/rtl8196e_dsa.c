@@ -217,6 +217,12 @@ static void rtl8196e_dsa_program_host_macs_locked(struct rtl8196e_dsa_priv *priv
 	}
 }
 
+/* Forwarding domain of @port: its bridge, or the port itself if standalone. */
+static unsigned int rtl8196e_dsa_domain(struct rtl8196e_dsa_priv *priv, int port)
+{
+	return priv->in_bridge[port] ? 0x100 + priv->bridge_num[port] : port;
+}
+
 static int rtl8196e_dsa_sync_vlans_locked(struct rtl8196e_dsa_priv *priv,
 					  struct netlink_ext_ack *extack)
 {
@@ -319,6 +325,21 @@ static int rtl8196e_dsa_sync_vlans_locked(struct rtl8196e_dsa_priv *priv,
 
 		if (!active_mem)
 			continue;
+
+		/* The VLAN table is keyed by VID alone, so one VID cannot serve
+		 * two bridges, or a bridge and a standalone port (wan.20 and
+		 * VLAN 20 of br-lan), without joining them in hardware.
+		 */
+		for (p = __ffs(active_mem) + 1; p < RTL8196E_NUM_PHY_PORTS; p++) {
+			if (!(active_mem & BIT(p)) ||
+			    rtl8196e_dsa_domain(priv, p) ==
+			    rtl8196e_dsa_domain(priv, __ffs(active_mem)))
+				continue;
+			if (extack)
+				NL_SET_ERR_MSG_MOD(extack,
+						   "VID already used by another bridge or standalone port");
+			return -EBUSY;
+		}
 
 		if (count >= RTL8196E_VLAN_TABLE_SIZE) {
 			if (extack)
