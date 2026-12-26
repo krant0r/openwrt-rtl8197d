@@ -29,6 +29,9 @@ int rtl8196e_hwnat_setup_tc(struct rtl8196e_hwnat *hwnat,
 			    struct net_device *dev,
 			    enum tc_setup_type type,
 			    void *type_data);
+void rtl8196e_hwnat_l2_lock(struct rtl8196e_hwnat *hwnat, u32 ports,
+			    const u8 *mac);
+void rtl8196e_hwnat_l2_unlock(struct rtl8196e_hwnat *hwnat);
 
 void rtl8196e_hwnat_set_dsa(struct rtl8196e_hwnat *hwnat,
 			    const struct rtl8196e_dsa_callbacks *cbs,

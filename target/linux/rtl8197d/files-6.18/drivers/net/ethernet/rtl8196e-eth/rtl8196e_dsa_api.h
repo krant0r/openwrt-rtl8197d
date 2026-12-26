@@ -64,6 +64,15 @@ struct net_device *rtl8196e_dsa_attach(struct device *eth_dev,
 				      struct rtl8196e_hw **hw_out);
 void rtl8196e_dsa_detach(struct net_device *conduit);
 
+/*
+ * Every change of an L2 entry goes between these two: offloaded NAT flows name
+ * L2 entries by their position. The first drops the flows to hosts on @ports,
+ * and those in the row of @mac if it is not NULL. Take it before any lock that
+ * the callbacks above take.
+ */
+void rtl8196e_dsa_l2_lock(struct net_device *conduit, u32 ports, const u8 *mac);
+void rtl8196e_dsa_l2_unlock(struct net_device *conduit);
+
 /* Hardware helpers exported by rtl8196e_hw.c for rtl8196e_dsa.ko */
 int rtl8196e_hw_mdio_read(int phy, int reg, u16 *val);
 int rtl8196e_hw_mdio_write(int phy, int reg, u16 val);

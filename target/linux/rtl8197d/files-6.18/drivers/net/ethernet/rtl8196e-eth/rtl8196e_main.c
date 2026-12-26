@@ -2595,3 +2595,19 @@ void rtl8196e_dsa_detach(struct net_device *conduit)
 	}
 }
 EXPORT_SYMBOL_GPL(rtl8196e_dsa_detach);
+
+void rtl8196e_dsa_l2_lock(struct net_device *conduit, u32 ports, const u8 *mac)
+{
+	struct rtl8196e_priv *priv = netdev_priv(conduit);
+
+	rtl8196e_hwnat_l2_lock(priv->hwnat, ports, mac);
+}
+EXPORT_SYMBOL_GPL(rtl8196e_dsa_l2_lock);
+
+void rtl8196e_dsa_l2_unlock(struct net_device *conduit)
+{
+	struct rtl8196e_priv *priv = netdev_priv(conduit);
+
+	rtl8196e_hwnat_l2_unlock(priv->hwnat);
+}
+EXPORT_SYMBOL_GPL(rtl8196e_dsa_l2_unlock);
