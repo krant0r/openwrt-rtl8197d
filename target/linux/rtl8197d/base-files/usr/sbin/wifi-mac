@@ -1,0 +1,25 @@
+#!/bin/sh
+# The Wi-Fi chips have a blank EFUSE, and the driver then uses 00:e0:4c:81:92:XX
+# with a random last byte at every start. Give the radios addresses that follow
+# the LAN (+0) and WAN (+1) ones.
+
+. /lib/functions/system.sh
+. /usr/share/libubox/jshn.sh
+
+[ -s /etc/board.json ] || exit 0
+json_load_file /etc/board.json
+json_select network 2>/dev/null && json_select lan 2>/dev/null || exit 0
+json_get_var base macaddr
+[ -n "$base" ] || exit 0
+
+for phy in ${1:-$(ls /sys/class/ieee80211 2>/dev/null)}; do
+	dir=/sys/class/ieee80211/$phy
+	case "$(cat $dir/macaddress 2>/dev/null)" in
+	00:e0:4c:81:92:*) ;;
+	*) continue ;;
+	esac
+	case "$(cat $dir/device/device)" in
+	0x818b) macaddr_add "$base" 2 > $dir/macaddress ;;
+	*) macaddr_add "$base" 3 > $dir/macaddress ;;
+	esac
+done

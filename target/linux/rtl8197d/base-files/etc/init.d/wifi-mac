@@ -1,0 +1,13 @@
+#!/bin/sh /etc/rc.common
+
+# At the first boot the radios appear before /etc/board.json exists, so the
+# hotplug script has nothing to work with. This runs before the network starts.
+START=19
+
+boot() {
+	/usr/sbin/wifi-mac
+}
+
+start() {
+	:
+}

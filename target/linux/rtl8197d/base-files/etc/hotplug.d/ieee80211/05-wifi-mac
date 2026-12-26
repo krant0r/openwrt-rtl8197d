@@ -1,0 +1,4 @@
+#!/bin/sh
+
+# Before 10-wifi-detect, which starts the interfaces
+[ "$ACTION" = "add" ] && /usr/sbin/wifi-mac "$DEVICENAME"

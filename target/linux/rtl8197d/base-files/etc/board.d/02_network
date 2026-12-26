@@ -55,10 +55,24 @@ smartbox_base_mac() {
 	return 1
 }
 
+# No address of its own in the flash: make one up once and keep it, also over
+# a sysupgrade. Otherwise the ports get a new address at every boot.
+smartbox_saved_mac() {
+	local file=/etc/smartbox-mac
+	local mac="$(cat "$file" 2>/dev/null)"
+
+	if ! smartbox_mac_valid "$mac"; then
+		mac="$(macaddr_random)"
+		smartbox_mac_valid "$mac" || return 1
+		echo "$mac" > "$file"
+	fi
+	echo "$mac"
+}
+
 case "$(board_name)" in
 beeline,smartbox-one)
 	ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "wan"
-	base_mac="$(smartbox_base_mac)"
+	base_mac="$(smartbox_base_mac || smartbox_saved_mac)"
 	if [ -n "$base_mac" ]; then
 		# Stock layout: eth0/LAN = base MAC, eth1/WAN = base MAC + 1
 		ucidef_set_interface_macaddr "lan" "$base_mac"
