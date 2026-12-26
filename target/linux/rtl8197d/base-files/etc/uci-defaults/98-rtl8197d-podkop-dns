@@ -1,0 +1,34 @@
+#!/bin/sh
+# Podkop points dnsmasq at its own DNS address. An upgrade that keeps the
+# settings keeps that, but not the package: without it no name would resolve,
+# and Podkop could not be installed again. Undo it as "podkop stop" does.
+
+[ -x /usr/bin/podkop ] && exit 0
+case " $(uci -q get dhcp.@dnsmasq[0].server) " in
+*" 127.0.0.42 "*) ;;
+*) exit 0 ;;
+esac
+
+uci -q del_list dhcp.@dnsmasq[0].server='127.0.0.42'
+for server in $(uci -q get dhcp.@dnsmasq[0].podkop_server); do
+	uci -q add_list dhcp.@dnsmasq[0].server="$server"
+done
+uci -q delete dhcp.@dnsmasq[0].podkop_server
+
+for option in noresolv cachesize; do
+	value="$(uci -q get "dhcp.@dnsmasq[0].podkop_$option")"
+	if [ -n "$value" ]; then
+		uci -q set "dhcp.@dnsmasq[0].$option=$value"
+		uci -q delete "dhcp.@dnsmasq[0].podkop_$option"
+	else
+		uci -q delete "dhcp.@dnsmasq[0].$option"
+	fi
+done
+uci -q commit dhcp
+
+# Otherwise Podkop, installed again, believes dnsmasq is still set up for it
+uci -q get podkop.settings >/dev/null && {
+	uci -q set podkop.settings.shutdown_correctly='1'
+	uci -q commit podkop
+}
+exit 0
