@@ -27,6 +27,7 @@ define Package/podkop-vlessd/description
   (64 MiB RAM, 16 MiB SPI-NOR flash, no hardware AES). Implements TLS 1.3 + XTLS-REALITY,
   xtls-rprx-vision direct raw TCP splice, podkop-engine-style FakeIP DNS (198.18.0.0/15),
   TPROXY, SOCKS5/HTTP CONNECT, and Clash-API subset for luci-app-podkop in ~60 KiB.
+  Server certificates are not verified: without REALITY the link needs allowInsecure=1.
 endef
 
 define Package/podkop-vlessd/conffiles

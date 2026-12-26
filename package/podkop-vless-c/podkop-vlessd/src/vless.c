@@ -148,6 +148,8 @@ int vless_parse_url(const char *url, vless_outbound_cfg *cfg) {
                         if (strstr(vd, "xtls-rprx-vision") != NULL) cfg->use_vision = 1;
                     } else if (strcmp(k, "sni") == 0) {
                         snprintf(cfg->tls.sni, sizeof(cfg->tls.sni), "%s", vd);
+                    } else if (strcmp(k, "allowInsecure") == 0 || strcmp(k, "insecure") == 0) {
+                        if (strcmp(vd, "1") == 0 || strcmp(vd, "true") == 0) cfg->tls.insecure = 1;
                     } else if (strcmp(k, "pbk") == 0) {
                         if (base64url_decode(vd, cfg->tls.reality_pbk, 32) != 32) return -6;
                     } else if (strcmp(k, "sid") == 0) {
