@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Fail if a built MIPS ELF contains lwl, lwr, swl or swr.
+# Fail if a built MIPS ELF contains lwl, lwr, swl or swr, or if the kernel has
+# jumps that the CPU can execute wrongly.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -46,3 +47,12 @@ echo "Checked $checked ELF files, forbidden instructions: $bad_total"
 if [[ "$bad_total" -ne 0 ]]; then
   exit 1
 fi
+
+# Jumps to the last two words of a page, see the script for details
+VMLINUX="$(find "$OPENWRT_DIR"/build_dir/target-*/linux-rtl8197d_*/linux-*/ -maxdepth 1 -type f -name vmlinux | head -n 1)"
+if [[ -z "$VMLINUX" ]]; then
+  echo "vmlinux not found under $OPENWRT_DIR/build_dir" >&2
+  exit 1
+fi
+mapfile -t MODULES < <(find "$(dirname "$VMLINUX")" -type f -name '*.ko')
+python3 "$ROOT/scripts/check-page-end.py" "$VMLINUX" "${MODULES[@]}"
