@@ -621,7 +621,7 @@ void rtl8196e_ring_set_rx_dev(struct rtl8196e_ring *ring, u32 ports, struct net_
 		if (ports & BIT(port))
 			ring->rx_dev[port] = dev;
 }
-
+#endif
 
 void rtl8196e_ring_set_dsa(struct rtl8196e_ring *ring,
 			   struct metadata_dst **meta,
@@ -647,7 +647,6 @@ void rtl8196e_ring_set_dsa(struct rtl8196e_ring *ring,
 	wmb();
 	ring->dsa_active = true;
 }
-#endif
 
 /* NAPI RX poll: process up to @budget received packets and hand them to the stack. */
 int rtl8196e_ring_rx_poll(struct rtl8196e_ring *ring, int budget,
@@ -755,8 +754,10 @@ int rtl8196e_ring_rx_poll(struct rtl8196e_ring *ring, int budget,
 		 * ingress length limit.
 		 */
 #ifdef CONFIG_SOC_RTL8197D
-		/* EXCLUDE_CRC=0 on RTL8197D: ph_len includes 4-byte Ethernet FCS. */
-		if (unlikely(len < ETH_ZLEN + ETH_FCS_LEN ||
+		/* EXCLUDE_CRC=0 on RTL8197D: ph_len includes 4-byte Ethernet FCS.
+		 * A minimum-size tagged frame is 4 bytes short once the ASIC has
+		 * removed its tag. */
+		if (unlikely(len < ETH_ZLEN - VLAN_HLEN + ETH_FCS_LEN ||
 			     len > dev->mtu + VLAN_ETH_HLEN + VLAN_HLEN + ETH_FCS_LEN ||
 			     len > ring->buf_size))
 			goto rearm_bad;
