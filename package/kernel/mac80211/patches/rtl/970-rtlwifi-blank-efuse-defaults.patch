@@ -1,0 +1,112 @@
+rtlwifi: rtl8821ae, rtl8192ee: fix defaults used with a blank EFUSE
+
+The default branch of the power table reader wrote the differences for two
+and more streams to index 0, so the entries that are used for 2SS rates kept
+uninitialised stack data. Write each entry, and set the one stream entries
+that were never set.
+
+Lower the 5 GHz default base from 0x2a to 0x20, the value the vendor AP driver
+uses for an uncalibrated board. The boards that take this path have an
+external PA, and 0x2a drives it several dB too hard.
+
+rtl8192ee left the crystal trim at 0 when the EFUSE is blank. Use 0x20, as it
+already does for an erased field.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -1850,6 +1850,8 @@
+ 			for (i = 0; i < MAX_TX_COUNT; i++) {
+ 				if (i == 0) {
+ 					pwr2g->bw20_diff[rf][0] = 0x02;
++					pwr2g->bw40_diff[rf][0] = 0x00;
++					pwr2g->cck_diff[rf][0] = 0x00;
+ 					pwr2g->ofdm_diff[rf][0] = 0x04;
+ 				} else {
+ 					pwr2g->bw20_diff[rf][i] = 0xFE;
+@@ -1867,14 +1869,15 @@
+ 				if (i == 0) {
+ 					pwr5g->ofdm_diff[rf][0] = 0x04;
+ 					pwr5g->bw20_diff[rf][0] = 0x00;
++					pwr5g->bw40_diff[rf][0] = 0x00;
+ 					pwr5g->bw80_diff[rf][0] = 0xFE;
+ 					pwr5g->bw160_diff[rf][0] = 0xFE;
+ 				} else {
+-					pwr5g->ofdm_diff[rf][0] = 0xFE;
+-					pwr5g->bw20_diff[rf][0] = 0xFE;
+-					pwr5g->bw40_diff[rf][0] = 0xFE;
+-					pwr5g->bw80_diff[rf][0] = 0xFE;
+-					pwr5g->bw160_diff[rf][0] = 0xFE;
++					pwr5g->ofdm_diff[rf][i] = 0xFE;
++					pwr5g->bw20_diff[rf][i] = 0xFE;
++					pwr5g->bw40_diff[rf][i] = 0xFE;
++					pwr5g->bw80_diff[rf][i] = 0xFE;
++					pwr5g->bw160_diff[rf][i] = 0xFE;
+ 				}
+ 			}
+ 		}
+@@ -2210,6 +2213,17 @@
+ 	kfree(hwinfo);
+ }
+ 
++/* No valid autoload data: use the crystal trim the driver already defaults to
++ * for an erased field, and do not apply per-rate offsets from the PG table.
++ */
++static void _rtl92ee_set_blank_efuse_defaults(struct ieee80211_hw *hw)
++{
++	struct rtl_efuse *rtlefuse = rtl_efuse(rtl_priv(hw));
++
++	rtlefuse->autoload_failflag = true;
++	rtlefuse->crystalcap = 0x20;
++}
++
+ static void _rtl92ee_hal_customized_behavior(struct ieee80211_hw *hw)
+ {
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+@@ -2253,6 +2267,8 @@
+ 	} else {
+ 		pr_err("Autoload ERR!!\n");
+ 	}
++	if (!rtlefuse->txpwr_fromeprom)
++		_rtl92ee_set_blank_efuse_defaults(hw);
+ 	_rtl92ee_hal_customized_behavior(hw);
+ 
+ 	rtlphy->rfpath_rx_enable[0] = true;
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
+@@ -2590,6 +2590,8 @@
+ 			for (txcount = 0; txcount < MAX_TX_COUNT; txcount++) {
+ 				if (txcount == 0) {
+ 					pwrinfo24g->bw20_diff[rfpath][0] = 0x02;
++					pwrinfo24g->bw40_diff[rfpath][0] = 0x00;
++					pwrinfo24g->cck_diff[rfpath][0] = 0x00;
+ 					pwrinfo24g->ofdm_diff[rfpath][0] = 0x04;
+ 				} else {
+ 					pwrinfo24g->bw20_diff[rfpath][txcount] = 0xFE;
+@@ -2600,20 +2602,21 @@
+ 			}
+ 			/*5G default value*/
+ 			for (group = 0 ; group < MAX_CHNL_GROUP_5G; group++)
+-				pwrinfo5g->index_bw40_base[rfpath][group] = 0x2A;
++				pwrinfo5g->index_bw40_base[rfpath][group] = 0x20;
+ 
+ 			for (txcount = 0; txcount < MAX_TX_COUNT; txcount++) {
+ 				if (txcount == 0) {
+ 					pwrinfo5g->ofdm_diff[rfpath][0] = 0x04;
+ 					pwrinfo5g->bw20_diff[rfpath][0] = 0x00;
++					pwrinfo5g->bw40_diff[rfpath][0] = 0x00;
+ 					pwrinfo5g->bw80_diff[rfpath][0] = 0xFE;
+ 					pwrinfo5g->bw160_diff[rfpath][0] = 0xFE;
+ 				} else {
+-					pwrinfo5g->ofdm_diff[rfpath][0] = 0xFE;
+-					pwrinfo5g->bw20_diff[rfpath][0] = 0xFE;
+-					pwrinfo5g->bw40_diff[rfpath][0] = 0xFE;
+-					pwrinfo5g->bw80_diff[rfpath][0] = 0xFE;
+-					pwrinfo5g->bw160_diff[rfpath][0] = 0xFE;
++					pwrinfo5g->ofdm_diff[rfpath][txcount] = 0xFE;
++					pwrinfo5g->bw20_diff[rfpath][txcount] = 0xFE;
++					pwrinfo5g->bw40_diff[rfpath][txcount] = 0xFE;
++					pwrinfo5g->bw80_diff[rfpath][txcount] = 0xFE;
++					pwrinfo5g->bw160_diff[rfpath][txcount] = 0xFE;
+ 				}
+ 			}
+ 		}
