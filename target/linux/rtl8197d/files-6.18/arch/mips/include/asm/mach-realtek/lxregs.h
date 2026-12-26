@@ -157,7 +157,7 @@ set_lxc0_##name(unsigned int set)				\
 	unsigned int res, new;					\
 								\
 	res = read_lxc0_##name();				\
-	new |= set;						\
+	new = res | set;						\
 	write_lxc0_##name(new);					\
 								\
 	return res;						\
