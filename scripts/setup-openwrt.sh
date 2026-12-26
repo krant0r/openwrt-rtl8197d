@@ -88,6 +88,7 @@ apply_feed_patch() {
 apply_feed_patch packages "$ROOT/patches/feeds/packages/0001-lexra-and-gcc15.patch"
 apply_feed_patch routing "$ROOT/patches/feeds/routing/0001-lexra-gcc15.patch"
 apply_feed_patch telephony "$ROOT/patches/feeds/telephony/0001-lexra-gcc15.patch"
+apply_feed_patch luci "$ROOT/patches/feeds/luci/0001-no-transmit-power-setting.patch"
 
 if [[ -d "$ROOT/feeds-overlay/packages" ]]; then
   echo "Overlaying Lexra patches onto the packages feed"

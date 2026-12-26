@@ -1,0 +1,33 @@
+rtlwifi: do not report the limit of the country as the transmit power
+
+The drivers never apply the power that mac80211 asks for: it comes from the
+calibration of the board. The reported number was the limit of the country, so
+the web interface showed a power that had nothing to do with the real one.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/core.c
++++ b/drivers/net/wireless/realtek/rtlwifi/core.c
+@@ -757,6 +757,16 @@ static int rtl_op_get_survey(struct ieee80211_hw *hw, int idx,
+ 	return 0;
+ }
+ 
++/* The power comes from the calibration of the board, not from mac80211, and is
++ * not known in dBm. Do not report the limit of the country as the real power.
++ */
++static int rtl_op_get_txpower(struct ieee80211_hw *hw,
++			      struct ieee80211_vif *vif,
++			      unsigned int link_id, int *dbm)
++{
++	return -ENODATA;
++}
++
+ static int rtl_op_config(struct ieee80211_hw *hw, int radio_idx, u32 changed)
+ {
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+@@ -2139,6 +2149,7 @@ const struct ieee80211_ops rtl_ops = {
+ 	.resume = rtl_op_resume,
+ #endif
+ 	.config = rtl_op_config,
++	.get_txpower = rtl_op_get_txpower,
+ 	.configure_filter = rtl_op_configure_filter,
+ 	.set_key = rtl_op_set_key,
+ 	.conf_tx = rtl_op_conf_tx,
