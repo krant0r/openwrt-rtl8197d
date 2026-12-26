@@ -454,6 +454,11 @@ static void rtl8196e_dsa_cb_reprogram(void *dsa_priv)
 		/* Keep EnablePHYIf set so conduit watchdog never sees phyif-lost on admin-down ports. */
 		rtl8196e_hw_set_port_enable(p, true);
 		rtl8196e_hw_set_port_stp(p, priv->port_enabled[p] ? priv->stp_state[p] : 0);
+		/* A core reset sets the pause bits again. Clear them now, while
+		 * the link is still down: doing it in mac_link_up restarts
+		 * autonegotiation and drops the link that just came up.
+		 */
+		rtl8196e_dsa_apply_pause(p, false, false);
 		rtl8196e_dsa_phy_power_locked(p, priv->port_enabled[p]);
 	}
 	rtl8196e_dsa_replay_features_locked(priv);
@@ -668,6 +673,7 @@ static int rtl8196e_dsa_setup(struct dsa_switch *ds)
 		rtl8196e_hw_init_phy(priv->hw, p, p);
 		rtl8196e_hw_set_port_enable(p, true);
 		rtl8196e_hw_set_port_stp(p, 3);
+		rtl8196e_dsa_apply_pause(p, false, false);
 	}
 	ret = rtl8196e_dsa_sync_vlans_locked(priv, NULL);
 	mutex_unlock(&priv->lock);
