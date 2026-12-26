@@ -1,0 +1,25 @@
+rtl8192ee: use the board calibration when the EFUSE has no power values
+
+The calibration from the H601 block was loaded only if the EFUSE was blank. On
+the Smart Box One the EFUSE of the RTL8192ER has a valid ID, but its TX power
+values and crystal trim are erased. The driver then used the default power
+0x2d (now 0x2a) and trim 0x20 without a word in the log.
+
+Load the block in this case too. The per-rate offsets of the PG table stay in
+use, as before.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -2192,6 +2192,12 @@
+ 	if (hwinfo[EEPROM_XTAL_92E] == 0xFF)
+ 		rtlefuse->crystalcap = 0x20;
+ 
++	/* The EFUSE can be valid and still have no power values. Then the
++	 * defaults are in use, so prefer the calibration of the board.
++	 */
++	if (hwinfo[EEPROM_TX_PWR_INX + 1] == 0xFF)
++		rtl_load_h601_cal(hw, 0);
++
+ 	/*antenna diversity*/
+ 	rtlefuse->antenna_div_type = NO_ANTDIV;
+ 	rtlefuse->antenna_div_cfg = 0;
