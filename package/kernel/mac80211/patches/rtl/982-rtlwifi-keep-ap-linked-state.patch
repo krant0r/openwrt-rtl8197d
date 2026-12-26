@@ -10,8 +10,6 @@ From then on the dynamic mechanisms run as if there was no link:
   by the weakest client. On RTL8192EE the gain register may climb up to 0x5a
   in a noisy environment, on RTL8812AE up to 0x3e, and distant clients are no
   longer heard.
-- RTL8812AE does the IQ calibration on the second watchdog run after LINKED.
-  It is lost if a client comes back within these four seconds.
 - the watchdog no longer counts the traffic per period.
 
 Change the state only when we are the station.
