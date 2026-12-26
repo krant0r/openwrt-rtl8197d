@@ -18,6 +18,9 @@
 
 #define DRV_NAME "rtl819x-pcie"
 
+/* The vendor kernel also runs the whole start sequence twice before giving up */
+#define RTL819X_LINK_TRIES		2
+
 /* System controller registers */
 #define RTL819X_SYSC_CLK_MANAGE		0x0010
 #define  RTL819X_ACTIVE_PCIE0		BIT(14)
@@ -190,9 +193,9 @@ static int rtl819x_pcie_wait_link(struct rtl819x_pcie *pcie)
 	if (ret) {
 		u32 st = val & RTL819X_LTSSM_STATE;
 
-		dev_err(pcie->dev, "link training failed, LTSSM = 0x%02x\n", st);
+		dev_warn(pcie->dev, "link training failed, LTSSM = 0x%02x\n", st);
 		if (!st)
-			dev_err(pcie->dev,
+			dev_warn(pcie->dev,
 				"LTSSM reads 0 -- the PCIe block is not decoding; is the IP enabled?\n");
 		return ret;
 	}
@@ -224,6 +227,7 @@ static int rtl819x_pcie_probe(struct platform_device *pdev)
 	struct device *dev = &pdev->dev;
 	struct pci_host_bridge *bridge;
 	struct rtl819x_pcie *pcie;
+	unsigned int try;
 	u32 id;
 	int ret;
 
@@ -255,13 +259,18 @@ static int rtl819x_pcie_probe(struct platform_device *pdev)
 		return dev_err_probe(dev, PTR_ERR(pcie->sysc),
 				     "no realtek,syscon phandle\n");
 
-	ret = rtl819x_pcie_power_on(pcie);
-	if (ret)
-		return ret;
+	for (try = 0; try < RTL819X_LINK_TRIES; try++) {
+		ret = rtl819x_pcie_power_on(pcie);
+		if (ret)
+			return ret;
 
-	ret = rtl819x_pcie_wait_link(pcie);
+		ret = rtl819x_pcie_wait_link(pcie);
+		if (!ret)
+			break;
+	}
 	if (ret)
-		return ret;
+		return dev_err_probe(dev, ret, "no link after %u tries\n",
+				     RTL819X_LINK_TRIES);
 
 	id = readl(pcie->dev_cfg);
 	dev_info(dev, "link up, downstream device %04x:%04x\n",
