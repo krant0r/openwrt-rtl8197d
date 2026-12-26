@@ -1269,7 +1269,13 @@ void rtl8196e_hw_hwnat_enable(struct rtl8196e_hw *hw, bool enable)
 	if (enable) {
 		mscr |= EN_L2 | EN_L3 | EN_L4;
 		cscr |= EnL3ChkCal | EnL4ChkCal;
-		swtcr1 |= L4EnHash1 | EnNAP8651B | EnL4WayH;
+		/*
+		 * EnNAP8651B stays off, as in the vendor driver: with it NAPT
+		 * takes the next hop from the EXT_INT_IP table, whatever the
+		 * destination is, instead of from the L3 route.
+		 */
+		swtcr1 &= ~EnNAP8651B;
+		swtcr1 |= L4EnHash1 | EnL4WayH;
 		teacr &= ~L4AgingDisable;
 		alecr |= TTL_1Enable;
 		/* ICMP, UDP, TCP long/medium/short: a hit reloads the entry age */

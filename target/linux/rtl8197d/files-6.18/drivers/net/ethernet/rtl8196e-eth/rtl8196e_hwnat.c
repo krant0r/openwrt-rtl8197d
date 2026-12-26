@@ -7,7 +7,7 @@
  * directly to the RTL8197D ASIC tables:
  *   - NETINTERFACE (enHWRoute = 1 on LAN/WAN)
  *   - EXT_INT_IP   (WAN external NAT IPs)
- *   - NEXT_HOP     (WAN next-hop L2 MAC + egress NetIf + ExtIP index)
+ *   - NEXT_HOP     (WAN next-hop L2 MAC + egress NetIf + ExtIP index; one only)
  *   - L3_ROUTING   (LAN/WAN /24 ARP routes + default 0.0.0.0/0 NAPT route)
  *   - ARP          (LAN/WAN peer IP -> L2 table row/col)
  *   - L4_TCP_UDP   (1024-entry 4-way Enhanced Hash1 unidirectional NAPT entries)
@@ -54,6 +54,10 @@
 #define RTL_RT_PROC_CPU		4
 #define RTL_RT_PROC_NAPT_NH	5
 
+/* Next hop entries used, and the last route slot, which is the default route */
+#define RTL_NEXTHOP_NUM		2
+#define RTL_DEFAULT_ROUTE	(RTL_ROUTE_TABLE_SIZE - 1)
+
 /* Unidirectional NAPT TCPFlag encodings for Enhanced Hash1 */
 #define RTL_NAPT_FLAG_INBOUND	0x2
 #define RTL_NAPT_FLAG_OUTBOUND	0x3
@@ -82,14 +86,16 @@ struct rtl_extip_slot {
 	bool used;
 	u32 refcnt;
 	u32 ext_ip;	/* host byte order (same as BE on MIPS) */
-	u8 nh_idx;
 };
 
-struct rtl_nh_slot {
-	bool used;
-	u32 refcnt;
+/*
+ * The next hop of all outbound NAPT flows. The NAPT entry has no next hop
+ * field: the switch takes it from the route that matches the destination,
+ * and that is always the default route. So there can be only one at a time.
+ */
+struct rtl_nexthop {
+	u32 refcnt;	/* 0: free */
 	u8 mac[ETH_ALEN];
-	u8 dst_netif;
 	u8 ext_ip_idx;
 	u32 l2_row;
 	u32 l2_col;
@@ -133,7 +139,7 @@ struct rtl_hwnat_flow {
 	u8 out_netif;
 	int napt_idx;	/* -1 if unused */
 	int extip_idx;	/* -1 if unused */
-	int nh_idx;	/* -1 if unused */
+	bool has_nh;
 	int arp_idx;	/* -1 if unused */
 	u32 l2_row;
 	u32 l2_col;
@@ -156,7 +162,7 @@ struct rtl8196e_hwnat {
 	struct rtl_netif_slot netifs[RTL_NETIF_NUM];
 
 	struct rtl_extip_slot extips[RTL_EXTIP_TABLE_SIZE];
-	struct rtl_nh_slot nhs[RTL_NEXTHOP_TABLE_SIZE];
+	struct rtl_nexthop nh;
 	struct rtl_route_slot routes[RTL_ROUTE_TABLE_SIZE];
 	struct rtl_arp_slot arps[RTL_ARP_TABLE_SIZE];
 	DECLARE_BITMAP(napt_used, RTL_NAPT_TABLE_SIZE);
@@ -220,7 +226,7 @@ static u32 rtl_napt_age_to_sec(u32 age)
 
 /* ---- Low-level ASIC table writers (big-endian RTL865xC layout) ---- */
 
-static int rtl_asic_write_extip(u32 idx, bool valid, u32 ext_ip, u32 int_ip, u8 nh_idx)
+static int rtl_asic_write_extip(u32 idx, bool valid, u32 ext_ip)
 {
 	u32 words[3] = { 0, 0, 0 };
 
@@ -228,10 +234,12 @@ static int rtl_asic_write_extip(u32 idx, bool valid, u32 ext_ip, u32 int_ip, u8 
 		return -EINVAL;
 
 	if (valid) {
-		words[0] = int_ip;
 		words[1] = ext_ip;
-		/* BE word2: reserv0[31:8], nextHop[7:3], isLocalPublic[2], isOne2One[1], valid[0] */
-		words[2] = (((u32)nh_idx & 0x1f) << 3) | 0x1;
+		/*
+		 * BE word2: reserv0[31:8], nextHop[7:3], isLocalPublic[2],
+		 * isOne2One[1], valid[0]. nextHop is unused: EnNAP8651B is off.
+		 */
+		words[2] = 0x1;
 	}
 
 	return rtl8196e_hw_table_write(RTL8196E_TBL_EXT_IP, idx, words, 3);
@@ -314,31 +322,6 @@ static int rtl_asic_write_route(u32 idx, const struct rtl_route_slot *rt)
 			   (((u32)rt->process & 0x7) << 6) |
 			   (1U << 5) |
 			   asic_mask;
-	} else if (rt->process == RTL_RT_PROC_NAPT_NH) {
-		u32 nh_num_enc = 0; /* 0 -> 2 entries */
-
-		if (rt->nh_num >= 32)
-			nh_num_enc = 4;
-		else if (rt->nh_num >= 16)
-			nh_num_enc = 3;
-		else if (rt->nh_num >= 8)
-			nh_num_enc = 2;
-		else if (rt->nh_num >= 4)
-			nh_num_enc = 1;
-
-		/*
-		 * BE word1 (NxtHopEntry):
-		 *   reserv0[31:28], IPDomain[27:25], nhAlgo[24:23], nhNxt[22:18],
-		 *   nhStart[17:14], nhNum[13:11], isDMZ[10], internal[9],
-		 *   process[8:6], valid[5], IPMask[4:0]
-		 */
-		words[1] = (((u32)rt->nh_start & 0x1f) << 18) |
-			   (((u32)(rt->nh_start >> 1) & 0xf) << 14) |
-			   ((nh_num_enc & 0x7) << 11) |
-			   ((rt->internal ? 1U : 0U) << 9) |
-			   (((u32)rt->process & 0x7) << 6) |
-			   (1U << 5) |
-			   asic_mask;
 	} else {
 		/* CPU / DROP */
 		words[1] = (((u32)rt->netif & 0x7) << 11) |
@@ -349,6 +332,21 @@ static int rtl_asic_write_route(u32 idx, const struct rtl_route_slot *rt)
 	}
 
 	return rtl8196e_hw_table_write(RTL8196E_TBL_L3_ROUTE, idx, words, 2);
+}
+
+/* 0.0.0.0/0 to next hop entries 0 and 1 */
+static int rtl_asic_write_default_route(bool valid)
+{
+	/*
+	 * BE word1 (NxtHopEntry):
+	 *   reserv0[31:28], IPDomain[27:25], nhAlgo[24:23], nhNxt[22:18],
+	 *   nhStart[17:14], nhNum[13:11] (0: two entries), isDMZ[10],
+	 *   internal[9], process[8:6], valid[5], IPMask[4:0]
+	 */
+	u32 words[2] = { 0, valid ? (RTL_RT_PROC_NAPT_NH << 6) | (1U << 5) : 0 };
+
+	return rtl8196e_hw_table_write(RTL8196E_TBL_L3_ROUTE, RTL_DEFAULT_ROUTE,
+				       words, 2);
 }
 
 static int rtl_asic_write_napt(u32 idx, bool valid, bool is_tcp,
@@ -476,17 +474,13 @@ static int rtl_resolve_l2_port(struct rtl8196e_hwnat *hwnat, const u8 *mac,
 					    l2_row, l2_col);
 }
 
-static int rtl_extip_get(struct rtl8196e_hwnat *hwnat, u32 ext_ip, u8 nh_idx)
+static int rtl_extip_get(struct rtl8196e_hwnat *hwnat, u32 ext_ip)
 {
-	int i, free_idx = -1;
+	int i, ret, free_idx = -1;
 
 	for (i = 0; i < RTL_EXTIP_TABLE_SIZE; i++) {
 		if (hwnat->extips[i].used && hwnat->extips[i].ext_ip == ext_ip) {
 			hwnat->extips[i].refcnt++;
-			if (nh_idx != 0xff && hwnat->extips[i].nh_idx != nh_idx) {
-				hwnat->extips[i].nh_idx = nh_idx;
-				rtl_asic_write_extip(i, true, ext_ip, 0, nh_idx);
-			}
 			return i;
 		}
 		if (!hwnat->extips[i].used && free_idx < 0)
@@ -496,12 +490,13 @@ static int rtl_extip_get(struct rtl8196e_hwnat *hwnat, u32 ext_ip, u8 nh_idx)
 	if (free_idx < 0)
 		return -ENOSPC;
 
+	ret = rtl_asic_write_extip(free_idx, true, ext_ip);
+	if (ret)
+		return ret;
+
 	hwnat->extips[free_idx].used = true;
 	hwnat->extips[free_idx].refcnt = 1;
 	hwnat->extips[free_idx].ext_ip = ext_ip;
-	hwnat->extips[free_idx].nh_idx = (nh_idx == 0xff) ? 0 : nh_idx;
-	rtl_asic_write_extip(free_idx, true, ext_ip, 0,
-			     hwnat->extips[free_idx].nh_idx);
 	return free_idx;
 }
 
@@ -511,60 +506,67 @@ static void rtl_extip_put(struct rtl8196e_hwnat *hwnat, int idx)
 		return;
 	if (--hwnat->extips[idx].refcnt == 0) {
 		hwnat->extips[idx].used = false;
-		rtl_asic_write_extip(idx, false, 0, 0, 0);
+		rtl_asic_write_extip(idx, false, 0);
 	}
+}
+
+/* The default route needs at least two next hops, so write the same one twice. */
+static int rtl_nh_write(const struct rtl_nexthop *nh)
+{
+	int i, ret = 0;
+
+	for (i = 0; i < RTL_NEXTHOP_NUM && !ret; i++)
+		ret = rtl_asic_write_nexthop(i, true, nh->l2_row, nh->l2_col,
+					     RTL_NETIF_EXT, nh->ext_ip_idx);
+	return ret;
 }
 
 /*
- * Allocate a NextHop pair (even index nh_idx and nh_idx+1) because
- * RTL865xC L3 routing NxtHopEntry minimum nhNum is 2.
+ * Returns -EOPNOTSUPP while flows to another next hop are active, for example
+ * to a host in the WAN subnet. That flow stays in software.
  */
 static int rtl_nh_get(struct rtl8196e_hwnat *hwnat, const u8 *mac,
-		      u8 dst_netif, u8 ext_ip_idx, u32 l2_row, u32 l2_col)
+		      u8 ext_ip_idx, u32 l2_row, u32 l2_col)
 {
-	int i, free_idx = -1;
+	struct rtl_nexthop *nh = &hwnat->nh, new = {
+		.refcnt = nh->refcnt + 1,
+		.ext_ip_idx = ext_ip_idx,
+		.l2_row = l2_row,
+		.l2_col = l2_col,
+	};
+	int ret;
 
-	for (i = 0; i < RTL_NEXTHOP_TABLE_SIZE; i += 2) {
-		if (hwnat->nhs[i].used &&
-		    hwnat->nhs[i].dst_netif == dst_netif &&
-		    hwnat->nhs[i].ext_ip_idx == ext_ip_idx &&
-		    ether_addr_equal(hwnat->nhs[i].mac, mac)) {
-			hwnat->nhs[i].refcnt++;
-			hwnat->nhs[i].l2_row = l2_row;
-			hwnat->nhs[i].l2_col = l2_col;
-			rtl_asic_write_nexthop(i, true, l2_row, l2_col, dst_netif, ext_ip_idx);
-			rtl_asic_write_nexthop(i + 1, true, l2_row, l2_col, dst_netif, ext_ip_idx);
-			return i;
+	if (nh->refcnt && (nh->ext_ip_idx != ext_ip_idx ||
+			   !ether_addr_equal(nh->mac, mac)))
+		return -EOPNOTSUPP;
+
+	if (!nh->refcnt || nh->l2_row != l2_row || nh->l2_col != l2_col) {
+		ret = rtl_nh_write(&new);
+		if (!ret && !nh->refcnt)
+			ret = rtl_asic_write_default_route(true);
+		if (ret) {
+			if (!nh->refcnt)
+				rtl_asic_write_default_route(false);
+			return ret;
 		}
-		if (!hwnat->nhs[i].used && free_idx < 0)
-			free_idx = i;
 	}
 
-	if (free_idx < 0)
-		return -ENOSPC;
-
-	hwnat->nhs[free_idx].used = true;
-	hwnat->nhs[free_idx].refcnt = 1;
-	ether_addr_copy(hwnat->nhs[free_idx].mac, mac);
-	hwnat->nhs[free_idx].dst_netif = dst_netif;
-	hwnat->nhs[free_idx].ext_ip_idx = ext_ip_idx;
-	hwnat->nhs[free_idx].l2_row = l2_row;
-	hwnat->nhs[free_idx].l2_col = l2_col;
-	rtl_asic_write_nexthop(free_idx, true, l2_row, l2_col, dst_netif, ext_ip_idx);
-	rtl_asic_write_nexthop(free_idx + 1, true, l2_row, l2_col, dst_netif, ext_ip_idx);
-	return free_idx;
+	ether_addr_copy(new.mac, mac);
+	*nh = new;
+	return 0;
 }
 
-static void rtl_nh_put(struct rtl8196e_hwnat *hwnat, int idx)
+static void rtl_nh_put(struct rtl8196e_hwnat *hwnat)
 {
-	if (idx < 0 || idx >= RTL_NEXTHOP_TABLE_SIZE || !hwnat->nhs[idx].used)
+	int i;
+
+	if (--hwnat->nh.refcnt)
 		return;
-	if (--hwnat->nhs[idx].refcnt == 0) {
-		hwnat->nhs[idx].used = false;
-		rtl_asic_write_nexthop(idx, false, 0, 0, 0, 0);
-		if (idx + 1 < RTL_NEXTHOP_TABLE_SIZE)
-			rtl_asic_write_nexthop(idx + 1, false, 0, 0, 0, 0);
-	}
+
+	/* The route goes first, it must never point to a cleared next hop. */
+	rtl_asic_write_default_route(false);
+	for (i = 0; i < RTL_NEXTHOP_NUM; i++)
+		rtl_asic_write_nexthop(i, false, 0, 0, 0, 0);
 }
 
 static int rtl_ensure_arp_route(struct rtl8196e_hwnat *hwnat, u32 ip,
@@ -604,22 +606,6 @@ static int rtl_ensure_arp_route(struct rtl8196e_hwnat *hwnat, u32 ip,
 	if (arp_base_out)
 		*arp_base_out = base;
 	return free_idx;
-}
-
-static void rtl_ensure_default_napt_route(struct rtl8196e_hwnat *hwnat, u8 nh_idx)
-{
-	struct rtl_route_slot *rt = &hwnat->routes[RTL_ROUTE_TABLE_SIZE - 1];
-
-	rt->used = true;
-	rt->ip_net = 0;
-	rt->ip_mask = 0;
-	rt->process = RTL_RT_PROC_NAPT_NH;
-	rt->netif = 1;
-	rt->internal = false;
-	rt->nh_start = nh_idx & ~1;
-	rt->nh_num = 2;
-
-	rtl_asic_write_route(RTL_ROUTE_TABLE_SIZE - 1, rt);
 }
 
 static int rtl_arp_get(struct rtl8196e_hwnat *hwnat, u32 ip, u16 arp_base,
@@ -724,8 +710,8 @@ static void rtl_remove_flow_locked(struct rtl8196e_hwnat *hwnat,
 	}
 	if (flow->arp_idx >= 0)
 		rtl_arp_put(hwnat, flow->arp_idx);
-	if (flow->nh_idx >= 0)
-		rtl_nh_put(hwnat, flow->nh_idx);
+	if (flow->has_nh)
+		rtl_nh_put(hwnat);
 	if (flow->extip_idx >= 0)
 		rtl_extip_put(hwnat, flow->extip_idx);
 	if (hwnat->dsa_active) {
@@ -1097,7 +1083,6 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 	flow->out_netif = out_netif;
 	flow->napt_idx = -1;
 	flow->extip_idx = -1;
-	flow->nh_idx = -1;
 	flow->arp_idx = -1;
 	flow->l2_row = l2_row;
 	flow->l2_col = l2_col;
@@ -1106,7 +1091,7 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 
 	if (has_snat) {
 		u32 hash, slot = 0;
-		int k, ipidx, nh_idx;
+		int k, ipidx;
 
 		flow->kind = RTL_FLOW_SNAT;
 		flow->nat_ip = nat_src_ip;
@@ -1114,23 +1099,17 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 
 		rtl_ensure_arp_route(hwnat, src_ip, in_netif, true, NULL);
 
-		ipidx = rtl_extip_get(hwnat, nat_src_ip, 0xff);
+		ipidx = rtl_extip_get(hwnat, nat_src_ip);
 		if (ipidx < 0) {
 			ret = ipidx;
 			goto err_flow;
 		}
 		flow->extip_idx = ipidx;
 
-		nh_idx = rtl_nh_get(hwnat, dst_mac, out_netif, ipidx, l2_row, l2_col);
-		if (nh_idx < 0) {
-			ret = nh_idx;
+		ret = rtl_nh_get(hwnat, dst_mac, ipidx, l2_row, l2_col);
+		if (ret)
 			goto err_flow;
-		}
-		flow->nh_idx = nh_idx;
-
-		hwnat->extips[ipidx].nh_idx = nh_idx;
-		rtl_asic_write_extip(ipidx, true, nat_src_ip, 0, nh_idx);
-		rtl_ensure_default_napt_route(hwnat, nh_idx);
+		flow->has_nh = true;
 
 		hash = rtl_napt_hash(is_tcp ? 1 : 0, src_ip, src_port, dst_ip, dst_port);
 		ret = -ENOSPC;
@@ -1177,7 +1156,7 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 		}
 		flow->arp_idx = arp_idx;
 
-		ipidx = rtl_extip_get(hwnat, dst_ip, 0xff);
+		ipidx = rtl_extip_get(hwnat, dst_ip);
 		if (ipidx < 0) {
 			ret = ipidx;
 			goto err_flow;
@@ -1214,8 +1193,8 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 err_flow:
 	if (flow->arp_idx >= 0)
 		rtl_arp_put(hwnat, flow->arp_idx);
-	if (flow->nh_idx >= 0)
-		rtl_nh_put(hwnat, flow->nh_idx);
+	if (flow->has_nh)
+		rtl_nh_put(hwnat);
 	if (flow->extip_idx >= 0)
 		rtl_extip_put(hwnat, flow->extip_idx);
 	if (dsa_mode) {
@@ -1426,13 +1405,21 @@ static int rtl_hwnat_proc_show(struct seq_file *m, void *v)
 			   hwnat->routes[i].internal, words[0], words[1]);
 	}
 
+	if (hwnat->nh.refcnt) {
+		rtl8196e_hw_table_read(RTL8196E_TBL_L3_ROUTE, RTL_DEFAULT_ROUTE,
+				       words, 2);
+		seq_printf(m, "  [%d] default via %pM ref=%u asic=(0x%08x,0x%08x)\n",
+			   RTL_DEFAULT_ROUTE, hwnat->nh.mac, hwnat->nh.refcnt,
+			   words[0], words[1]);
+	}
+
 	seq_puts(m, "\nActive ExtIP entries:\n");
 	for (i = 0; i < RTL_EXTIP_TABLE_SIZE; i++) {
 		if (!hwnat->extips[i].used)
 			continue;
 		rtl8196e_hw_table_read(RTL8196E_TBL_EXT_IP, i, words, 3);
-		seq_printf(m, "  [%d] ext=%pI4h nh=%u ref=%u asic=(0x%08x,0x%08x,0x%08x)\n",
-			   i, &hwnat->extips[i].ext_ip, hwnat->extips[i].nh_idx,
+		seq_printf(m, "  [%d] ext=%pI4h ref=%u asic=(0x%08x,0x%08x,0x%08x)\n",
+			   i, &hwnat->extips[i].ext_ip,
 			   hwnat->extips[i].refcnt, words[0], words[1], words[2]);
 	}
 
