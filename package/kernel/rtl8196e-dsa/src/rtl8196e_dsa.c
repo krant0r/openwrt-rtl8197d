@@ -1384,6 +1384,17 @@ static int rtl8196e_dsa_port_policer_add(struct dsa_switch *ds, int port,
 
 	if (port < 0 || port >= RTL8196E_NUM_PHY_PORTS)
 		return -EOPNOTSUPP;
+	if (!policer->rate_bytes_ps || policer->rate_pkt_ps) {
+		NL_SET_ERR_MSG_MOD(extack, "Only a byte rate can be offloaded");
+		return -EOPNOTSUPP;
+	}
+	if (policer->exceed.act_id != FLOW_ACTION_DROP ||
+	    (policer->notexceed.act_id != FLOW_ACTION_PIPE &&
+	     policer->notexceed.act_id != FLOW_ACTION_ACCEPT)) {
+		NL_SET_ERR_MSG_MOD(extack, "Only conform-exceed drop can be offloaded");
+		return -EOPNOTSUPP;
+	}
+
 	/* SDK: ingress bandwidth unit is 16 kbps. */
 	kbps = div_u64(policer->rate_bytes_ps * 8, 1000);
 	units = div_u64(kbps + 15, 16);
