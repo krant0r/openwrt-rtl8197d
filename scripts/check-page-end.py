@@ -2,8 +2,10 @@
 """Check a kernel for jumps that the Lexra RLX5281 can execute wrongly.
 
 A jump from the last 64 bytes of one page to the last two words of another page
-can skip the words left in the target page. Direct jumps like that are an error.
+can skip the words left in the target page. Direct jumps like that are an error,
+and so is a return from an exception at the end of a page: it can go anywhere.
 Returns are only reported: they depend on where a call happens to be placed.
+Jump tables are only reported too: the match of table and jump is a guess.
 
 Usage: check-page-end.py vmlinux [module.ko ...]
 """
@@ -14,6 +16,10 @@ import sys
 
 STT_FUNC = 2
 JR_RA = 0x03E00008
+JR_K0_K1 = (0x03400008, 0x03600008)
+# Written at boot, so the code in the file says nothing about them
+GENERATED = {"tlbmiss_handler_setup_pgd", "handle_tlbm", "handle_tlbs",
+             "handle_tlbl", "clear_page", "copy_page"}
 
 
 def sections(data):
@@ -64,7 +70,7 @@ def check_kernel(path):
 
     returns = collections.defaultdict(list)
     tails = collections.defaultdict(set)
-    calls, direct = [], []
+    calls, direct, exits, indirect = [], [], [], []
     for sec in secs:
         if sec[1] != 1 or not sec[2] & 4:  # PROGBITS, executable
             continue
@@ -74,6 +80,13 @@ def check_kernel(path):
             op = word >> 26
             if word == JR_RA:
                 returns[owner(addr)].append(addr)
+                continue
+            if word & 0xFC1FFFFF == 8:  # jr
+                if risky_source(addr):
+                    if word not in JR_K0_K1:
+                        indirect.append(addr)
+                    elif not names[owner(addr)].startswith("except_vec"):
+                        exits.append(addr)  # vectors are copied elsewhere
                 continue
             if op in (2, 3):
                 target = (addr & 0xF0000000) | (word & 0x3FFFFFF) << 2
@@ -90,6 +103,25 @@ def check_kernel(path):
 
     for addr, target in direct:
         print(f"ERROR: {addr:08x} {label(addr)} jumps to {target:08x} {label(target)}")
+
+    for addr in exits:
+        print(f"ERROR: {addr:08x} {label(addr)} leaves an exception at a page end")
+    misplaced = [a for a in starts if names[a] in GENERATED and a & 511]
+    for addr in misplaced:
+        print(f"ERROR: {names[addr]} at {addr:08x} is not aligned to 512 bytes")
+
+    tables = collections.defaultdict(set)
+    if indirect:
+        for sec in secs:
+            if sec[1] != 1 or sec[2] & 6 != 2:  # PROGBITS, allocated, not code
+                continue
+            for word in struct.unpack_from(f">{sec[5] // 4}I", data, sec[4]):
+                if risky_target(word) and word & 3 == 0 and word >= starts[0]:
+                    tables[owner(word)].add(word)
+    for addr in indirect:
+        for target in tables[owner(addr)]:
+            if addr >> 12 != target >> 12:
+                print(f"note: {addr:08x} {label(addr)} may jump to {target:08x}")
 
     for addr, target in calls:
         seen, queue = set(), [target]
@@ -110,7 +142,7 @@ def check_kernel(path):
     print(f"{path}: {len(starts)} functions, {len(odd)} not aligned to 16 bytes, "
           f"{len(at_end)} at a page end, {len(direct)} dangerous direct jumps")
     # Labels inside assembly functions may be unaligned; compiled code may not
-    return bool(direct) or len(odd) > len(starts) // 50
+    return bool(direct or exits or misplaced) or len(odd) > len(starts) // 50
 
 
 def check_modules(paths):

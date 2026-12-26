@@ -1,0 +1,110 @@
+Lexra RLX5281 can skip instructions after a jump from the last 64 bytes of one
+page to the last two words of another page. An exception can return to such an
+address, and a TLB fault always does when the faulting instruction is there.
+So keep the jumps that end an exception out of the last 64 bytes of a page. Do
+the same for clear_page() and copy_page(), which are generated at boot too and
+cannot be checked in vmlinux.
+
+--- a/arch/mips/include/asm/stackframe.h
++++ b/arch/mips/include/asm/stackframe.h
+@@ -384,7 +384,15 @@
+ 		.macro	RESTORE_SP_AND_RET docfi=0
+ 		.set	push
+ 		.set	noreorder
++#ifdef CONFIG_CPU_RLX4181
++		/* Keep the jump out of the last 64 bytes of a page */
++		b	9001f
++		 LONG_L	k0, PT_EPC(sp)
++		.balign	128
++9001:
++#else
+ 		LONG_L	k0, PT_EPC(sp)
++#endif
+ 		RESTORE_SP \docfi
+ 		jr	k0
+ 		 rfe
+--- a/arch/mips/kernel/genex.S
++++ b/arch/mips/kernel/genex.S
+@@ -618,6 +618,9 @@
+ 	/* fall thru */
+ 	END(handle_ri_rdhwr_tlbp)
+ 
++#ifdef CONFIG_CPU_RLX4181
++	.balign	256	/* keep the exit out of the last 64 bytes of a page */
++#endif
+ 	LEAF(handle_ri_rdhwr)
+ 	.set	push
+ 	.set	noat
+--- a/arch/mips/mm/page-funcs.S
++++ b/arch/mips/mm/page-funcs.S
+@@ -20,6 +20,13 @@
+ #define cpu_copy_page_function_name	copy_page
+ #endif
+ 
++/* Keep the generated code away from the end of a page, see tlb-funcs.S */
++#ifdef CONFIG_CPU_RLX4181
++#define PAGE_FUNC_ALIGN	.balign 512
++#else
++#define PAGE_FUNC_ALIGN
++#endif
++
+ /*
+  * Maximum sizes:
+  *
+@@ -28,6 +35,7 @@
+  * R4600 v2.0:				0x060 bytes
+  * With prefetching, 16 word strides	0x120 bytes
+  */
++PAGE_FUNC_ALIGN
+ EXPORT(__clear_page_start)
+ LEAF(cpu_clear_page_function_name)
+ EXPORT_SYMBOL(cpu_clear_page_function_name)
+@@ -44,6 +52,7 @@
+  * R4600 v2.0:				0x07c bytes
+  * With prefetching, 16 word strides	0x540 bytes
+  */
++PAGE_FUNC_ALIGN
+ EXPORT(__copy_page_start)
+ LEAF(cpu_copy_page_function_name)
+ EXPORT_SYMBOL(cpu_copy_page_function_name)
+--- a/arch/mips/mm/tlb-funcs.S
++++ b/arch/mips/mm/tlb-funcs.S
+@@ -17,6 +17,18 @@
+ 
+ #define FASTPATH_SIZE	128
+ 
++/*
++ * Lexra RLX5281 must not jump from the last 64 bytes of a page to its last two
++ * words in another page. Nothing checks the generated code for that, so start
++ * it where the used part cannot reach the end of a page.
++ */
++#ifdef CONFIG_CPU_RLX4181
++#define HANDLER_ALIGN	.balign FASTPATH_SIZE * 4
++#else
++#define HANDLER_ALIGN
++#endif
++
++HANDLER_ALIGN
+ LEAF(tlbmiss_handler_setup_pgd)
+ 1:	j	1b		/* Dummy, will be replaced. */
+ 	.space	64
+@@ -24,16 +36,19 @@
+ EXPORT(tlbmiss_handler_setup_pgd_end)
+ EXPORT_SYMBOL_GPL(tlbmiss_handler_setup_pgd)
+ 
++HANDLER_ALIGN
+ LEAF(handle_tlbm)
+ 	.space		FASTPATH_SIZE * 4
+ END(handle_tlbm)
+ EXPORT(handle_tlbm_end)
+ 
++HANDLER_ALIGN
+ LEAF(handle_tlbs)
+ 	.space		FASTPATH_SIZE * 4
+ END(handle_tlbs)
+ EXPORT(handle_tlbs_end)
+ 
++HANDLER_ALIGN
+ LEAF(handle_tlbl)
+ 	.space		FASTPATH_SIZE * 4
+ END(handle_tlbl)
