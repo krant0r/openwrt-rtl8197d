@@ -1,0 +1,64 @@
+rtlwifi: take radar rules from the chosen country
+
+The driver marks 5260-5700 MHz as radar channels whatever the country is, so an
+AP cannot start there. Some countries do not ask for radar detection, for
+example the rules for RU have none for 5150-5350 and 5650-5850 MHz.
+
+When the user sets a country, drop the mark from the channels which its rules
+leave free. Without a country everything stays as it was.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/regd.c
++++ b/drivers/net/wireless/realtek/rtlwifi/regd.c
+@@ -267,6 +267,42 @@ static void _rtl_reg_apply_radar_flags(struct wiphy *wiphy)
+ 	}
+ }
+ 
++/*
++ *The user has chosen a country: take the radar flags off the channels
++ *where the rules of that country do not ask for radar detection.
++ */
++static void _rtl_reg_apply_country_rules(struct wiphy *wiphy,
++					 struct regulatory_request *request)
++{
++	struct ieee80211_supported_band *sband;
++	const struct ieee80211_reg_rule *reg_rule;
++	struct ieee80211_channel *ch;
++	unsigned int i;
++
++	/* "00" is the world domain, "99" is unknown */
++	if (request->alpha2[0] == '0' || request->alpha2[0] == '9')
++		return;
++
++	sband = wiphy->bands[NL80211_BAND_5GHZ];
++	if (!sband)
++		return;
++
++	for (i = 0; i < sband->n_channels; i++) {
++		ch = &sband->channels[i];
++		if (!_rtl_is_radar_freq(ch->center_freq) ||
++		    (ch->flags & IEEE80211_CHAN_DISABLED))
++			continue;
++
++		reg_rule = freq_reg_info(wiphy, MHZ_TO_KHZ(ch->center_freq));
++		if (IS_ERR(reg_rule) || (reg_rule->flags & NL80211_RRF_DFS))
++			continue;
++
++		ch->flags &= ~IEEE80211_CHAN_RADAR;
++		if (!(reg_rule->flags & NL80211_RRF_NO_IR))
++			ch->flags &= ~IEEE80211_CHAN_NO_IR;
++	}
++}
++
+ static void _rtl_reg_apply_world_flags(struct wiphy *wiphy,
+ 				       enum nl80211_reg_initiator initiator,
+ 				       struct rtl_regulatory *reg)
+@@ -286,7 +322,9 @@ static int _rtl_reg_notifier_apply(struct wiphy *wiphy,
+ 	switch (request->initiator) {
+ 	case NL80211_REGDOM_SET_BY_DRIVER:
+ 	case NL80211_REGDOM_SET_BY_CORE:
++		break;
+ 	case NL80211_REGDOM_SET_BY_USER:
++		_rtl_reg_apply_country_rules(wiphy, request);
+ 		break;
+ 	case NL80211_REGDOM_SET_BY_COUNTRY_IE:
+ 		_rtl_reg_apply_world_flags(wiphy, request->initiator, reg);
