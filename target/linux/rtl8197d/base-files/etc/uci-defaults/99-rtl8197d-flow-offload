@@ -1,6 +1,8 @@
 #!/bin/sh
-uci -q set firewall.@defaults[0].flow_offloading='1'
-# Hardware offload stays off until it is tested on the device
-uci -q set firewall.@defaults[0].flow_offloading_hw='0'
+# Keep the user's choice over an update
+for opt in flow_offloading flow_offloading_hw; do
+	uci -q get "firewall.@defaults[0].$opt" >/dev/null ||
+		uci -q set "firewall.@defaults[0].$opt=1"
+done
 uci -q commit firewall
 exit 0
