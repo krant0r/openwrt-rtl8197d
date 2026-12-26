@@ -155,7 +155,9 @@ stop_main() {
 
     remove_cron_job
 
-    rm -f "$TMP_RULESET_FOLDER"/*
+    # Keep the downloaded .srs files: until the next download the lists would be
+    # empty, and their domains would go past the tunnel
+    rm -f "$TMP_RULESET_FOLDER"/*.json
 
     log "Flush nft"
     if nft list table inet "$NFT_TABLE_NAME" > /dev/null 2>&1; then
