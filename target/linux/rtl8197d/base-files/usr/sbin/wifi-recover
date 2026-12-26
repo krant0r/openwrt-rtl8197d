@@ -5,6 +5,9 @@
 # second. If the counter stands still, the chip hangs. If its PCI ID does not
 # read back, it has left the bus. In both cases the link is reset
 # (reset_link of pci-rtl819x), and the radio is started again.
+#
+# A client that is not connected scans all the time. If it never hears a single
+# network, the receiver is deaf, and the radio is started again as well.
 
 PERIOD=20	# seconds between two checks
 MISSES=3	# checks in a row without interrupts before a restart
@@ -31,6 +34,18 @@ radio_up() { # <pci device directory>
 		[ "$state" = up ] && return 0
 	done
 	return 1
+}
+
+client_deaf() { # <pci device directory>
+	local net client=
+	for net in "$1"/net/*; do
+		[ -e "$net" ] || continue
+		net="${net##*/}"
+		iw dev "$net" info | grep -q "type managed" || continue
+		client=1
+		iw dev "$net" scan dump | grep -q "^BSS" && return 1
+	done
+	[ -n "$client" ]
 }
 
 on_bus() { # <pci device directory>
@@ -73,6 +88,9 @@ check() { # <pci device directory>
 	elif radio_up "$dev" && [ "$count" = "$last" ]; then
 		misses=$((misses + 1))
 		[ "$misses" -ge "$MISSES" ] && reason="no interrupts for $((misses * PERIOD)) s"
+	elif ! radio_up "$dev" && client_deaf "$dev"; then
+		misses=$((misses + 1))
+		[ "$misses" -ge "$MISSES" ] && reason="no networks heard for $((misses * PERIOD)) s"
 	else
 		misses=0
 	fi
