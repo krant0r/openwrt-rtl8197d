@@ -6,13 +6,23 @@
  * hardware table engine (VLAN, NETIF, L2 forwarding tables), and CPU DMA ring
  * register programming.
  */
+#include <linux/cleanup.h>
 #include <linux/delay.h>
 #include <linux/errno.h>
+#include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/regmap.h>
 #include <linux/string.h>
 #include "rtl8196e_hw.h"
 
+/*
+ * The MDIO window and the table access engine each hold one request and are
+ * waited for with sleeps. The conduit, the DSA driver, phylib and HW NAT use
+ * them under different locks of their own, so serialize them here. All users
+ * run in process context.
+ */
+static DEFINE_MUTEX(rtl8196e_mdio_lock);
+static DEFINE_MUTEX(rtl8196e_table_lock);
 
 /* Poll MDCIOSR until the MDC/MDIO bus is idle; return -ETIMEDOUT on failure. */
 static int rtl8196e_mdio_wait_ready(void)
@@ -33,6 +43,7 @@ static int rtl8196e_mdio_read(int phy, int reg, u16 *val)
 {
 	int ret;
 
+	guard(mutex)(&rtl8196e_mdio_lock);
 	rtl8196e_writel(COMMAND_READ | (phy << PHYADD_OFFSET) | (reg << REGADD_OFFSET), MDCIOCR);
 	ret = rtl8196e_mdio_wait_ready();
 	if (ret)
@@ -45,6 +56,7 @@ static int rtl8196e_mdio_read(int phy, int reg, u16 *val)
 /* Write @val to PHY register @reg on PHY address @phy via MDIO. */
 static int rtl8196e_mdio_write(int phy, int reg, u16 val)
 {
+	guard(mutex)(&rtl8196e_mdio_lock);
 	rtl8196e_writel(COMMAND_WRITE | (phy << PHYADD_OFFSET) | (reg << REGADD_OFFSET) | val, MDCIOCR);
 	return rtl8196e_mdio_wait_ready();
 }
@@ -100,6 +112,7 @@ static int rtl8196e_table_write(u32 type, u32 index, const u32 *words, u32 nword
 	if (!words || nwords == 0 || nwords > 8)
 		return -EINVAL;
 
+	guard(mutex)(&rtl8196e_table_lock);
 	ret = rtl8196e_table_wait_ready();
 	if (ret)
 		return ret;
@@ -159,6 +172,7 @@ static int rtl8196e_l2_write_entry(u32 index, u32 word0, u32 word1)
 	int ret;
 	int i;
 
+	guard(mutex)(&rtl8196e_table_lock);
 	ret = rtl8196e_table_wait_ready();
 	if (ret)
 		return ret;
@@ -286,6 +300,7 @@ static int rtl8196e_l2_read_entry(u32 index, u32 *word0, u32 *word1)
 	if (!word0 || !word1)
 		return -EINVAL;
 
+	guard(mutex)(&rtl8196e_table_lock);
 	ret = rtl8196e_table_wait_ready();
 	if (ret)
 		return ret;
