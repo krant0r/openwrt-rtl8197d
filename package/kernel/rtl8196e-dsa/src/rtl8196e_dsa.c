@@ -44,6 +44,7 @@
 #define RTL8196E_DSA_MAX_HOST_FDBS	32
 #define RTL8196E_DSA_MAX_STATIC_FDBS	64
 #define RTL8196E_DSA_MAX_MDBS		32
+#define RTL8196E_DSA_NO_FID		0xff
 
 struct rtl8196e_sw_vlan {
 	bool used;
@@ -70,7 +71,7 @@ struct rtl8196e_mdb_entry {
 	bool used;
 	u8 mac[ETH_ALEN];
 	u16 vid;
-	u8 fid;
+	u8 fid;		/* RTL8196E_DSA_NO_FID while not in the L2 table */
 	u32 portmask;
 };
 
@@ -138,6 +139,31 @@ static int rtl8196e_dsa_vid_to_fid_locked(struct rtl8196e_dsa_priv *priv,
 		}
 	}
 	return -ENOENT;
+}
+
+/*
+ * (Re)write one multicast group into the FID its VLAN has now. A group with no
+ * user port, or in a VLAN that is not active, stays out of the table.
+ */
+static int rtl8196e_dsa_mdb_program_locked(struct rtl8196e_dsa_priv *priv,
+					   struct rtl8196e_mdb_entry *e)
+{
+	u32 users = e->portmask & RTL8196E_DSA_PHY_PORTS;
+	u8 fid = RTL8196E_DSA_NO_FID;
+	u16 vid = e->vid;
+
+	if (users) {
+		if (!vid)
+			vid = priv->port_hw_pvid[__ffs(users)];
+		rtl8196e_dsa_vid_to_fid_locked(priv, vid, &fid);
+	}
+	if (e->fid != RTL8196E_DSA_NO_FID && e->fid != fid)
+		rtl8196e_hw_l2_del_entry(e->mac, e->fid);
+	e->fid = fid;
+	if (fid == RTL8196E_DSA_NO_FID)
+		return 0;
+	return rtl8196e_hw_l2_add_entry(e->mac, fid, e->portmask, true, false,
+					NULL, NULL);
 }
 
 static void rtl8196e_dsa_program_host_macs_locked(struct rtl8196e_dsa_priv *priv)
@@ -435,6 +461,9 @@ static int rtl8196e_dsa_sync_vlans_locked(struct rtl8196e_dsa_priv *priv,
 	rtl8196e_hw_write_reg(VCR0, vcr0);
 
 	rtl8196e_dsa_program_host_macs_locked(priv);
+	for (i = 0; i < RTL8196E_DSA_MAX_MDBS; i++)
+		if (priv->mdbs[i].used)
+			rtl8196e_dsa_mdb_program_locked(priv, &priv->mdbs[i]);
 	return 0;
 }
 
@@ -1262,20 +1291,6 @@ static void rtl8196e_dsa_port_mirror_del(struct dsa_switch *ds, int port,
 	mutex_unlock(&priv->lock);
 }
 
-static int rtl8196e_dsa_mdb_fid_locked(struct rtl8196e_dsa_priv *priv,
-				       int port, u16 vid, u8 *fid)
-{
-	u16 eff = vid;
-
-	if (!eff && port >= 0 && port < RTL8196E_NUM_PHY_PORTS)
-		eff = priv->port_hw_pvid[port];
-	if (!eff)
-		eff = 1;
-	if (rtl8196e_dsa_vid_to_fid_locked(priv, eff, fid) == 0)
-		return 0;
-	*fid = 1;
-	return 0;
-}
 
 static int rtl8196e_dsa_port_mdb_add(struct dsa_switch *ds, int port,
 				     const struct switchdev_obj_port_mdb *mdb,
@@ -1283,16 +1298,14 @@ static int rtl8196e_dsa_port_mdb_add(struct dsa_switch *ds, int port,
 {
 	struct rtl8196e_dsa_priv *priv = ds->priv;
 	unsigned int i;
+	struct rtl8196e_mdb_entry *e, saved;
 	int free_idx = -1;
-	u8 fid = 1;
-	u32 mask;
 	int ret;
 
 	if (port < 0 || port >= RTL8196E_DSA_NUM_PORTS)
 		return -EINVAL;
 
 	mutex_lock(&priv->lock);
-	rtl8196e_dsa_mdb_fid_locked(priv, port, mdb->vid, &fid);
 	for (i = 0; i < RTL8196E_DSA_MAX_MDBS; i++) {
 		if (priv->mdbs[i].used && priv->mdbs[i].vid == mdb->vid &&
 		    ether_addr_equal(priv->mdbs[i].mac, mdb->addr)) {
@@ -1306,19 +1319,20 @@ static int rtl8196e_dsa_port_mdb_add(struct dsa_switch *ds, int port,
 		mutex_unlock(&priv->lock);
 		return -ENOSPC;
 	}
-	if (!priv->mdbs[free_idx].used) {
-		priv->mdbs[free_idx].used = true;
-		ether_addr_copy(priv->mdbs[free_idx].mac, mdb->addr);
-		priv->mdbs[free_idx].vid = mdb->vid;
-		priv->mdbs[free_idx].fid = fid;
-		priv->mdbs[free_idx].portmask = BIT(RTL8196E_DSA_CPU_PORT);
+	e = &priv->mdbs[free_idx];
+	saved = *e;
+	if (!e->used) {
+		e->used = true;
+		ether_addr_copy(e->mac, mdb->addr);
+		e->vid = mdb->vid;
+		e->fid = RTL8196E_DSA_NO_FID;
+		/* The CPU always gets a copy, for Wi-Fi and local listeners. */
+		e->portmask = BIT(RTL8196E_DSA_CPU_PORT);
 	}
-	if (port < RTL8196E_NUM_PHY_PORTS)
-		priv->mdbs[free_idx].portmask |= BIT(port);
-	else
-		priv->mdbs[free_idx].portmask |= BIT(RTL8196E_DSA_CPU_PORT);
-	mask = priv->mdbs[free_idx].portmask;
-	ret = rtl8196e_hw_l2_add_entry(mdb->addr, fid, mask, true, false, NULL, NULL);
+	e->portmask |= BIT(port);
+	ret = rtl8196e_dsa_mdb_program_locked(priv, e);
+	if (ret)
+		*e = saved;
 	mutex_unlock(&priv->lock);
 	return ret;
 }
@@ -1339,13 +1353,9 @@ static int rtl8196e_dsa_port_mdb_del(struct dsa_switch *ds, int port,
 			continue;
 		if (port < RTL8196E_NUM_PHY_PORTS)
 			e->portmask &= ~BIT(port);
-		if ((e->portmask & 0x1f) == 0) {
-			rtl8196e_hw_l2_del_entry(e->mac, e->fid);
+		rtl8196e_dsa_mdb_program_locked(priv, e);
+		if (!(e->portmask & RTL8196E_DSA_PHY_PORTS))
 			e->used = false;
-		} else {
-			rtl8196e_hw_l2_add_entry(e->mac, e->fid, e->portmask,
-						 true, false, NULL, NULL);
-		}
 		break;
 	}
 	mutex_unlock(&priv->lock);
@@ -1508,7 +1518,6 @@ static DEVICE_ATTR_RW(storm_control);
 
 static void rtl8196e_dsa_replay_features_locked(struct rtl8196e_dsa_priv *priv)
 {
-	unsigned int i;
 	int p;
 
 	rtl8196e_dsa_apply_mirror_locked(priv);
@@ -1516,13 +1525,6 @@ static void rtl8196e_dsa_replay_features_locked(struct rtl8196e_dsa_priv *priv)
 	for (p = 0; p < RTL8196E_NUM_PHY_PORTS; p++) {
 		rtl8196e_dsa_set_ingress_bw(p, priv->policer_units[p]);
 		rtl8196e_dsa_apply_eee_locked(priv, p);
-	}
-	for (i = 0; i < RTL8196E_DSA_MAX_MDBS; i++) {
-		if (!priv->mdbs[i].used)
-			continue;
-		rtl8196e_hw_l2_add_entry(priv->mdbs[i].mac, priv->mdbs[i].fid,
-					 priv->mdbs[i].portmask, true, false,
-					 NULL, NULL);
 	}
 }
 
