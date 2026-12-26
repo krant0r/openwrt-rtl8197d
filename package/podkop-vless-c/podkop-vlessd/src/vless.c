@@ -322,7 +322,7 @@ static int raw_send_all(int fd, const uint8_t *buf, size_t len) {
 }
 
 static size_t vision_pack_block(vless_conn *vc, uint8_t cmd, const uint8_t *data, size_t len, uint8_t *out) {
-    uint8_t rnd[2];
+    uint8_t rnd[2] = { 0, 0 };
     csprng_bytes(rnd, 2);
     uint16_t rv = (uint16_t)(((uint16_t)rnd[0] << 8) | rnd[1]);
     size_t pad_len;
