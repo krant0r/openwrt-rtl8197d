@@ -1415,7 +1415,7 @@ int rtl8196e_hw_l2_add_entry(const u8 *mac, u8 fid, u32 portmask,
 {
 	static const u8 fid_hash[] = { 0x00, 0x0f, 0xf0, 0xff };
 	u32 row, col, w0, w1, exp0, member;
-	int target_col = -1, free_col = -1;
+	int target_col = -1, free_col = -1, dyn_col = -1;
 	int ret;
 
 	if (!mac)
@@ -1437,10 +1437,15 @@ int rtl8196e_hw_l2_add_entry(const u8 *mac, u8 fid, u32 portmask,
 		}
 		if (free_col < 0 && (((w1 >> 19) & 0x3) == 0 && !((w1 >> 18) & 0x1)))
 			free_col = col;
+		if (!((w1 >> 18) & 0x1))
+			dyn_col = col;
 	}
 
+	/* Replace a learned entry if the row is full, never a static one. */
 	if (target_col < 0)
-		target_col = (free_col >= 0) ? free_col : 3;
+		target_col = (free_col >= 0) ? free_col : dyn_col;
+	if (target_col < 0)
+		return -ENOSPC;
 
 	member = (((portmask >> 6) & 0x7) << 14) | ((portmask & 0x3f) << 8);
 	w1 = (1 << 25) | /* auth */
