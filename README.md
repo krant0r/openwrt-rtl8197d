@@ -16,7 +16,7 @@ This repository contains the sources, patches, custom packages and helper script
 - Use `HT20` or `HT40`. The link rate is up to 300 Mbit/s.
 - Do not set `VHT80`: the access point is visible but goes away when the first 802.11ac client connects.
 - Channels for an access point with the default country RU: 36–64, 132–140 and 149–165; channels 140 and 165 with 20 MHz only. Only channel 36 is tested. Channels 100–128 are not allowed in Russia.
-- Countries with radar rules: the driver has radar detection for channels 52–140, not tested yet. In another country choose it in the Wi-Fi settings of both radios.
+- In countries with radar rules (most of Europe, for example) the channels which need radar detection are not offered: the driver has none. In another country choose it in the Wi-Fi settings of both radios.
 
 **Transmit power is not reduced for RU.** The country sets the list of channels only. The chips transmit with the power of the factory calibration, whatever the country is. The driver does not know it in dBm, so the web interface shows no power and has no setting for it. The Russian rules allow 100 mW on 2.4 GHz and 5150–5350 MHz, and 200 mW on 5650–5850 MHz.
 - 802.11ac and ax phones and laptops connect in 802.11n mode.
