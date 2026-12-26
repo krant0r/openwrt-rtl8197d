@@ -58,8 +58,6 @@
 #define RTL_NAPT_FLAG_INBOUND	0x2
 #define RTL_NAPT_FLAG_OUTBOUND	0x3
 
-/* Default ASIC aging unit (~60s in differentiated units -> 0x20, max 0x3f) */
-#define RTL_NAPT_AGING_MAX	0x3f
 #define RTL_ARP_AGING_MAX	31
 
 enum rtl_flow_kind {
@@ -137,8 +135,10 @@ struct rtl_hwnat_flow {
 	int extip_idx;	/* -1 if unused */
 	int nh_idx;	/* -1 if unused */
 	int arp_idx;	/* -1 if unused */
+	u32 l2_row;
+	u32 l2_col;
 	u8 last_aging;
-	unsigned long last_used;
+	unsigned long last_used;	/* last hardware hit, in jiffies */
 };
 
 struct rtl8196e_hwnat {
@@ -198,6 +198,24 @@ static u32 rtl_napt_hash(u8 is_tcp, u32 src_ip, u16 src_port,
 	       ((dst_ip >> 5) & 0x3ff) ^
 	       ((dst_ip >> 15) & 0x3ff) ^
 	       ((dst_ip >> 25) & 0x7f);
+}
+
+/*
+ * Seconds until an entry with ageing value @age expires. The low three bits
+ * count steps, the high three bits scale the step by 4; one unit is 5/3 s.
+ * Same scale as the vendor's _rtl8651_NaptAgingToSec().
+ */
+static u32 rtl_napt_age_to_sec(u32 age)
+{
+	u32 step = 1, units = 0, i;
+
+	for (i = 0; i < age >> 3; i++) {
+		units += 8 * step;
+		step *= 4;
+	}
+	units += step * ((age & 7) + 1);
+
+	return (units - 1) * 5 / 3 - (step > 1 ? step : 0);
 }
 
 /* ---- Low-level ASIC table writers (big-endian RTL865xC layout) ---- */
@@ -657,6 +675,45 @@ static struct rtl_hwnat_flow *rtl_find_flow(struct rtl8196e_hwnat *hwnat,
 	return NULL;
 }
 
+/* An aged-out entry reads back as invalid. */
+static bool rtl_flow_read_age(const struct rtl_hwnat_flow *flow, u8 *age)
+{
+	u32 words[3];
+
+	if (rtl8196e_hw_table_read(RTL8196E_TBL_L4_NAPT, flow->napt_idx, words, 3))
+		return false;
+
+	*age = (words[1] >> 2) & 0x3f;
+	return (words[1] & 0x1) && *age;
+}
+
+/*
+ * The ASIC counts the age of an entry down and reloads it on a hit, so the
+ * flow was used if the age is at the reload value or went up since the last
+ * look. An age that stays the same or drops is not a hit.
+ * Error: at most one step, 7 s.
+ */
+static void rtl_flow_update_used(struct rtl8196e_hwnat *hwnat,
+				 struct rtl_hwnat_flow *flow)
+{
+	u32 idle;
+	u8 age;
+
+	if (!rtl_flow_read_age(flow, &age)) {
+		flow->last_aging = 0;
+		return;
+	}
+
+	if (age >= NAPT_AGE_RELOAD || age > flow->last_aging) {
+		idle = age >= NAPT_AGE_RELOAD ? 0 :
+		       rtl_napt_age_to_sec(NAPT_AGE_RELOAD) -
+		       rtl_napt_age_to_sec(age);
+		flow->last_used = jiffies - idle * HZ;
+		hwnat->stat_hw_hits++;
+	}
+	flow->last_aging = age;
+}
+
 static void rtl_remove_flow_locked(struct rtl8196e_hwnat *hwnat,
 				   struct rtl_hwnat_flow *flow)
 {
@@ -968,9 +1025,35 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 
 	mutex_lock(&hwnat->lock);
 
+	if (dsa_mode)
+		ret = rtl_resolve_l2_port(hwnat, dst_mac, out_fid,
+					  BIT(out_port), &l2_row, &l2_col);
+	else
+		ret = rtl_resolve_l2(hwnat, dst_mac, out_netif, &l2_row, &l2_col);
+
+	/*
+	 * nf_flow_table offers a flow again, up to once a second, while any of
+	 * its packets take the software path. Leave a working entry alone:
+	 * rewriting it would reset its age and look like a hit.
+	 */
 	existing = rtl_find_flow(hwnat, cls->cookie);
-	if (existing)
+	if (existing) {
+		u8 age;
+
+		if (!ret && existing->l2_row == l2_row &&
+		    existing->l2_col == l2_col &&
+		    ether_addr_equal(existing->dst_mac, dst_mac) &&
+		    rtl_flow_read_age(existing, &age)) {
+			mutex_unlock(&hwnat->lock);
+			return 0;
+		}
 		rtl_remove_flow_locked(hwnat, existing);
+	}
+	if (ret) {
+		hwnat->stat_add_fail++;
+		mutex_unlock(&hwnat->lock);
+		return ret;
+	}
 
 	if (dsa_mode) {
 		ret = rtl_netif_get(hwnat, in_netif, in_vid, in_mac, in_mtu);
@@ -990,20 +1073,6 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 			rtl8196e_hw_set_port_netif(in_port, in_netif);
 		if (out_vid == out_pvid)
 			rtl8196e_hw_set_port_netif(out_port, out_netif);
-
-		ret = rtl_resolve_l2_port(hwnat, dst_mac, out_fid,
-					  BIT(out_port), &l2_row, &l2_col);
-	} else {
-		ret = rtl_resolve_l2(hwnat, dst_mac, out_netif, &l2_row, &l2_col);
-	}
-	if (ret) {
-		if (dsa_mode) {
-			rtl_netif_put(hwnat, in_netif);
-			rtl_netif_put(hwnat, out_netif);
-		}
-		hwnat->stat_add_fail++;
-		mutex_unlock(&hwnat->lock);
-		return ret;
 	}
 
 	flow = kzalloc(sizeof(*flow), GFP_KERNEL);
@@ -1030,7 +1099,9 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 	flow->extip_idx = -1;
 	flow->nh_idx = -1;
 	flow->arp_idx = -1;
-	flow->last_aging = RTL_NAPT_AGING_MAX;
+	flow->l2_row = l2_row;
+	flow->l2_col = l2_col;
+	flow->last_aging = NAPT_AGE_RELOAD;
 	flow->last_used = jiffies;
 
 	if (has_snat) {
@@ -1079,7 +1150,7 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 					  nat_src_port & 0x3ff,
 					  (nat_src_port >> 10) & 0x3f,
 					  RTL_NAPT_FLAG_OUTBOUND,
-					  RTL_NAPT_AGING_MAX);
+					  NAPT_AGE_RELOAD);
 		if (ret)
 			goto err_flow;
 
@@ -1127,7 +1198,7 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 					  very & 0x3ff,
 					  dst_port & 0x3f,
 					  RTL_NAPT_FLAG_INBOUND,
-					  RTL_NAPT_AGING_MAX);
+					  NAPT_AGE_RELOAD);
 		if (ret)
 			goto err_flow;
 
@@ -1183,9 +1254,6 @@ static int rtl_flow_stats(struct rtl8196e_hwnat *hwnat,
 {
 	struct rtl_hwnat_flow *flow;
 	int in_netif = rtl_dev_to_netif(hwnat, in_dev);
-	u32 words[3];
-	u8 aging;
-	bool valid;
 
 	mutex_lock(&hwnat->lock);
 	flow = rtl_find_flow(hwnat, cls->cookie);
@@ -1195,27 +1263,10 @@ static int rtl_flow_stats(struct rtl8196e_hwnat *hwnat,
 	}
 	hwnat->stat_stats_calls++;
 
-	if (flow->napt_idx >= 0) {
-		if (!rtl8196e_hw_table_read(RTL8196E_TBL_L4_NAPT,
-					    flow->napt_idx, words, 3)) {
-			valid = !!(words[1] & 0x1);
-			aging = (words[1] >> 2) & 0x3f;
-			/*
-			 * ASIC decrements agingTime on idle and reloads it on
-			 * hardware packet hit. If valid and aging stayed >= last
-			 * observed value (or near max), report activity so
-			 * netfilter conntrack keeps the offloaded flow alive.
-			 */
-			if (valid && aging >= flow->last_aging && aging > 0) {
-				flow->last_used = jiffies;
-				hwnat->stat_hw_hits++;
-				flow_stats_update(&cls->stats, 0, 1, 0,
-						  flow->last_used,
-						  FLOW_ACTION_HW_STATS_DELAYED);
-			}
-			flow->last_aging = aging;
-		}
-	}
+	rtl_flow_update_used(hwnat, flow);
+	/* The switch has no per-connection packet or byte counters. */
+	flow_stats_update(&cls->stats, 0, 0, 0, flow->last_used,
+			  FLOW_ACTION_HW_STATS_DELAYED);
 
 	mutex_unlock(&hwnat->lock);
 	return 0;
@@ -1392,14 +1443,15 @@ static int rtl_hwnat_proc_show(struct seq_file *m, void *v)
 
 		if (flow->napt_idx >= 0)
 			rtl8196e_hw_table_read(RTL8196E_TBL_L4_NAPT, flow->napt_idx, w, 3);
-		seq_printf(m, "  [%d] %s %s %pI4h:%u -> %pI4h:%u nat=%pI4h:%u dmac=%pM napt=%d valid=%u age=%u\n",
+		seq_printf(m, "  [%d] %s %s %pI4h:%u -> %pI4h:%u nat=%pI4h:%u dmac=%pM napt=%d valid=%u age=%u idle=%lus\n",
 			   flow_cnt++, kstr, flow->is_tcp ? "TCP" : "UDP",
 			   &flow->src_ip, flow->src_port,
 			   &flow->dst_ip, flow->dst_port,
 			   &flow->nat_ip, flow->nat_port,
 			   flow->dst_mac, flow->napt_idx,
 			   flow->napt_idx >= 0 ? !!(w[1] & 1) : 1,
-			   flow->napt_idx >= 0 ? ((w[1] >> 2) & 0x3f) : 0);
+			   flow->napt_idx >= 0 ? ((w[1] >> 2) & 0x3f) : 0,
+			   (jiffies - flow->last_used) / HZ);
 	}
 	if (flow_cnt == 0)
 		seq_puts(m, "  (none)\n");

@@ -1256,7 +1256,9 @@ int rtl8196e_hw_netif_set_route(u32 index, bool enable)
 
 void rtl8196e_hw_hwnat_enable(struct rtl8196e_hw *hw, bool enable)
 {
-	u32 mscr, cscr, swtcr1, teacr, alecr;
+	u32 mscr, cscr, swtcr0, swtcr1, teacr, alecr;
+
+	guard(mutex)(&rtl8196e_table_lock);
 
 	mscr = rtl8196e_readl(MSCR);
 	cscr = rtl8196e_readl(CSCR);
@@ -1270,9 +1272,18 @@ void rtl8196e_hw_hwnat_enable(struct rtl8196e_hw *hw, bool enable)
 		swtcr1 |= L4EnHash1 | EnNAP8651B | EnL4WayH;
 		teacr &= ~L4AgingDisable;
 		alecr |= TTL_1Enable;
-		/* Set hardware aging timeouts (6-bit differentiated units: ~60s) */
-		rtl8196e_writel((0x20U << 24) | (0x20U << 18) | (0x30U << 12) |
-				(0x20U << 6) | 0x10U, TEATCR);
+		/* ICMP, UDP, TCP long/medium/short: a hit reloads the entry age */
+		rtl8196e_writel((NAPT_AGE_RELOAD << 24) | (NAPT_AGE_RELOAD << 18) |
+				(NAPT_AGE_RELOAD << 12) | (NAPT_AGE_RELOAD << 6) |
+				NAPT_AGE_RELOAD, TEATCR);
+		/*
+		 * Vendor defaults. An aged-out entry is a table miss, and its
+		 * inbound packets must reach the CPU, not be dropped.
+		 */
+		swtcr0 = rtl8196e_readl(SWTCR0);
+		swtcr0 &= ~(EnNAPTRNotFoundDrop | EnNAPTAutoLearn);
+		swtcr0 |= EnNAPTAutoDelete;
+		rtl8196e_writel(swtcr0, SWTCR0);
 	} else {
 		mscr &= ~(EN_L3 | EN_L4);
 		cscr &= ~(EnL3ChkCal | EnL4ChkCal);

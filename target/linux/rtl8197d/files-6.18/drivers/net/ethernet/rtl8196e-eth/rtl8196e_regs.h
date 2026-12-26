@@ -165,6 +165,12 @@ static inline u32 rtl8196e_readl(u32 reg)
 #define TEATCR   (0x04 + ALE_BASE)
 #define ALECR    (0x0C + ALE_BASE)
 #define MSCR     (0x10 + ALE_BASE)
+/*
+ * NAPT ageing value (6 bits), used both for the per-protocol reload values in
+ * TEATCR and for new table entries. The scale is not linear, see
+ * rtl_napt_age_to_sec(): 0x0f is about 61 s, 0x20 is 22 min, 0x3f is 3 days.
+ */
+#define NAPT_AGE_RELOAD  0x0fU
 #define L4AgingDisable (1 << 1)
 #define TTL_1Enable    (1 << 16)
 #define SWTCR0   (0x18 + ALE_BASE)
@@ -183,6 +189,9 @@ static inline u32 rtl8196e_readl(u32 reg)
 #define LIMDBC_MASK (3 << 16)
 #define LIMDBC_VLAN (0 << 16)
 #define NAPTF2CPU (1 << 14)
+#define EnNAPTAutoDelete    (1 << 2)
+#define EnNAPTAutoLearn     (1 << 1)
+#define EnNAPTRNotFoundDrop (1 << 0)	/* 1: drop on reverse NAPT miss, 0: to CPU */
 #define EN_UNUNICAST_TOCPU (1 << 1)
 #define EN_UNMCAST_TOCPU (1 << 0)
 #define EN_MCAST (1 << 3)
