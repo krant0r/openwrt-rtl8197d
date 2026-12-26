@@ -19,7 +19,9 @@ void config_init_defaults(app_config *cfg) {
     cfg->fakeip_ttl = 60;
     snprintf(cfg->clash_ip, sizeof(cfg->clash_ip), "127.0.0.1");
     cfg->clash_port = 0;
-    cfg->outbound_mark = 0;
+    /* podkop's nftables rules let packets with this mark pass (NFT_OUTBOUND_MARK).
+     * Its generated config has no default_mark. */
+    cfg->outbound_mark = 0x00200000u;
     snprintf(cfg->group_tag, sizeof(cfg->group_tag), "main-out");
 }
 
