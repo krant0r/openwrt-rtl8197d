@@ -18,7 +18,7 @@ typedef struct {
     uint8_t reality_pbk[32];  /* X25519 server public key */
     uint8_t reality_sid[8];   /* short_id (zero-padded) */
     int reality_sid_len;
-    int insecure;             /* for plain TLS if no CA bundle */
+    int insecure;             /* plain TLS only: accept an unverified server */
 } tls_client_cfg;
 
 typedef struct {

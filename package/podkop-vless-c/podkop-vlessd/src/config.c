@@ -40,6 +40,19 @@ int config_parse_hostport(const char *s, char *ip_out, size_t ip_max, uint16_t *
     return 0;
 }
 
+/* There is no X.509 chain validation here: without REALITY the peer is not
+ * authenticated and would be handed the UUID and the traffic. */
+static int tls_cfg_allowed(const tls_client_cfg *tls, const char *tag) {
+    if (tls->is_reality) return 1;
+    if (!tls->insecure) {
+        fprintf(stderr, "podkop-vlessd: outbound %s: plain TLS refused, this client cannot verify the server certificate. "
+                "Use a REALITY link, or add allowInsecure=1 to the link to connect without verification\n", tag);
+        return 0;
+    }
+    fprintf(stderr, "podkop-vlessd: outbound %s: the server certificate is NOT verified (insecure is set)\n", tag);
+    return 1;
+}
+
 int config_add_url_file(app_config *cfg, const char *path) {
     FILE *f = fopen(path, "r");
     if (!f) return -1;
@@ -55,6 +68,7 @@ int config_add_url_file(app_config *cfg, const char *path) {
             if (!cfg->outbounds[cfg->outbound_count].tag[0]) {
                 snprintf(cfg->outbounds[cfg->outbound_count].tag, 64, "vless-%d", cfg->outbound_count);
             }
+            if (!tls_cfg_allowed(&cfg->outbounds[cfg->outbound_count].tls, cfg->outbounds[cfg->outbound_count].tag)) continue;
             cfg->outbound_count++;
             added++;
         }
@@ -409,6 +423,7 @@ int config_load_json(app_config *cfg, const char *path) {
                     }
                 }
             }
+            if (!tls_cfg_allowed(&v->tls, v->tag)) { jval_free(root); return -14; }
             cfg->outbound_count++;
         }
     }
