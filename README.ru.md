@@ -24,7 +24,7 @@
 - Аппаратный NAT ASIC. Измеренная скорость около 95–97 Мбит/с при загрузке CPU меньше 3%.
 - Mainline `mac80211` / `rtlwifi`, включая исправления RTL8192EE для big-endian MIPS и режима AP.
 - Дополнительный `podkop-vlessd`: VLESS-клиент на C11 и LuCI-приложение из пакетов podkop. В образ по умолчанию он не входит.
-- Factory-образы для стоковой прошивки Beeline, для варианта Smart Box One с загрузчиком D-Link DIR-815/AC и образы Realtek `cs6c`. Для обоих устройств есть `sysupgrade`.
+- Factory-образы для стоковой прошивки Beeline, для варианта Smart Box One с загрузчиком D-Link DIR-815/AC и образы Realtek `cs6c` для N300. Для обоих устройств есть `sysupgrade`.
 
 ## Структура репозитория
 
@@ -84,7 +84,6 @@ scripts/build.sh
 - [Smart Box One sysupgrade](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-sysupgrade.bin)
 - [Smart Box One factory, сток Beeline](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-factory-beeline.img)
 - [Smart Box One factory, D-Link DIR-815/AC](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-factory-dir815ac.bin)
-- [Smart Box One factory, cs6c](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-factory-cs6c.bin)
 - [Smart Box N300 sysupgrade](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-n300-squashfs-sysupgrade.bin)
 - [Smart Box N300 factory, cs6c](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-n300-squashfs-factory-cs6c.bin)
 
@@ -114,7 +113,7 @@ binary
 put openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-n300-squashfs-factory-cs6c.bin
 ```
 
-Для Smart Box One используйте его `factory-cs6c.bin`.
+Только для N300. Не прошивайте образ `cs6c` в Smart Box One: он записывается с адреса 0x10000, поверх калибровок и настроек в разметке D-Link или поверх загрузчика Sercomm.
 
 4. Дождитесь записи во flash и перезагрузки. Адрес LAN по умолчанию: `192.168.1.1`.
 
