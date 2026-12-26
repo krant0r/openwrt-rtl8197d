@@ -904,7 +904,8 @@ static int rtl8196e_open(struct net_device *ndev)
 
 	netdev_reset_queue(ndev);	/* rings are pristine (stop() reset them) */
 	netif_start_queue(ndev);
-	link = rtl8196e_link_any(priv);
+	/* A DSA conduit is always up: the carrier belongs to the user ports. */
+	link = priv->dsa_active || rtl8196e_link_any(priv);
 	if (link)
 		netif_carrier_on(ndev);
 	else
@@ -1351,6 +1352,8 @@ static void rtl8196e_swcore_reset_work_fn(struct work_struct *work)
 	/* Balance napi_disable() only after the recovery state is final. */
 	napi_enable(&priv->napi);
 	rtl8196e_hw_enable_irqs(&priv->hw);
+	if (priv->dsa_active)
+		netif_carrier_on(ndev);	/* off if an earlier attempt failed */
 	netif_wake_queue(ndev);
 
 	priv->swcore_deep_reset++;
@@ -1594,7 +1597,7 @@ static irqreturn_t rtl8196e_isr(int irq, void *dev_id)
 	 * pending for whoever armed them (or stay sticky until someone does). */
 	rtl8196e_writel(status, CPUIISR);
 
-	if (unlikely(status & LINK_CHANGE_IP)) {
+	if (unlikely(status & LINK_CHANGE_IP) && !priv->dsa_active) {
 		link = rtl8196e_link_any(priv);
 		if (link)
 			netif_carrier_on(ndev);
