@@ -77,14 +77,26 @@ static struct timer_of to = {
 #define tc_w32(val, reg)	writel((val), timer_of_base(&to) + (reg))
 #define tc_r32(reg)		readl(timer_of_base(&to) + (reg))
 
+/*
+ * On RTL8197D every other read of COUNT1 returns the previous count: reads in
+ * a row give N, N + 1, N, N + 1. Of two reads the later count is the right one.
+ */
+static __always_inline u32 rtl819x_tc1_raw(void)
+{
+	u32 a = tc_r32(REALTEK_TC_REG_COUNT1);
+	u32 b = tc_r32(REALTEK_TC_REG_COUNT1);
+
+	return (s32)(a - b) > 0 ? a : b;
+}
+
 static u64 rtl819x_tc1_count_read(struct clocksource *cs)
 {
-	return RTLADJ_TICK(tc_r32(REALTEK_TC_REG_COUNT1));
+	return RTLADJ_TICK(rtl819x_tc1_raw());
 }
 
 static u64 notrace rtl819x_read_sched_clock(void)
 {
-	return RTLADJ_TICK(tc_r32(REALTEK_TC_REG_COUNT1));
+	return RTLADJ_TICK(rtl819x_tc1_raw());
 }
 
 static struct clocksource rtl819x_clocksource = {
@@ -133,14 +145,14 @@ static int __init rtl819x_clocksource_init(unsigned long freq)
 /* CTRL readback only proves the bus register. COUNT0 proves TC0 started. */
 static bool rtl819x_tc0_started(void)
 {
-	u32 start = tc_r32(REALTEK_TC_REG_COUNT1), now;
+	u32 start = rtl819x_tc1_raw(), now;
 	unsigned int spins;
 
 	for (spins = 0; spins < PROTECTED_SPIN_CAP; spins++) {
 		if (tc_r32(REALTEK_TC_REG_COUNT0) ||
 		    (tc_r32(REALTEK_TC_REG_IR) & REALTEK_TC_IR_TC0_PENDING))
 			return true;
-		now = tc_r32(REALTEK_TC_REG_COUNT1);
+		now = rtl819x_tc1_raw();
 		if (((now - start) >> 4) >= PROTECTED_OBSERVE_EDGES)
 			return false;
 		cpu_relax();
