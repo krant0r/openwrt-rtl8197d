@@ -54,5 +54,9 @@ if [[ -z "$VMLINUX" ]]; then
   echo "vmlinux not found under $OPENWRT_DIR/build_dir" >&2
   exit 1
 fi
-mapfile -t MODULES < <(find "$(dirname "$VMLINUX")" -type f -name '*.ko')
+# Out-of-tree modules (mac80211, the switch driver) are built next to the kernel
+mapfile -t MODULES < <(
+  find "$(dirname "$(dirname "$VMLINUX")")" \
+    \( -name 'ipkg-*' -o -name .pkgdir \) -prune -o -type f -name '*.ko' -print
+)
 python3 "$ROOT/scripts/check-page-end.py" "$VMLINUX" "${MODULES[@]}"
