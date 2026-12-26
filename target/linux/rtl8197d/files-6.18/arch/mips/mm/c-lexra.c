@@ -192,6 +192,16 @@ static inline void rlx___flush_cache_all(void)
 }
 
 /*
+ * Make user code visible to the I-cache. The range comes from cacheflush(2)
+ * and may be unmapped. The CACHE instruction would fault there and the kernel
+ * has no fixup for it, so work on the whole cache instead.
+ */
+static void rlx_flush_icache_user_range(unsigned long start, unsigned long end)
+{
+	rlx___flush_cache_all();
+}
+
+/*
  * Flush a single data cache page
  */
 static inline void local_rlx_flush_data_cache_page(void *addr)
@@ -217,6 +227,9 @@ static void rlx_flush_cache_page(struct vm_area_struct *vma,
 
 	preempt_disable();
 	rlx_flush_dcache_fast(kaddr, kaddr + PAGE_SIZE);
+	/* New code in the page (ptrace) must not hit old lines */
+	if (vma->vm_flags & VM_EXEC)
+		CCTL_OP(CCTL_ICACHE_FLUSH);
 	preempt_enable();
 }
 
@@ -322,8 +335,8 @@ void lexra_cache_init(void)
 	flush_icache_range = rlx_flush_icache_range;
 	local_flush_icache_range = rlx_flush_icache_range;
 
-	__flush_icache_user_range = rlx_flush_icache_range;
-	__local_flush_icache_user_range = rlx_flush_icache_range;
+	__flush_icache_user_range = rlx_flush_icache_user_range;
+	__local_flush_icache_user_range = rlx_flush_icache_user_range;
 
 	__flush_kernel_vmap_range = rlx_flush_kernel_vmap_range;
 
