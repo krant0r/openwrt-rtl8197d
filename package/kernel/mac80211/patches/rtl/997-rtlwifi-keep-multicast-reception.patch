@@ -1,0 +1,40 @@
+rtlwifi: keep receiving broadcast and multicast frames
+
+When FIF_ALLMULTI goes away, rtl_op_configure_filter() switches off the
+reception of all multicast and broadcast frames, not only of the groups that
+nobody asked for. That happens when an AP in a bridge is stopped, and nothing
+sets the bits again. A station started on the same radio then gets no beacons:
+the driver reports "AP off, try to reconnect now" ten seconds after every
+association.
+
+The hardware filter for multicast groups is not used, so keep both bits set
+and tell mac80211 that all multicast frames are delivered.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/core.c
++++ b/drivers/net/wireless/realtek/rtlwifi/core.c
+@@ -969,19 +969,13 @@
+ 	if (0 == changed_flags)
+ 		return;
+ 
+-	/*TODO: we disable broadcast now, so enable here */
++	/* There is no filter for single multicast groups, and without these
++	 * bits not even beacons arrive. So keep them on in every mode.
++	 */
+ 	if (changed_flags & FIF_ALLMULTI) {
+-		if (*new_flags & FIF_ALLMULTI) {
+-			mac->rx_conf |= rtlpriv->cfg->maps[MAC_RCR_AM] |
+-			    rtlpriv->cfg->maps[MAC_RCR_AB];
+-			rtl_dbg(rtlpriv, COMP_MAC80211, DBG_LOUD,
+-				"Enable receive multicast frame\n");
+-		} else {
+-			mac->rx_conf &= ~(rtlpriv->cfg->maps[MAC_RCR_AM] |
+-					  rtlpriv->cfg->maps[MAC_RCR_AB]);
+-			rtl_dbg(rtlpriv, COMP_MAC80211, DBG_LOUD,
+-				"Disable receive multicast frame\n");
+-		}
++		*new_flags |= FIF_ALLMULTI;
++		mac->rx_conf |= rtlpriv->cfg->maps[MAC_RCR_AM] |
++				rtlpriv->cfg->maps[MAC_RCR_AB];
+ 		update_rcr = true;
+ 	}
+ 
