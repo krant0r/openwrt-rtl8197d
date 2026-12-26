@@ -1,0 +1,21 @@
+rtl8192ee: count the beacons per watchdog period
+
+The gain control lowers the initial gain to its minimum when fewer than five
+beacons of our AP arrived since the last watchdog run. The counter is never
+reset on RTL8192EE, so after the first five beacons the rule does not apply
+any more, and a client that loses the beacons of a weak AP keeps the higher
+gain setting.
+
+Reset the counter at the end of the watchdog, as the drivers for RTL8821AE
+and RTL8723BE and the vendor driver (odm_CommonInfoSelfReset) do. Only the
+station mode is affected, an AP does not count beacons.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/dm.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/dm.c
+@@ -1089,4 +1089,6 @@ void rtl92ee_dm_watchdog(struct ieee80211_hw *hw)
+ 		rtl92ee_dm_dynamic_primary_cca_check(hw);
+ 	}
+ 	spin_unlock(&rtlpriv->locks.rf_ps_lock);
++
++	rtlpriv->dm.dbginfo.num_qry_beacon_pkt = 0;
+ }
