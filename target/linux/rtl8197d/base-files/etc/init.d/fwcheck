@@ -5,7 +5,7 @@
 START=99
 
 part_md5() { # <mtd index> <block size> <number of blocks>
-	dd if="/dev/mtd$1" bs="$2" count="$3" 2>/dev/null | md5sum | cut -d' ' -f1
+	nice -n 19 dd if="/dev/mtd$1" bs="$2" count="$3" 2>/dev/null | nice -n 19 md5sum | cut -d' ' -f1
 }
 
 fwcheck() {
