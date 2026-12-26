@@ -1,0 +1,94 @@
+#!/bin/sh
+# Restart a Wi-Fi radio whose chip hangs.
+#
+# An access point that runs gets beacon interrupts all the time, some 20 a
+# second. If the counter stands still, the chip hangs. If its PCI ID does not
+# read back, it has left the bus. In both cases the link is reset
+# (reset_link of pci-rtl819x), and the radio is started again.
+
+PERIOD=20	# seconds between two checks
+MISSES=3	# checks in a row without interrupts before a restart
+RETRY=600	# seconds until the next restart of the same radio
+
+uptime_s() {
+	local up rest
+	read -r up rest < /proc/uptime
+	echo "${up%%.*}"
+}
+
+irq_count() { # <irq>
+	local irq count rest
+	while read -r irq count rest; do
+		[ "$irq" = "$1:" ] && { echo "$count"; return; }
+	done < /proc/interrupts
+}
+
+radio_up() { # <pci device directory>
+	local net state
+	for net in "$1"/net/*; do
+		[ -e "$net/operstate" ] || continue
+		read -r state < "$net/operstate"
+		[ "$state" = up ] && return 0
+	done
+	return 1
+}
+
+on_bus() { # <pci device directory>
+	local id
+	id="$(hexdump -n 4 -e '1/4 "%08x"' "$1/config")"
+	[ "$id" != 00000000 ] && [ "$id" != ffffffff ]
+}
+
+radio_of() { # <pci address>
+	uci -q show wireless | sed -n "s|^wireless\.\([^.]*\)\.path='.*/$1'\$|\1|p" | head -n 1
+}
+
+restart() { # <pci device directory> <reason>
+	local addr="${1##*/}" host radio
+	radio="$(radio_of "$addr")"
+	host="$(readlink -f "$1")"
+	host="${host%%.pcie/*}.pcie"
+	[ -n "$radio" ] && [ -e "$host/reset_link" ] || return 1
+	[ "$(uci -q get "wireless.$radio.disabled")" = 1 ] && return 1
+
+	logger -t wifi-recover -p daemon.err "$radio ($addr): $2, restarting the chip"
+	wifi down "$radio"
+	sleep 5
+	if ! echo 1 > "$host/reset_link"; then
+		logger -t wifi-recover -p daemon.err "$radio: the chip does not come back"
+	fi
+	wifi up "$radio"
+}
+
+check() { # <pci device directory>
+	local dev="$1" key count last misses next now reason= irq
+	[ -d "$dev/ieee80211" ] || return
+	key="$(echo "${dev##*/}" | tr -c 'a-z0-9\n' _)"
+	eval "last=\$last_$key misses=\${misses_$key:-0} next=\${next_$key:-0}"
+
+	read -r irq < "$dev/irq"
+	count="$(irq_count "$irq")"
+	if ! on_bus "$dev"; then
+		reason="not on the PCIe bus"
+	elif radio_up "$dev" && [ "$count" = "$last" ]; then
+		misses=$((misses + 1))
+		[ "$misses" -ge "$MISSES" ] && reason="no interrupts for $((misses * PERIOD)) s"
+	else
+		misses=0
+	fi
+
+	now="$(uptime_s)"
+	if [ -n "$reason" ] && [ "$now" -ge "$next" ]; then
+		restart "$dev" "$reason"
+		next=$(($(uptime_s) + RETRY))
+		misses=0
+		count=
+	fi
+	eval "last_$key=\$count misses_$key=\$misses next_$key=\$next"
+}
+
+while sleep "$PERIOD"; do
+	for dev in /sys/bus/pci/devices/*; do
+		check "$dev"
+	done
+done
