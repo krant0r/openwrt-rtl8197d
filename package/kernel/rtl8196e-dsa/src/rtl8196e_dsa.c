@@ -522,7 +522,10 @@ static bool rtl8196e_dsa_cb_port_needs_rx_vlan_tag(void *dsa_priv, u8 port)
 
 	if (port >= RTL8196E_NUM_PHY_PORTS)
 		return false;
-	return READ_ONCE(priv->in_bridge[port]) &&
+	/* A standalone port matters only with an 8021q upper; its untagged
+	 * frames carry a reserved VID, which the caller skips.
+	 */
+	return !READ_ONCE(priv->in_bridge[port]) ||
 	       READ_ONCE(priv->vlan_filtering[port]);
 }
 
