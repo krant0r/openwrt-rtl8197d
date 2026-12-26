@@ -1,0 +1,38 @@
+rtlwifi: read the TSF correctly on big-endian
+
+The TSF is assembled through a pointer to the two halves of a u64, assuming a
+little-endian CPU. On big-endian the halves are swapped. Mesh synchronisation,
+IBSS and the tsf file in debugfs get a wrong time.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -307,11 +307,9 @@ void rtl92ee_get_hw_reg(struct ieee80211_hw *hw, u8 variable, u8 *val)
+ 		break;
+ 	case HW_VAR_CORRECT_TSF:{
+ 		u64 tsf;
+-		u32 *ptsf_low = (u32 *)&tsf;
+-		u32 *ptsf_high = ((u32 *)&tsf) + 1;
+ 
+-		*ptsf_high = rtl_read_dword(rtlpriv, (REG_TSFTR + 4));
+-		*ptsf_low = rtl_read_dword(rtlpriv, REG_TSFTR);
++		tsf = (u64)rtl_read_dword(rtlpriv, REG_TSFTR + 4) << 32;
++		tsf |= rtl_read_dword(rtlpriv, REG_TSFTR);
+ 
+ 		*((u64 *)(val)) = tsf;
+ 		}
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
+@@ -445,11 +445,9 @@ void rtl8821ae_get_hw_reg(struct ieee80211_hw *hw, u8 variable, u8 *val)
+ 		break;
+ 	case HW_VAR_CORRECT_TSF:{
+ 		u64 tsf;
+-		u32 *ptsf_low = (u32 *)&tsf;
+-		u32 *ptsf_high = ((u32 *)&tsf) + 1;
+ 
+-		*ptsf_high = rtl_read_dword(rtlpriv, (REG_TSFTR + 4));
+-		*ptsf_low = rtl_read_dword(rtlpriv, REG_TSFTR);
++		tsf = (u64)rtl_read_dword(rtlpriv, REG_TSFTR + 4) << 32;
++		tsf |= rtl_read_dword(rtlpriv, REG_TSFTR);
+ 
+ 		*((u64 *)(val)) = tsf;
+ 
