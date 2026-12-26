@@ -1,0 +1,309 @@
+rtlwifi: read factory calibration from the Realtek H601 flash block
+
+Realtek AP boards leave the EFUSE of the radios blank and keep TX power and
+crystal trim in the hardware settings block ("H601") of the boot flash. When
+the EFUSE has no valid data, load a copy of this block through the firmware
+loader (rtlwifi/h601-cal.bin) and use the per channel power values, the
+bandwidth and OFDM differences and the crystal trim.
+
+The block is used only if its magic, length, checksum and value ranges are
+valid. The result never exceeds the factory values: where the block has two
+encodings of a difference the lower one is used, per-rate boosts of the PG
+table are not applied, and VHT MCS8/9 are backed off. The thermal base value
+is not used, because the tracking tables of rtl8821ae do not match boards with
+an external PA and rtl8192ee has no tracking.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/efuse.c
++++ b/drivers/net/wireless/realtek/rtlwifi/efuse.c
+@@ -4,7 +4,9 @@
+ #include "wifi.h"
+ #include "efuse.h"
+ #include "pci.h"
++#include <linux/bitops.h>
+ #include <linux/export.h>
++#include <linux/firmware.h>
+ #include <linux/unaligned.h>
+ 
+ static const u8 PGPKT_DATA_SIZE = 8;
+@@ -1293,6 +1295,219 @@
+ }
+ EXPORT_SYMBOL_GPL(rtl_get_hwinfo);
+ 
++/* Realtek AP boards with a blank EFUSE keep the radio calibration in the
++ * "hardware settings" block of the boot flash:
++ *
++ *   0x00  magic "H601"
++ *   0x04  payload length, big endian
++ *   0x06  payload; the sum of all its bytes is 0 modulo 256
++ *
++ * The payload starts with 13 bytes of board data, followed by one fixed size
++ * structure per radio (0: 2.4 GHz, 1: 5 GHz). Power values are TXAGC indices
++ * in 0.5 dB steps, stored per channel (entry 0 is channel 1).
++ */
++#define H601_FILE		"rtlwifi/h601-cal.bin"
++#define H601_HDR_LEN		6
++#define H601_WLAN_BASE		13
++#define H601_WLAN_LEN		0x640
++#define H601_NUM_DIFF		14
++
++#define H601_CCK_1S		0x030	/* 14 per path */
++#define H601_HT40_1S		0x04c	/* 14 per path */
++#define H601_DIFF_HT40_2S	0x068	/* low nibble path A, high path B */
++#define H601_DIFF_HT20		0x076
++#define H601_DIFF_OFDM		0x084
++#define H601_XCAP		0x095
++#define H601_5G_HT40_1S		0x0a3	/* 196 per path */
++#define H601_5G_NUM_CHAN	196
++
++/* Second set of differences, one block per path */
++#define H601_DIFF_PATH_STEP	0x0e0
++#define H601_DIFF_20_1S_OFDM	0x480	/* high nibble BW20, low OFDM */
++#define H601_DIFF_40_2S_20_2S	0x48e
++#define H601_DIFF_5G_20_1S_OFDM	0x4e2
++#define H601_DIFF_5G_40_2S_20_2S 0x4f0
++#define H601_DIFF_5G_80_1S	0x528
++#define H601_DIFF_5G_80_2S	0x536
++
++/* The largest possible sum of negative differences is 20 steps; a smaller base
++ * would wrap around in the unsigned arithmetic of the chip drivers.
++ */
++#define H601_MIN_INDEX		20
++#define H601_MAX_INDEX		0x3f
++
++static bool rtl_h601_index_ok(u8 val)
++{
++	return val >= H601_MIN_INDEX && val <= H601_MAX_INDEX;
++}
++
++/* rtlwifi keeps one difference per path, so use the lowest of all channels */
++static s8 rtl_h601_diff(const u8 *data, bool high)
++{
++	s8 ret = 7;
++	int i;
++
++	for (i = 0; i < H601_NUM_DIFF; i++) {
++		u8 nibble = high ? data[i] >> 4 : data[i] & 0x0f;
++
++		ret = min_t(s8, ret, sign_extend32(nibble, 3));
++	}
++
++	return ret;
++}
++
++static int rtl_h601_parse_2g(struct rtl_efuse *efu, const u8 *wlan)
++{
++	const u8 *cck, *ht40;
++	s8 ht40_2s;
++	int path, i;
++
++	for (i = 0; i < 2 * CHANNEL_MAX_NUMBER_2G; i++)
++		if (!rtl_h601_index_ok(wlan[H601_CCK_1S + i]) ||
++		    !rtl_h601_index_ok(wlan[H601_HT40_1S + i]))
++			return -ERANGE;
++
++	for (path = 0; path < 2; path++) {
++		const u8 *diff = wlan + path * H601_DIFF_PATH_STEP;
++
++		cck = wlan + H601_CCK_1S + path * CHANNEL_MAX_NUMBER_2G;
++		ht40 = wlan + H601_HT40_1S + path * CHANNEL_MAX_NUMBER_2G;
++		memcpy(efu->txpwrlevel_cck[path], cck, CHANNEL_MAX_NUMBER_2G);
++		memcpy(efu->txpwrlevel_ht40_1s[path], ht40,
++		       CHANNEL_MAX_NUMBER_2G);
++
++		/* The block holds two sets of differences. Which one applies
++		 * depends on the vendor driver, so use the lower value.
++		 */
++		ht40_2s = rtl_h601_diff(wlan + H601_DIFF_HT40_2S, path);
++		memset(efu->txpwr_cckdiff[path], 0, MAX_TX_COUNT);
++		memset(efu->txpwr_ht20diff[path], 0, MAX_TX_COUNT);
++		memset(efu->txpwr_ht40diff[path], 0, MAX_TX_COUNT);
++		memset(efu->txpwr_legacyhtdiff[path], 0, MAX_TX_COUNT);
++		efu->txpwr_ht20diff[path][0] =
++			min(rtl_h601_diff(wlan + H601_DIFF_HT20, path),
++			    rtl_h601_diff(diff + H601_DIFF_20_1S_OFDM, true));
++		efu->txpwr_legacyhtdiff[path][0] =
++			min(rtl_h601_diff(wlan + H601_DIFF_OFDM, path),
++			    rtl_h601_diff(diff + H601_DIFF_20_1S_OFDM, false));
++		efu->txpwr_ht40diff[path][1] =
++			min(ht40_2s,
++			    rtl_h601_diff(diff + H601_DIFF_40_2S_20_2S, true));
++		efu->txpwr_ht20diff[path][1] =
++			min(ht40_2s,
++			    rtl_h601_diff(diff + H601_DIFF_40_2S_20_2S, false));
++	}
++
++	return 0;
++}
++
++static int rtl_h601_parse_5g(struct rtl_efuse *efu, const u8 *wlan)
++{
++	int path, i;
++
++	for (path = 0; path < 2; path++) {
++		const u8 *base = wlan + H601_5G_HT40_1S +
++				 path * H601_5G_NUM_CHAN;
++
++		for (i = 0; i < CHANNEL_MAX_NUMBER_5G; i++)
++			if (!rtl_h601_index_ok(base[channel5g[i] - 1]))
++				return -ERANGE;
++	}
++
++	for (path = 0; path < 2; path++) {
++		const u8 *base = wlan + H601_5G_HT40_1S +
++				 path * H601_5G_NUM_CHAN;
++		const u8 *diff = wlan + path * H601_DIFF_PATH_STEP;
++
++		for (i = 0; i < CHANNEL_MAX_NUMBER_5G; i++)
++			efu->txpwr_5g_bw40base[path][i] =
++				base[channel5g[i] - 1];
++
++		/* 80 MHz: mean of the two 40 MHz halves */
++		for (i = 0; i < CHANNEL_MAX_NUMBER_5G_80M; i++)
++			efu->txpwr_5g_bw80base[path][i] =
++				(base[channel5g_80m[i] - 5] +
++				 base[channel5g_80m[i] + 3]) / 2;
++
++		memset(efu->txpwr_5g_ofdmdiff[path], 0, MAX_TX_COUNT);
++		memset(efu->txpwr_5g_bw20diff[path], 0, MAX_TX_COUNT);
++		memset(efu->txpwr_5g_bw40diff[path], 0, MAX_TX_COUNT);
++		memset(efu->txpwr_5g_bw80diff[path], 0, MAX_TX_COUNT);
++		efu->txpwr_5g_bw20diff[path][0] =
++			rtl_h601_diff(diff + H601_DIFF_5G_20_1S_OFDM, true);
++		efu->txpwr_5g_ofdmdiff[path][0] =
++			rtl_h601_diff(diff + H601_DIFF_5G_20_1S_OFDM, false);
++		efu->txpwr_5g_bw40diff[path][1] =
++			rtl_h601_diff(diff + H601_DIFF_5G_40_2S_20_2S, true);
++		efu->txpwr_5g_bw20diff[path][1] =
++			rtl_h601_diff(diff + H601_DIFF_5G_40_2S_20_2S, false);
++		efu->txpwr_5g_bw80diff[path][0] =
++			rtl_h601_diff(diff + H601_DIFF_5G_80_1S, true);
++		efu->txpwr_5g_bw80diff[path][1] =
++			rtl_h601_diff(diff + H601_DIFF_5G_80_2S, true);
++	}
++
++	return 0;
++}
++
++/* Load TX power and crystal trim for radio @wlan. On failure nothing in the
++ * efuse structure is changed and the caller keeps its defaults.
++ */
++int rtl_load_h601_cal(struct ieee80211_hw *hw, u8 wlan)
++{
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	struct rtl_efuse *rtlefuse = rtl_efuse(rtlpriv);
++	struct device *dev = rtlpriv->io.dev;
++	const struct firmware *fw;
++	const u8 *payload, *cal;
++	u8 sum = 0, xcap;
++	size_t len, i;
++	int err;
++
++	err = firmware_request_nowarn(&fw, H601_FILE, dev);
++	if (err) {
++		dev_info(dev, "no factory calibration (%s), using defaults\n",
++			 H601_FILE);
++		return err;
++	}
++
++	err = -EINVAL;
++	if (fw->size < H601_HDR_LEN || memcmp(fw->data, "H601", 4))
++		goto out;
++
++	len = get_unaligned_be16(fw->data + 4);
++	if (len < H601_WLAN_BASE + (wlan + 1) * H601_WLAN_LEN ||
++	    len > fw->size - H601_HDR_LEN)
++		goto out;
++
++	payload = fw->data + H601_HDR_LEN;
++	for (i = 0; i < len; i++)
++		sum += payload[i];
++	if (sum)
++		goto out;
++
++	cal = payload + H601_WLAN_BASE + wlan * H601_WLAN_LEN;
++	if (wlan)
++		err = rtl_h601_parse_5g(rtlefuse, cal);
++	else
++		err = rtl_h601_parse_2g(rtlefuse, cal);
++	if (err)
++		goto out;
++
++	xcap = cal[H601_XCAP];
++	if (xcap && xcap < 0x3f)
++		rtlefuse->crystalcap = xcap;
++	rtlefuse->h601_cal = true;
++	dev_info(dev, "using factory calibration from %s\n", H601_FILE);
++out:
++	if (err)
++		dev_warn(dev, "%s is not valid (%d), using defaults\n",
++			 H601_FILE, err);
++	release_firmware(fw);
++	return err;
++}
++EXPORT_SYMBOL_GPL(rtl_load_h601_cal);
++
+ static void _rtl_fw_block_write_usb(struct ieee80211_hw *hw, u8 *buffer, u32 size)
+ {
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+--- a/drivers/net/wireless/realtek/rtlwifi/efuse.h
++++ b/drivers/net/wireless/realtek/rtlwifi/efuse.h
+@@ -90,6 +90,7 @@
+ void efuse_power_switch(struct ieee80211_hw *hw, u8 write, u8 pwrstate);
+ int rtl_get_hwinfo(struct ieee80211_hw *hw, struct rtl_priv *rtlpriv,
+ 		   int max_size, u8 *hwinfo, const int *params);
++int rtl_load_h601_cal(struct ieee80211_hw *hw, u8 wlan);
+ void rtl_fill_dummy(u8 *pfwbuf, u32 *pfwlen);
+ void rtl_fw_page_write(struct ieee80211_hw *hw, u32 page, u8 *buffer,
+ 		       u32 size);
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -2222,6 +2222,8 @@
+ 
+ 	rtlefuse->autoload_failflag = true;
+ 	rtlefuse->crystalcap = 0x20;
++	if (!rtl_load_h601_cal(hw, 0))
++		rtlefuse->txpwr_fromeprom = true;
+ }
+ 
+ static void _rtl92ee_hal_customized_behavior(struct ieee80211_hw *hw)
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
+@@ -3137,6 +3137,7 @@
+ 			rtlefuse->eeprom_channelplan = 0x7F;
+ 			rtlefuse->channel_plan = 0x7F;
+ 			rtlefuse->crystalcap = 0x20;
++			rtl_load_h601_cal(hw, 1);
+ 			rtlefuse->apk_thermalmeterignore = true;
+ 			rtlefuse->eeprom_thermalmeter = 0xff;
+ 			rtlefuse->thermalmeter[0] = 0xff;
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/phy.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/phy.c
+@@ -2694,6 +2694,18 @@
+ 		  _rtl8821ae_phy_get_txpower_by_rate(hw, (u8)(!in_24g),
+ 						     path, rate);
+ 
++	/* The factory values are for MCS0-7. The PG table, which is not loaded
++	 * without a valid EFUSE, backs MCS8/9 off by 1 and 2 dB.
++	 */
++	if (rtlefuse->h601_cal && !in_24g) {
++		if (rate == DESC_RATEVHT1SS_MCS8 ||
++		    rate == DESC_RATEVHT2SS_MCS8)
++			powerdiff_byrate = max_t(s8, powerdiff_byrate, 2);
++		else if (rate == DESC_RATEVHT1SS_MCS9 ||
++			 rate == DESC_RATEVHT2SS_MCS9)
++			powerdiff_byrate = max_t(s8, powerdiff_byrate, 4);
++	}
++
+ 	if (rate == DESC_RATEVHT1SS_MCS8 || rate == DESC_RATEVHT1SS_MCS9 ||
+ 	    rate == DESC_RATEVHT2SS_MCS8 || rate == DESC_RATEVHT2SS_MCS9)
+ 		txpower -= powerdiff_byrate;
+--- a/drivers/net/wireless/realtek/rtlwifi/wifi.h
++++ b/drivers/net/wireless/realtek/rtlwifi/wifi.h
+@@ -1863,6 +1863,7 @@
+ 	u8 antenna_div_type;
+ 
+ 	bool txpwr_fromeprom;
++	bool h601_cal;		/* TX power taken from factory flash data */
+ 	u8 eeprom_crystalcap;
+ 	u8 eeprom_tssi[2];
+ 	u8 eeprom_tssi_5g[3][2]; /* for 5GL/5GM/5GH band. */
