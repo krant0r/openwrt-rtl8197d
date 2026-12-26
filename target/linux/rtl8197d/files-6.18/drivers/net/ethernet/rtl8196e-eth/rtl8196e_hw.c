@@ -1185,7 +1185,8 @@ int rtl8196e_hw_l2_add_fwd_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid,
 				 u32 portmask, u32 *row_out, u32 *col_out)
 {
 	static const u8 fid_hash[] = { 0x00, 0x0f, 0xf0, 0xff };
-	u32 row, col, target_col = 0, w0, w1, exp0;
+	u32 row, col, w0, w1, exp0;
+	int target_col = -1;
 	int ret;
 
 	guard(mutex)(&rtl8196e_table_lock);
@@ -1200,15 +1201,16 @@ int rtl8196e_hw_l2_add_fwd_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid,
 	for (col = 0; col < 4; col++) {
 		if (rtl8196e_l2_read_entry((row << 2) | col, &w0, &w1))
 			continue;
-		if (((w1 >> 19) & 0x3) == 0 && !(w1 & BIT(18))) {
-			target_col = col;
-			break;
-		}
 		if (w0 == exp0 && (w1 & 0xff) == mac[0] && (((w1 >> 23) & 0x3) == fid)) {
 			target_col = col;
 			break;
 		}
+		if (target_col < 0 && ((w1 >> 19) & 0x3) == 0 && !(w1 & BIT(18)))
+			target_col = col;
 	}
+	/* Never evict another host or the router's own toCPU entry. */
+	if (target_col < 0)
+		return -ENOSPC;
 
 	w0 = exp0;
 	w1 = (1U << 25) | /* auth */
