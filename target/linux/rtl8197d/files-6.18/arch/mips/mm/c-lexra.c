@@ -227,6 +227,9 @@ static void rlx_flush_cache_page(struct vm_area_struct *vma,
 
 	preempt_disable();
 	rlx_flush_dcache_fast(kaddr, kaddr + PAGE_SIZE);
+	/* New code in the page (ptrace) must not hit old lines */
+	if (vma->vm_flags & VM_EXEC)
+		CCTL_OP(CCTL_ICACHE_FLUSH);
 	preempt_enable();
 }
 
