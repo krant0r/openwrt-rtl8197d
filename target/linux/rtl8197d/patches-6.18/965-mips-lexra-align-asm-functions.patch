@@ -1,0 +1,36 @@
+Lexra RLX5281 can skip instructions after a jump from the end of one page to
+the last two words of another page. The compiler aligns C functions to 16
+bytes to avoid that; do the same for functions written in assembly.
+
+--- a/arch/mips/include/asm/asm.h
++++ b/arch/mips/include/asm/asm.h
+@@ -38,13 +38,19 @@
+ #endif
+ 
+ #ifdef __ASSEMBLER__
++#ifdef CONFIG_CPU_RLX4181
++#define ASM_FUNC_ALIGN	4
++#else
++#define ASM_FUNC_ALIGN	2
++#endif
++
+ /*
+  * LEAF - declare leaf routine
+  */
+ #define LEAF(symbol)					\
+ 		CFI_SECTIONS;				\
+ 		.globl	symbol;				\
+-		.align	2;				\
++		.align	ASM_FUNC_ALIGN;			\
+ 		.type	symbol, @function;		\
+ 		.ent	symbol, 0;			\
+ symbol:		.frame	sp, 0, ra;			\
+@@ -57,7 +63,7 @@
+ #define NESTED(symbol, framesize, rpc)			\
+ 		CFI_SECTIONS;				\
+ 		.globl	symbol;				\
+-		.align	2;				\
++		.align	ASM_FUNC_ALIGN;			\
+ 		.type	symbol, @function;		\
+ 		.ent	symbol, 0;			\
+ symbol:		.frame	sp, framesize, rpc;		\
