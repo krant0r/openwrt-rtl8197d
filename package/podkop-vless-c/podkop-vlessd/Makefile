@@ -3,7 +3,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=podkop-vlessd
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=podkop-lexra
@@ -27,6 +27,7 @@ define Package/podkop-vlessd/description
   (64 MiB RAM, 16 MiB SPI-NOR flash, no hardware AES). Implements TLS 1.3 + XTLS-REALITY,
   xtls-rprx-vision direct raw TCP splice, podkop-engine-style FakeIP DNS (198.18.0.0/15),
   TPROXY, SOCKS5/HTTP CONNECT, and Clash-API subset for luci-app-podkop in ~60 KiB.
+  Server certificates are not verified: without REALITY the link needs allowInsecure=1.
 endef
 
 define Package/podkop-vlessd/conffiles
@@ -43,6 +44,7 @@ define Build/Compile
 	$(TARGET_CC) $(TARGET_CFLAGS) -Os -fno-plt -flto -ffunction-sections -fdata-sections \
 		-Wall -Wextra -Werror -std=c11 \
 		$(PKG_BUILD_DIR)/src/crypto.c \
+		$(PKG_BUILD_DIR)/src/mlkem.c \
 		$(PKG_BUILD_DIR)/src/tls_reality.c \
 		$(PKG_BUILD_DIR)/src/vless.c \
 		$(PKG_BUILD_DIR)/src/dns.c \

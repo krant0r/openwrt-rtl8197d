@@ -23,6 +23,7 @@ typedef struct {
 
     char clash_ip[64];
     uint16_t clash_port;
+    char clash_secret[128];
 
     uint32_t outbound_mark;
 

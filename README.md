@@ -23,8 +23,13 @@ The base OpenWrt commit is `b5d9aadbded572a880250b823718d247c4238c0a` (OpenWrt 2
 - `kmod-rtl8196e-dsa` is built into the images and autoloaded. The same module is also published as a separate `.apk`.
 - ASIC hardware NAT. Measured forwarding is about 95–97 Mbit/s with CPU load under 3%.
 - Mainline `mac80211` / `rtlwifi` support, including RTL8192EE fixes for big-endian MIPS and AP mode.
-- Optional `podkop-vlessd`: a C11 VLESS client, plus the LuCI application from the podkop packages. It is not part of the default image.
-- Factory images for stock Beeline firmware, for the D-Link DIR-815/AC bootloader variant of Smart Box One, and Realtek `cs6c` images. `sysupgrade` images are included for both devices.
+- Optional `podkop-vlessd`: a C11 VLESS client, plus the LuCI application from the podkop packages. It is not part of the default image. Limits of this client:
+  - TCP only, over TLS or REALITY. UDP to the listed addresses is rejected, not proxied.
+  - It does not verify certificates. Without REALITY the link must have `allowInsecure=1`, and then anybody on the path can pose as the server. Prefer REALITY.
+  - Plain UDP DNS upstream only (`dns_type` `udp`), no DoH or DoT.
+  - One proxy section. Exclusion and block sections, `routing_excluded_ips`, WebSocket and gRPC are refused with a message in the log. `urltest` uses the first server.
+  - The cryptography is its own code. It passes public test vectors but has had no independent audit and is not hardened against cache timing.
+- Factory images for stock Beeline firmware, for the D-Link DIR-815/AC bootloader variant of Smart Box One, and Realtek `cs6c` images for the N300. `sysupgrade` images are included for both devices.
 
 ## Repository layout
 
@@ -84,7 +89,6 @@ Published files:
 - [Smart Box One sysupgrade](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-sysupgrade.bin)
 - [Smart Box One factory, stock Beeline](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-factory-beeline.img)
 - [Smart Box One factory, D-Link DIR-815/AC](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-factory-dir815ac.bin)
-- [Smart Box One factory, cs6c](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-factory-cs6c.bin)
 - [Smart Box N300 sysupgrade](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-n300-squashfs-sysupgrade.bin)
 - [Smart Box N300 factory, cs6c](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-n300-squashfs-factory-cs6c.bin)
 
@@ -114,7 +118,7 @@ binary
 put openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-n300-squashfs-factory-cs6c.bin
 ```
 
-Use the Smart Box One `factory-cs6c.bin` for that device.
+Only for the N300. Do not flash a `cs6c` image to the Smart Box One: it is written from 0x10000, over the calibration data and settings of the D-Link layout or over the Sercomm bootloader.
 
 4. Wait for the flash write and reboot. The default LAN address is `192.168.1.1`.
 
