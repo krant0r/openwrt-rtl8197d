@@ -804,10 +804,23 @@ static int rtl8196e_hw_reprogram_locked(struct rtl8196e_priv *priv)
 		rtl8196e_hw_start(&priv->hw);
 		return 0;
 	}
-	ret = rtl8196e_hw_vlan_setup(&priv->hw, 0, priv->vlan_id, 0,
-				     priv->portmask | rtl8196e_cpu_port_mask,
-				     priv->iface.untag_ports,
-				     priv->portmask | rtl8196e_cpu_port_mask);
+	if (priv->dsa_of_mode) {
+		/*
+		 * The switch driver is a module and is not bound (yet). eth0
+		 * spans WAN and LAN here, so give each port a VLAN shared with
+		 * the CPU only, or the ASIC would switch between them.
+		 */
+		for (port = 0, ret = 0; !ret && port < RTL8196E_NUM_PHY_PORTS; port++)
+			ret = rtl8196e_hw_vlan_setup(&priv->hw, port, 4090 + port, 0,
+						     BIT(port) | rtl8196e_cpu_port_mask,
+						     BIT(port) | rtl8196e_cpu_port_mask,
+						     BIT(port));
+	} else {
+		ret = rtl8196e_hw_vlan_setup(&priv->hw, 0, priv->vlan_id, 0,
+					     priv->portmask | rtl8196e_cpu_port_mask,
+					     priv->iface.untag_ports,
+					     priv->portmask | rtl8196e_cpu_port_mask);
+	}
 	if (!ret && wan)
 		ret = rtl8196e_hw_vlan_setup(&priv->hw, 1, wan_iface->vlan_id, 1,
 					     wan_ports | rtl8196e_cpu_port_mask,
@@ -827,6 +840,9 @@ static int rtl8196e_hw_reprogram_locked(struct rtl8196e_priv *priv)
 		return ret;
 	}
 	rtl8196e_hw_l2_setup(&priv->hw);
+	if (priv->dsa_of_mode)
+		/* Do not let a tag select another port's VLAN. */
+		rtl8196e_writel(rtl8196e_readl(VCR0) | EN_1QTAGVIDIGNORE, VCR0);
 	ret = rtl8196e_l2_to_cpu(priv, ndev->dev_addr, 0, priv->portmask);
 	if (!ret && wan)
 		ret = rtl8196e_l2_to_cpu(priv, wan->dev_addr, 1, wan_ports);
