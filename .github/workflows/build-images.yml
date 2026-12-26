@@ -56,7 +56,8 @@ jobs:
           # The build makes its own key pair, so keep the author's key separately:
           # without it apk rejects the author's package feed.
           install -Dm644 public-key.pem "$OPENWRT_DIR/files/etc/apk/keys/rtl8197d-feed.pem"
-          grep -vE '^CONFIG_PACKAGE_[^=]+=m$|smartbox-n300' configs/smartbox-images.config > "$OPENWRT_DIR/.config"
+          # The Smart Box One has no RTL8192CE and RTL8192DE, their modules only take memory
+          grep -vE '^CONFIG_PACKAGE_[^=]+=m$|smartbox-n300|kmod-rtl8192[cd]|rtl8192[cd]e-firmware' configs/smartbox-images.config > "$OPENWRT_DIR/.config"
           cat configs/github-build.packages >> "$OPENWRT_DIR/.config"
           make -C "$OPENWRT_DIR" defconfig
           # Without it hostapd refuses every VHT mode
