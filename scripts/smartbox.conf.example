@@ -1,0 +1,13 @@
+# Copy to smartbox.conf next to smartbox-flash.py and remove the # where needed.
+# Used by "cal", "mac" and "full-dlink". Options on the command line win.
+
+# LAN address. WAN gets +1, Wi-Fi +2 and +3. Default: the one in the dump
+#mac = 00:11:22:33:44:55
+
+# TX power index, antenna A,B, 20-63, one step is 0.5 dB. Default: as in the dump
+#power_2g = 40,40
+#power_5g = 32,30
+
+# Crystal trim, 1-62. Default: as in the dump
+#xtal_2g = 32
+#xtal_5g = 32

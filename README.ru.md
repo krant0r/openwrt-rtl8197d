@@ -84,6 +84,8 @@ scripts/build.sh
 
 ## Прошивка
 
+Для сборок этого форка: [Smart Box One: прошивка, загрузчики, MAC и калибровка](docs/smartbox-one.ru.md).
+
 Опубликованные файлы:
 
 - [Smart Box One sysupgrade](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-sysupgrade.bin)
