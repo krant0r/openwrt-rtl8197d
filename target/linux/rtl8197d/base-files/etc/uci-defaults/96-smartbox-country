@@ -1,0 +1,18 @@
+#!/bin/sh
+# Add the country to a Wi-Fi configuration kept from an older build. A country
+# that the user has chosen stays.
+
+. /lib/functions.sh
+
+[ "$(board_name)" = "beeline,smartbox-one" ] || exit 0
+
+fix_radio() {
+	local country
+
+	config_get country "$1" country
+	[ -n "$country" ] || uci set "wireless.$1.country=RU"
+}
+config_load wireless
+config_foreach fix_radio wifi-device
+uci commit wireless
+exit 0

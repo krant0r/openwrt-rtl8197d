@@ -1,0 +1,13 @@
+#!/bin/sh
+# The router was made for Russia: use its Wi-Fi channels and power limits.
+
+. /lib/functions/uci-defaults.sh
+. /lib/functions/system.sh
+
+[ "$(board_name)" = "beeline,smartbox-one" ] || exit 0
+
+board_config_update
+ucidef_set_country "RU"
+board_config_flush
+
+exit 0
