@@ -1344,8 +1344,9 @@ sing_box_save_config() {
 sing_box_config_check() {
     local config_path="$1"
 
-    if ! sing-box -c "$config_path" check > /dev/null 2>&1; then
-        log "Sing-box configuration $config_path is invalid. Aborted." "fatal"
+    local reason
+    if ! reason="$(sing-box -c "$config_path" check 2>&1)"; then
+        log "Sing-box configuration $config_path is invalid: $(echo "$reason" | tail -n 2 | tr '\n' ' ')Aborted." "fatal"
         exit 1
     fi
 }
@@ -2295,7 +2296,7 @@ check_sing_box() {
     fi
 
     # Check if process is running
-    if pgrep "sing-box" > /dev/null 2>&1; then
+    if pgrep "sing-box|podkop-vlessd" > /dev/null 2>&1; then
         sing_box_process_running=1
     fi
 
@@ -2307,7 +2308,7 @@ check_sing_box() {
         port_53_ok=1
     fi
 
-    if netstat -ln 2> /dev/null | grep -q "127.0.0.1:1602"; then
+    if netstat -ln 2> /dev/null | grep -qE "(127\.0\.0\.1|0\.0\.0\.0):1602"; then
         port_1602_ok=1
     fi
 
