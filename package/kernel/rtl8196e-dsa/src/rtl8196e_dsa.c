@@ -34,6 +34,7 @@
 
 #define RTL8196E_DSA_NUM_PORTS		6 /* 0..4 user PHYs, 5 CPU */
 #define RTL8196E_DSA_CPU_PORT		5
+#define RTL8196E_DSA_PHY_PORTS		0x1fU /* port mask, also the VCR0 ingress filter bits */
 #define RTL8196E_DSA_STANDALONE_VID(p)	(4090 + (p)) /* 4090..4094 */
 #define RTL8196E_DSA_MAX_BRIDGES	3 /* bridge numbers 1..3 */
 #define RTL8196E_DSA_BRIDGE_VID(n)	(4089 - ((n) & 0x7)) /* 4086..4088 */
@@ -87,7 +88,6 @@ struct rtl8196e_dsa_priv {
 	bool vlan_filtering[RTL8196E_NUM_PHY_PORTS];
 	u16 port_sw_pvid[RTL8196E_NUM_PHY_PORTS];
 	u16 port_hw_pvid[RTL8196E_NUM_PHY_PORTS];
-	bool port_ingress_filter[RTL8196E_NUM_PHY_PORTS];
 	u8 stp_state[RTL8196E_NUM_PHY_PORTS];
 	bool port_enabled[RTL8196E_NUM_PHY_PORTS];
 
@@ -230,7 +230,8 @@ static int rtl8196e_dsa_sync_vlans_locked(struct rtl8196e_dsa_priv *priv,
 	unsigned int count = 0;
 	unsigned int br_vlan_idx = 0;
 	u16 new_pvid[RTL8196E_NUM_PHY_PORTS] = { 0 };
-	bool new_ifilt[RTL8196E_NUM_PHY_PORTS] = { false };
+	bool vlan_aware = false;
+	u32 vcr0;
 	u8 br_seen_mask = 0;
 	unsigned int i;
 	int p;
@@ -251,7 +252,6 @@ static int rtl8196e_dsa_sync_vlans_locked(struct rtl8196e_dsa_priv *priv,
 			count++;
 
 			new_pvid[p] = RTL8196E_DSA_STANDALONE_VID(p);
-			new_ifilt[p] = false;
 		}
 	}
 
@@ -291,10 +291,8 @@ static int rtl8196e_dsa_sync_vlans_locked(struct rtl8196e_dsa_priv *priv,
 		count++;
 
 		for (q = 0; q < RTL8196E_NUM_PHY_PORTS; q++) {
-			if (bmask & BIT(q)) {
+			if (bmask & BIT(q))
 				new_pvid[q] = bvid;
-				new_ifilt[q] = false;
-			}
 		}
 	}
 
@@ -348,6 +346,7 @@ static int rtl8196e_dsa_sync_vlans_locked(struct rtl8196e_dsa_priv *priv,
 			return -ENOSPC;
 		}
 
+		vlan_aware = true;
 		plan[count].vid = sv->vid;
 		if (has_bridge_port) {
 			plan[count].fid = 1 + (br_vlan_idx % 3);
@@ -361,14 +360,27 @@ static int rtl8196e_dsa_sync_vlans_locked(struct rtl8196e_dsa_priv *priv,
 		count++;
 	}
 
-	/* 4. PVID & Ingress filter for VLAN-filtering bridge ports */
+	/* 4. PVID for VLAN-filtering bridge ports */
 	for (p = 0; p < RTL8196E_NUM_PHY_PORTS; p++) {
 		if (priv->in_bridge[p] && priv->vlan_filtering[p]) {
-			new_ifilt[p] = true;
+			vlan_aware = true;
 			new_pvid[p] = priv->port_sw_pvid[p] ?
 				      priv->port_sw_pvid[p] : RTL8196E_DSA_DROP_PVID;
 		}
 	}
+
+	/*
+	 * An 802.1Q tag selects the VLAN, so without a check a host on wan could
+	 * send a frame tagged with the VID of a LAN bridge and enter the LAN.
+	 * While no 802.1Q VLAN is configured the ASIC ignores the VID of tagged
+	 * frames and uses the PVID; otherwise ingress filtering is on for all
+	 * ports, including standalone ones and those of VLAN-unaware bridges.
+	 * The new protection is set before the tables change, the old one is
+	 * lifted after.
+	 */
+	vcr0 = rtl8196e_hw_read_reg(VCR0);
+	vcr0 |= vlan_aware ? RTL8196E_DSA_PHY_PORTS : EN_1QTAGVIDIGNORE;
+	rtl8196e_hw_write_reg(VCR0, vcr0);
 
 	/* Commit to ASIC */
 	for (i = 0; i < count; i++) {
@@ -386,10 +398,11 @@ static int rtl8196e_dsa_sync_vlans_locked(struct rtl8196e_dsa_priv *priv,
 
 	for (p = 0; p < RTL8196E_NUM_PHY_PORTS; p++) {
 		priv->port_hw_pvid[p] = new_pvid[p];
-		priv->port_ingress_filter[p] = new_ifilt[p];
 		rtl8196e_hw_set_pvid(p, new_pvid[p]);
-		rtl8196e_hw_set_ingress_filter(p, new_ifilt[p]);
 	}
+
+	vcr0 &= ~(vlan_aware ? EN_1QTAGVIDIGNORE : RTL8196E_DSA_PHY_PORTS);
+	rtl8196e_hw_write_reg(VCR0, vcr0);
 
 	rtl8196e_dsa_program_host_macs_locked(priv);
 	return 0;
@@ -637,6 +650,10 @@ static int rtl8196e_dsa_setup(struct dsa_switch *ds)
 	 * 1..3; a fourth one gets -EOPNOTSUPP and is bridged in software.
 	 */
 	ds->max_num_bridges = RTL8196E_DSA_MAX_BRIDGES + 1;
+	/* Ingress filtering applies to standalone ports too, so 8021q uppers
+	 * such as wan.20 need their VID in the VLAN table.
+	 */
+	ds->needs_standalone_vlan_filtering = true;
 
 	mutex_lock(&priv->lock);
 	for (p = 0; p < RTL8196E_NUM_PHY_PORTS; p++) {
@@ -799,8 +816,19 @@ static int rtl8196e_dsa_port_vlan_add(struct dsa_switch *ds, int port,
 
 	if (dsa_is_cpu_port(ds, port))
 		return 0;
-	if (port >= RTL8196E_NUM_PHY_PORTS || vlan->vid == 0 || vlan->vid >= 4095)
+	/* VID 0 (priority tag) is added by 8021q for every port that is up; such
+	 * frames belong to the PVID already.
+	 */
+	if (vlan->vid == 0)
+		return 0;
+	if (port >= RTL8196E_NUM_PHY_PORTS || vlan->vid >= 4095)
 		return -EINVAL;
+	if (vlan->vid >= RTL8196E_DSA_RSVD_VID_BASE) {
+		if (extack)
+			NL_SET_ERR_MSG_MOD(extack,
+					   "VIDs 4086-4094 are reserved by the driver");
+		return -EINVAL;
+	}
 
 	mutex_lock(&priv->lock);
 	for (i = 0; i < RTL8196E_DSA_MAX_SW_VLANS; i++) {

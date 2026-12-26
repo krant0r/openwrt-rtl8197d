@@ -100,6 +100,7 @@ static inline u32 rtl8196e_readl(u32 reg)
 #define PLITIMR    (0x20 + ALE_BASE)
 
 #define EN_ALL_PORT_VLAN_INGRESS_FILTER (0x1ff << 0)
+#define EN_1QTAGVIDIGNORE (1U << 31) /* classify tagged frames by PVID */
 
 /* Output queue control */
 #define OQNCR_BASE (SWCORE_BASE + 0x4700)
