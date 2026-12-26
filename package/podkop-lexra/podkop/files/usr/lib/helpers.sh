@@ -270,7 +270,7 @@ migration_rename_config_key() {
     fi
 }
 
-# Download URL to file
+# Download URL to file. Returns 1 and leaves no file if every attempt fails
 download_to_file() {
     local url="$1"
     local filepath="$2"
@@ -280,14 +280,17 @@ download_to_file() {
 
     for attempt in $(seq 1 "$retries"); do
         if [ -n "$http_proxy_address" ]; then
-            http_proxy="http://$http_proxy_address" https_proxy="http://$http_proxy_address" wget -O "$filepath" "$url" && break
+            http_proxy="http://$http_proxy_address" https_proxy="http://$http_proxy_address" wget -O "$filepath" "$url" && return 0
         else
-            wget -O "$filepath" "$url" && break
+            wget -O "$filepath" "$url" && return 0
         fi
 
         log "Attempt $attempt/$retries to download $url failed" "warn"
         sleep "$wait"
     done
+
+    rm -f "$filepath"
+    return 1
 }
 
 # Converts Windows-style line endings (CRLF) to Unix-style (LF)
