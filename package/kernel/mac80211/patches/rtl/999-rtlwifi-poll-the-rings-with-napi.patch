@@ -1,13 +1,17 @@
 rtlwifi: pci: poll the rings with NAPI
 
 The driver did all receive and transmit work in the interrupt handler. While
-forwarding 1100 packets per second from one radio to the other, the two chips
-of a Beeline Smart Box One (RTL8197D, 660 MHz) raised 9400 interrupts per
+forwarding 1300 packets per second from one radio to the other, the two chips
+of a Beeline Smart Box One (RTL8197D, 660 MHz) raised 6300 interrupts per
 second, and the CPU did little else.
 
-Do this work in NAPI. The interrupts for the data rings stay off until the
-rings are empty, and frames reach mac80211 with ieee80211_rx_napi(), so GRO
-can merge them. Beacon and management interrupts are handled as before.
+Do this work in NAPI. The interrupts for the rings stay off until the rings
+are empty, and frames reach mac80211 with ieee80211_rx_napi(), so GRO can
+merge them. Sent frames are reported from the poll as well, not through a
+tasklet. Beacon interrupts are handled as before.
+
+A download from the Internet to a 5 GHz client went from 1.5 to 6.8 MB/s,
+at 5100 packets and 240 interrupts per second.
 
 The interrupt handler of RTL8821AE and RTL8812AE cleared all causes when it
 switched the interrupts on again. A frame that came in just before would now
@@ -18,7 +22,32 @@ receive buffers. Do that once for a group of frames.
 
 --- a/drivers/net/wireless/realtek/rtlwifi/pci.c
 +++ b/drivers/net/wireless/realtek/rtlwifi/pci.c
-@@ -645,7 +645,8 @@
+@@ -460,7 +460,11 @@
+ 	}
+ }
+ 
+-static void _rtl_pci_tx_isr(struct ieee80211_hw *hw, int prio)
++/* Frames that mac80211 has to be told about go to @done, if there is one: that
++ * can send further frames, so it must wait until the lock is released.
++ */
++static void _rtl_pci_tx_isr(struct ieee80211_hw *hw, int prio,
++			    struct sk_buff_head *done)
+ {
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+ 	struct rtl_pci *rtlpci = rtl_pcidev(rtl_pcipriv(hw));
+@@ -545,7 +549,10 @@
+ 			ieee80211_tx_info_clear_status(info);
+ 			info->flags |= IEEE80211_TX_STAT_ACK;
+ 			/*info->status.rates[0].count = 1; */
+-			ieee80211_tx_status_irqsafe(hw, skb);
++			if (done)
++				__skb_queue_tail(done, skb);
++			else
++				ieee80211_tx_status_irqsafe(hw, skb);
+ 		} else {
+ 			rtl_tx_ackqueue(hw, skb);
+ 		}
+@@ -645,7 +652,8 @@
  	if (unlikely(!rtl_action_proc(hw, skb, false)))
  		dev_kfree_skb_any(skb);
  	else
@@ -28,7 +57,7 @@ receive buffers. Do that once for a group of frames.
  }
  
  /*hsisr interrupt handler*/
-@@ -659,13 +660,13 @@
+@@ -659,13 +667,13 @@
  		       rtlpci->sys_irq_mask);
  }
  
@@ -44,7 +73,7 @@ receive buffers. Do that once for a group of frames.
  	u8 own;
  	u8 tmp_one;
  	bool unicast = false;
-@@ -677,7 +678,7 @@
+@@ -677,7 +685,7 @@
  	};
  
  	/*RX NORMAL PKT */
@@ -53,7 +82,7 @@ receive buffers. Do that once for a group of frames.
  		struct ieee80211_hdr *hdr;
  		u32 reserve;
  		__le16 fc;
-@@ -699,7 +700,7 @@
+@@ -699,7 +707,7 @@
  				rtlpriv->cfg->ops->rx_desc_buff_remained_cnt(hw,
  								      hw_queue);
  			if (rx_remained_cnt == 0)
@@ -62,7 +91,7 @@ receive buffers. Do that once for a group of frames.
  			buffer_desc = &rtlpci->rx_ring[rxring_idx].buffer_desc[
  				rtlpci->rx_ring[rxring_idx].idx];
  			pdesc = (struct rtl_rx_desc *)skb->data;
-@@ -711,7 +712,7 @@
+@@ -711,7 +719,7 @@
  							      false,
  							      HW_DESC_OWN);
  			if (own) /* wait data to be filled by hardware */
@@ -71,7 +100,7 @@ receive buffers. Do that once for a group of frames.
  		}
  
  		/* The buffer is filled. Descriptor, PHY status and the 802.11
-@@ -819,13 +820,19 @@
+@@ -819,13 +827,19 @@
  				rtlpci->rxringcount;
  			if (rx_remained_cnt)
  				rx_remained_cnt--;
@@ -96,7 +125,7 @@ receive buffers. Do that once for a group of frames.
  		} else {
  			_rtl_pci_arm_rxdesc(hw, skb, (u8 *)pdesc);
  			if (rtlpci->rx_ring[rxring_idx].idx ==
-@@ -839,6 +846,8 @@
+@@ -839,6 +853,8 @@
  				(rtlpci->rx_ring[rxring_idx].idx + 1) %
  				rtlpci->rxringcount;
  	}
@@ -105,7 +134,7 @@ receive buffers. Do that once for a group of frames.
  }
  
  /* A chip that hangs with its INTx asserted, or whose registers read 0, cannot
-@@ -856,6 +865,36 @@
+@@ -856,6 +872,37 @@
  	       pci_name(rtlpci->pdev));
  }
  
@@ -114,7 +143,8 @@ receive buffers. Do that once for a group of frames.
 +	const u32 *maps = rtlpriv->cfg->maps;
 +
 +	return maps[RTL_IMR_ROK] | maps[RTL_IMR_RDU] | maps[RTL_IMR_BKDOK] |
-+	       maps[RTL_IMR_BEDOK] | maps[RTL_IMR_VIDOK] | maps[RTL_IMR_VODOK];
++	       maps[RTL_IMR_BEDOK] | maps[RTL_IMR_VIDOK] | maps[RTL_IMR_VODOK] |
++	       maps[RTL_IMR_MGNTDOK] | maps[RTL_IMR_HIGHDOK];
 +}
 +
 +/* While NAPI polls the rings, an interrupt for them is of no use. The causes
@@ -142,10 +172,22 @@ receive buffers. Do that once for a group of frames.
  static irqreturn_t _rtl_pci_interrupt(int irq, void *dev_id)
  {
  	struct ieee80211_hw *hw = dev_id;
-@@ -946,38 +985,6 @@
- 		_rtl_pci_tx_isr(hw, HIGH_QUEUE);
- 	}
+@@ -934,57 +981,13 @@
+ 	if (unlikely(intvec.intb & rtlpriv->cfg->maps[RTL_IMR_TXFOVW]))
+ 		rtl_dbg(rtlpriv, COMP_ERR, DBG_WARNING, "IMR_TXFOVW!\n");
  
+-	if (intvec.inta & rtlpriv->cfg->maps[RTL_IMR_MGNTDOK]) {
+-		rtl_dbg(rtlpriv, COMP_INTR, DBG_TRACE,
+-			"Manage ok interrupt!\n");
+-		_rtl_pci_tx_isr(hw, MGNT_QUEUE);
+-	}
+-
+-	if (intvec.inta & rtlpriv->cfg->maps[RTL_IMR_HIGHDOK]) {
+-		rtl_dbg(rtlpriv, COMP_INTR, DBG_TRACE,
+-			"HIGH_QUEUE ok interrupt!\n");
+-		_rtl_pci_tx_isr(hw, HIGH_QUEUE);
+-	}
+-
 -	if (intvec.inta & rtlpriv->cfg->maps[RTL_IMR_BKDOK]) {
 -		rtlpriv->link_info.num_tx_inperiod++;
 -
@@ -181,7 +223,20 @@ receive buffers. Do that once for a group of frames.
  	if (rtlhal->hw_type == HARDWARE_TYPE_RTL8822BE) {
  		if (intvec.intd & rtlpriv->cfg->maps[RTL_IMR_H2CDOK]) {
  			rtlpriv->link_info.num_tx_inperiod++;
-@@ -998,21 +1005,11 @@
+ 
+ 			rtl_dbg(rtlpriv, COMP_INTR, DBG_TRACE,
+ 				"H2C TX OK interrupt!\n");
+-			_rtl_pci_tx_isr(hw, H2C_QUEUE);
++			_rtl_pci_tx_isr(hw, H2C_QUEUE, NULL);
+ 		}
+ 	}
+ 
+@@ -994,25 +997,15 @@
+ 
+ 			rtl_dbg(rtlpriv, COMP_INTR, DBG_TRACE,
+ 				"CMD TX OK interrupt!\n");
+-			_rtl_pci_tx_isr(hw, TXCMD_QUEUE);
++			_rtl_pci_tx_isr(hw, TXCMD_QUEUE, NULL);
  		}
  	}
  
@@ -200,7 +255,7 @@ receive buffers. Do that once for a group of frames.
 -	if (unlikely(intvec.intb & rtlpriv->cfg->maps[RTL_IMR_RXFOVW])) {
 -		rtl_dbg(rtlpriv, COMP_ERR, DBG_WARNING, "rx overflow !\n");
 -		_rtl_pci_rx_interrupt(hw);
-+	/*<3> Rx and Tx of data frames */
++	/*<3> Rx, and Tx of data and management frames */
 +	if ((intvec.inta & rtl_pci_poll_mask(rtlpriv)) ||
 +	    (intvec.intb & rtlpriv->cfg->maps[RTL_IMR_RXFOVW])) {
 +		rtlpci->polling = true;
@@ -208,7 +263,7 @@ receive buffers. Do that once for a group of frames.
  	}
  
  	/*<4> fw related*/
-@@ -1045,11 +1042,47 @@
+@@ -1045,11 +1038,55 @@
  		tasklet_schedule(&rtlpriv->works.irq_tasklet);
  
  done:
@@ -220,13 +275,18 @@ receive buffers. Do that once for a group of frames.
  
 +static int rtl_pci_poll(struct napi_struct *napi, int budget)
 +{
-+	static const u8 queues[] = { BK_QUEUE, BE_QUEUE, VI_QUEUE, VO_QUEUE };
++	static const u8 queues[] = {
++		MGNT_QUEUE, HIGH_QUEUE, BK_QUEUE, BE_QUEUE, VI_QUEUE, VO_QUEUE
++	};
 +	struct rtl_pci *rtlpci = container_of(napi, struct rtl_pci, napi);
 +	struct ieee80211_hw *hw = pci_get_drvdata(rtlpci->pdev);
 +	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	struct sk_buff_head sent;
++	struct sk_buff *skb;
 +	unsigned long flags;
 +	int i, done;
 +
++	__skb_queue_head_init(&sent);
 +	spin_lock_irqsave(&rtlpriv->locks.irq_th_lock, flags);
 +	for (i = 0; i < ARRAY_SIZE(queues) && rtlpci->irq_enabled; i++) {
 +		struct sk_buff_head *queue = &rtlpci->tx_ring[queues[i]].queue;
@@ -234,11 +294,14 @@ receive buffers. Do that once for a group of frames.
 +
 +		if (!len)
 +			continue;
-+		_rtl_pci_tx_isr(hw, queues[i]);
-+		if (skb_queue_len(queue) != len)
++		_rtl_pci_tx_isr(hw, queues[i], &sent);
++		if (skb_queue_len(queue) != len && queues[i] <= VO_QUEUE)
 +			rtlpriv->link_info.num_tx_inperiod++;
 +	}
 +	spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
++
++	while ((skb = __skb_dequeue(&sent)))
++		ieee80211_tx_status_skb(hw, skb);
 +
 +	/* The chip may have been stopped since the interrupt. */
 +	done = READ_ONCE(rtlpci->irq_enabled) ? _rtl_pci_rx(hw, budget) : 0;
@@ -257,7 +320,7 @@ receive buffers. Do that once for a group of frames.
  static void _rtl_pci_irq_tasklet(struct tasklet_struct *t)
  {
  	struct rtl_priv *rtlpriv = from_tasklet(rtlpriv, t, works.irq_tasklet);
-@@ -1503,6 +1536,11 @@
+@@ -1503,6 +1540,11 @@
  	unsigned long flags;
  	u8 tmp_one = 1;
  	u32 bufferaddress;
@@ -269,7 +332,7 @@ receive buffers. Do that once for a group of frames.
  	/* rxring_idx 0:RX_MPDU_QUEUE */
  	/* rxring_idx 1:RX_CMD_QUEUE */
  	for (rxring_idx = 0; rxring_idx < rtlpci->rxqueuecount; rxring_idx++) {
-@@ -1589,6 +1627,7 @@
+@@ -1589,6 +1631,7 @@
  	}
  	spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
  
@@ -277,7 +340,7 @@ receive buffers. Do that once for a group of frames.
  	ieee80211_wake_queues(hw);
  
  	return 0;
-@@ -1801,9 +1840,13 @@
+@@ -1801,9 +1844,13 @@
  	struct rtl_priv *rtlpriv = rtl_priv(hw);
  	struct rtl_pci *rtlpci = rtl_pcidev(rtl_pcipriv(hw));
  
@@ -292,7 +355,7 @@ receive buffers. Do that once for a group of frames.
  	tasklet_kill(&rtlpriv->works.irq_tasklet);
  	tasklet_kill(&rtlpriv->works.irq_prepare_bcn_tasklet);
  	cancel_work_sync(&rtlpriv->works.lps_change_work);
-@@ -1811,16 +1854,25 @@
+@@ -1811,16 +1858,25 @@
  
  static int rtl_pci_init(struct ieee80211_hw *hw, struct pci_dev *pdev)
  {
@@ -318,7 +381,7 @@ receive buffers. Do that once for a group of frames.
  	return 0;
  }
  
-@@ -1901,6 +1953,7 @@
+@@ -1901,6 +1957,7 @@
  
  	rtlpci->driver_is_goingto_unload = true;
  	rtlpriv->cfg->ops->disable_interrupt(hw);
