@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "crypto.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <string.h>
 #include <unistd.h>
@@ -38,10 +39,12 @@ int csprng_bytes(uint8_t *buf, size_t len) {
     while (off < len) {
         ssize_t n = getrandom(buf + off, len - off, 0);
         if (n > 0) { off += (size_t)n; continue; }
+        if (n < 0 && errno == EINTR) continue;
         int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
         if (fd < 0) return -1;
         while (off < len) {
             ssize_t r = read(fd, buf + off, len - off);
+            if (r < 0 && errno == EINTR) continue;
             if (r <= 0) { close(fd); return -1; }
             off += (size_t)r;
         }
