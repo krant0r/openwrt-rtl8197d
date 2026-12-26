@@ -379,7 +379,12 @@ static void rtl_asic_clear_all_tables(void)
 		rtl8196e_hw_table_write(RTL8196E_TBL_L4_NAPT, i, zero, 3);
 }
 
-/* ---- Resource managers (caller holds hwnat->lock) ---- */
+/*
+ * ---- Resource managers (caller holds hwnat->lock) ----
+ *
+ * A write that reports an error may still have reached the table, so a new
+ * entry is cleared again when its write fails.
+ */
 
 static int rtl_resolve_l2(struct rtl8196e_hwnat *hwnat, const u8 *mac,
 			  u8 fid, u32 *row_out, u32 *col_out)
@@ -420,8 +425,10 @@ static int rtl_netif_get(struct rtl8196e_hwnat *hwnat, enum rtl_netif_role role,
 	if (mtu < 576)
 		mtu = 1500;
 	ret = rtl8196e_hw_netif_write(role, mac, vid, mtu, true);
-	if (ret)
+	if (ret) {
+		rtl8196e_hw_netif_clear(role);
 		return ret;
+	}
 
 	slot->refcnt = 1;
 	slot->vid = vid;
@@ -465,8 +472,10 @@ static int rtl_extip_get(struct rtl8196e_hwnat *hwnat, u32 ext_ip)
 		return -ENOSPC;
 
 	ret = rtl_asic_write_extip(free_idx, true, ext_ip);
-	if (ret)
+	if (ret) {
+		rtl_asic_write_extip(free_idx, false, 0);
 		return ret;
+	}
 
 	hwnat->extips[free_idx].used = true;
 	hwnat->extips[free_idx].refcnt = 1;
@@ -495,6 +504,16 @@ static int rtl_nh_write(const struct rtl_nexthop *nh)
 	return ret;
 }
 
+static void rtl_nh_clear(void)
+{
+	int i;
+
+	/* The route goes first, it must never point to a cleared next hop. */
+	rtl_asic_write_default_route(false);
+	for (i = 0; i < RTL_NEXTHOP_NUM; i++)
+		rtl_asic_write_nexthop(i, false, 0, 0, 0, 0);
+}
+
 /*
  * Returns -EOPNOTSUPP while flows to another next hop are active, for example
  * to a host in the WAN subnet. That flow stays in software.
@@ -519,8 +538,10 @@ static int rtl_nh_get(struct rtl8196e_hwnat *hwnat, const u8 *mac,
 		if (!ret && !nh->refcnt)
 			ret = rtl_asic_write_default_route(true);
 		if (ret) {
-			if (!nh->refcnt)
-				rtl_asic_write_default_route(false);
+			if (nh->refcnt)
+				rtl_nh_write(nh);
+			else
+				rtl_nh_clear();
 			return ret;
 		}
 	}
@@ -532,15 +553,8 @@ static int rtl_nh_get(struct rtl8196e_hwnat *hwnat, const u8 *mac,
 
 static void rtl_nh_put(struct rtl8196e_hwnat *hwnat)
 {
-	int i;
-
-	if (--hwnat->nh.refcnt)
-		return;
-
-	/* The route goes first, it must never point to a cleared next hop. */
-	rtl_asic_write_default_route(false);
-	for (i = 0; i < RTL_NEXTHOP_NUM; i++)
-		rtl_asic_write_nexthop(i, false, 0, 0, 0, 0);
+	if (--hwnat->nh.refcnt == 0)
+		rtl_nh_clear();
 }
 
 static u32 rtl_arp_start(int route_idx)
@@ -567,8 +581,10 @@ static int rtl_arp_route_get(struct rtl8196e_hwnat *hwnat, u32 ip)
 
 	ret = rtl_asic_write_arp_route(free_idx, true, net,
 				       rtl_arp_start(free_idx));
-	if (ret)
+	if (ret) {
+		rtl_asic_write_arp_route(free_idx, false, 0, 0);
 		return ret;
+	}
 
 	hwnat->arp_routes[free_idx].refcnt = 1;
 	hwnat->arp_routes[free_idx].net = net;
@@ -594,8 +610,11 @@ static int rtl_arp_get(struct rtl8196e_hwnat *hwnat, u32 ip, int route_idx,
 
 	if (!slot->refcnt || slot->l2_row != l2_row || slot->l2_col != l2_col) {
 		ret = rtl_asic_write_arp(idx, true, l2_row, l2_col, RTL_ARP_AGING_MAX);
-		if (ret)
+		if (ret) {
+			if (!slot->refcnt)
+				rtl_asic_write_arp(idx, false, 0, 0, 0);
 			return ret;
+		}
 	}
 
 	slot->refcnt++;
