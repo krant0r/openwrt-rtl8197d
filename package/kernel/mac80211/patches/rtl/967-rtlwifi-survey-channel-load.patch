@@ -1,0 +1,286 @@
+rtlwifi: report channel load as survey data on RTL8192EE and RTL8812AE
+
+hostapd's automatic channel selection (channel=auto) scans all channels and
+then asks for survey data. rtlwifi has no get_survey op, so ACS always fails.
+
+Use the channel load measurement (CLM) of the baseband: during a software
+scan start a 40 ms window after each channel switch, and collect the number
+of busy CCA samples before the channel is left. The values reported for a
+channel are those of its most recent complete window, they do not add up over
+several scans. Channels that were never measured are listed without data.
+
+The noise floor is not measured. hostapd refuses survey data without one, so
+the nominal value of -95 dBm is reported for every measured channel. It does
+not influence the ranking, which is then done by the busy ratio alone.
+
+The CLM registers are not used anywhere else in the driver; the previous
+contents are restored after each window. Other chips keep returning
+-EOPNOTSUPP.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/core.c
++++ b/drivers/net/wireless/realtek/rtlwifi/core.c
+@@ -566,6 +566,197 @@ static int rtl_op_resume(struct ieee8021
+ }
+ #endif
+ 
++/* Channel load measurement (CLM): the baseband samples CCA every 4 us for a
++ * programmed number of samples and counts how many of them were busy. The
++ * upper half of the period register and the other bits of the control register
++ * belong to the noise histogram and are left alone.
++ */
++struct rtl_clm_regs {
++	u16 ctrl;
++	u16 period;
++	u16 ready;
++	u16 result;
++};
++
++#define RTL_CLM_TRIGGER		BIT(0)
++#define RTL_CLM_ENABLE		BIT(8)
++#define RTL_CLM_READY		BIT(16)
++#define RTL_CLM_MASK		0xffff
++
++/* The result is only available once the whole window has elapsed, so it has to
++ * fit into the shortest dwell time of a mac80211 software scan, which is two
++ * times HZ / 33 for an active scan. A passive scan (this is what ACS uses)
++ * stays for HZ / 9.
++ */
++#define RTL_CLM_WINDOW_MS	40
++#define RTL_CLM_WINDOW		(RTL_CLM_WINDOW_MS * 1000 / 4)
++
++/* Nominal value, the noise floor is not measured. */
++#define RTL_SURVEY_NOISE_DBM	(-95)
++
++static const struct rtl_clm_regs rtl_clm_regs_11n = {
++	.ctrl = 0x890,
++	.period = 0x894,
++	.ready = 0x8b4,
++	.result = 0x8d0,
++};
++
++static const struct rtl_clm_regs rtl_clm_regs_11ac = {
++	.ctrl = 0x994,
++	.period = 0x990,
++	.ready = 0xfa4,
++	.result = 0xfa4,
++};
++
++static const struct rtl_clm_regs *rtl_clm_get_regs(struct rtl_priv *rtlpriv)
++{
++	switch (rtlpriv->rtlhal.hw_type) {
++	case HARDWARE_TYPE_RTL8192EE:
++		return &rtl_clm_regs_11n;
++	case HARDWARE_TYPE_RTL8812AE:
++		return &rtl_clm_regs_11ac;
++	default:
++		return NULL;
++	}
++}
++
++/* Channels are numbered through all bands, in wiphy order. */
++static struct ieee80211_channel *rtl_survey_get_channel(struct ieee80211_hw *hw,
++							int idx)
++{
++	struct ieee80211_supported_band *sband;
++	int band;
++
++	if (idx < 0 || idx >= RTL_SURVEY_MAX_CHANNELS)
++		return NULL;
++
++	for (band = 0; band < NUM_NL80211_BANDS; band++) {
++		sband = hw->wiphy->bands[band];
++		if (!sband)
++			continue;
++		if (idx < sband->n_channels)
++			return &sband->channels[idx];
++		idx -= sband->n_channels;
++	}
++
++	return NULL;
++}
++
++static void rtl_survey_store(struct ieee80211_hw *hw, u32 busy)
++{
++	struct rtl_survey *survey = &rtl_priv(hw)->survey;
++	struct ieee80211_channel *chan;
++	int idx = 0;
++
++	while ((chan = rtl_survey_get_channel(hw, idx))) {
++		if (chan == survey->chan) {
++			survey->busy[idx] = busy;
++			survey->valid[idx] = true;
++			return;
++		}
++		idx++;
++	}
++}
++
++static bool rtl_survey_hw_ready(struct rtl_priv *rtlpriv)
++{
++	return !is_hal_stop(&rtlpriv->rtlhal) &&
++	       rtlpriv->psc.rfpwr_state == ERFON;
++}
++
++/* Start measuring the channel the hardware has just been tuned to. */
++static void rtl_survey_start(struct ieee80211_hw *hw)
++{
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	const struct rtl_clm_regs *regs = rtl_clm_get_regs(rtlpriv);
++	struct rtl_survey *survey = &rtlpriv->survey;
++	u32 ctrl;
++
++	if (!regs || !rtl_survey_hw_ready(rtlpriv))
++		return;
++
++	survey->saved_ctrl = rtl_read_dword(rtlpriv, regs->ctrl);
++	survey->saved_period = rtl_read_dword(rtlpriv, regs->period);
++
++	rtl_write_dword(rtlpriv, regs->period,
++			(survey->saved_period & ~RTL_CLM_MASK) |
++			RTL_CLM_WINDOW);
++
++	/* Disabling the block drops the previous result and its ready flag,
++	 * the measurement starts on the rising edge of the trigger.
++	 */
++	ctrl = survey->saved_ctrl & ~(RTL_CLM_ENABLE | RTL_CLM_TRIGGER);
++	rtl_write_dword(rtlpriv, regs->ctrl, ctrl);
++	ctrl |= RTL_CLM_ENABLE;
++	rtl_write_dword(rtlpriv, regs->ctrl, ctrl);
++	rtl_write_dword(rtlpriv, regs->ctrl, ctrl | RTL_CLM_TRIGGER);
++
++	survey->start = jiffies;
++	survey->chan = hw->conf.chandef.chan;
++}
++
++/* Collect the result before the channel is left. A window that has not run to
++ * completion has no result; the previous one of this channel is kept then.
++ */
++static void rtl_survey_stop(struct ieee80211_hw *hw)
++{
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	const struct rtl_clm_regs *regs = rtl_clm_get_regs(rtlpriv);
++	struct rtl_survey *survey = &rtlpriv->survey;
++	u32 busy;
++
++	if (!regs || !survey->chan)
++		return;
++
++	if (rtl_survey_hw_ready(rtlpriv)) {
++		if (time_after(jiffies, survey->start +
++			       msecs_to_jiffies(RTL_CLM_WINDOW_MS)) &&
++		    (rtl_read_dword(rtlpriv, regs->ready) & RTL_CLM_READY)) {
++			busy = rtl_read_dword(rtlpriv, regs->result) &
++			       RTL_CLM_MASK;
++			if (busy <= RTL_CLM_WINDOW)
++				rtl_survey_store(hw, busy);
++		}
++
++		rtl_write_dword(rtlpriv, regs->ctrl, survey->saved_ctrl);
++		rtl_write_dword(rtlpriv, regs->period, survey->saved_period);
++	}
++
++	survey->chan = NULL;
++}
++
++static int rtl_op_get_survey(struct ieee80211_hw *hw, int idx,
++			     struct survey_info *survey)
++{
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	struct ieee80211_channel *chan;
++
++	if (!rtl_clm_get_regs(rtlpriv))
++		return -EOPNOTSUPP;
++
++	chan = rtl_survey_get_channel(hw, idx);
++	if (!chan)
++		return -ENOENT;
++
++	memset(survey, 0, sizeof(*survey));
++	survey->channel = chan;
++	if (chan == hw->conf.chandef.chan)
++		survey->filled |= SURVEY_INFO_IN_USE;
++
++	/* Report nothing at all for a channel that was never measured. */
++	if (!rtlpriv->survey.valid[idx])
++		return 0;
++
++	survey->filled |= SURVEY_INFO_NOISE_DBM | SURVEY_INFO_TIME |
++			  SURVEY_INFO_TIME_BUSY;
++	survey->noise = RTL_SURVEY_NOISE_DBM;
++	survey->time = RTL_CLM_WINDOW_MS;
++	survey->time_busy =
++		DIV_ROUND_CLOSEST((u32)rtlpriv->survey.busy[idx] * 4, 1000);
++
++	return 0;
++}
++
+ static int rtl_op_config(struct ieee80211_hw *hw, int radio_idx, u32 changed)
+ {
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+@@ -633,6 +824,8 @@ static int rtl_op_config(struct ieee8021
+ 		if (width < NL80211_CHAN_WIDTH_80)
+ 			channel_type =
+ 				cfg80211_get_chandef_type(&hw->conf.chandef);
++		rtl_survey_stop(hw);
++
+ 		if (mac->act_scanning)
+ 			mac->n_channels++;
+ 
+@@ -754,6 +947,9 @@ static int rtl_op_config(struct ieee8021
+ 		rtlpriv->cfg->ops->switch_channel(hw);
+ 		rtlpriv->cfg->ops->set_channel_access(hw);
+ 		rtlpriv->cfg->ops->set_bw_mode(hw, channel_type);
++
++		if (mac->act_scanning)
++			rtl_survey_start(hw);
+ 	}
+ 
+ 	mutex_unlock(&rtlpriv->locks.conf_mutex);
+@@ -1482,6 +1678,7 @@ static void rtl_op_sw_scan_complete(stru
+ 	struct rtl_mac *mac = rtl_mac(rtl_priv(hw));
+ 
+ 	rtl_dbg(rtlpriv, COMP_MAC80211, DBG_LOUD, "\n");
++	rtl_survey_stop(hw);
+ 	mac->act_scanning = false;
+ 	mac->skip_scan = false;
+ 
+@@ -1945,6 +2142,7 @@ const struct ieee80211_ops rtl_ops = {
+ 	.sta_remove = rtl_op_sta_remove,
+ 	.link_sta_rc_update = rtl_op_link_sta_rc_update,
+ 	.flush = rtl_op_flush,
++	.get_survey = rtl_op_get_survey,
+ 	.set_tim = rtl_op_set_tim,
+ };
+ EXPORT_SYMBOL_GPL(rtl_ops);
+--- a/drivers/net/wireless/realtek/rtlwifi/wifi.h
++++ b/drivers/net/wireless/realtek/rtlwifi/wifi.h
+@@ -2636,6 +2636,20 @@ struct proxim {
+ 	u8  (*proxim_get_var)(struct ieee80211_hw *hw, u8 type);
+ };
+ 
++#define RTL_SURVEY_MAX_CHANNELS		64
++
++/* Channel load of the most recent complete measurement window of each
++ * channel, filled in during software scans. Serialized by the wiphy mutex.
++ */
++struct rtl_survey {
++	struct ieee80211_channel *chan;	/* being measured, NULL if none */
++	unsigned long start;		/* jiffies when it was triggered */
++	u32 saved_ctrl;
++	u32 saved_period;
++	u16 busy[RTL_SURVEY_MAX_CHANNELS];	/* in units of 4 us */
++	bool valid[RTL_SURVEY_MAX_CHANNELS];
++};
++
+ struct rtl_c2hcmd {
+ 	struct list_head list;
+ 	u8 tag;
+@@ -2726,6 +2740,8 @@ struct rtl_priv {
+ 	 */
+ 	struct proxim proximity;
+ 
++	struct rtl_survey survey;
++
+ 	/*for bt coexist use*/
+ 	struct bt_coexist_info btcoexist;
+ 
