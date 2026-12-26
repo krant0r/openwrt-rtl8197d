@@ -1,0 +1,594 @@
+rtl8821ae: calibrate the I/Q balance of RTL8812AE
+
+rtl8812ae_phy_iq_calibrate() is empty, so the I and Q branches of both 5 GHz
+chains are never matched. The image signal that remains raises the EVM and
+costs the high VHT rates, in transmission and in reception.
+
+The sequence is the one of rtw88 (rtw8812a.c) and of the vendor drivers for
+access points. It differs from rtw88 in one place: before the RX step, bit 31
+of 0x978 is set and that of 0x97c is cleared, as the vendor code does. rtw88
+writes both to 0x978.
+
+The result holds for one channel and bandwidth, and an access point stays
+linked for as long as it runs. So the watchdog repeats the calibration when
+either has changed and after the chip was started again, not during a scan. A
+step that fails leaves the neutral values. The transmitter is silent for
+40-370 ms.
+
+Load the module with iqk=0 to go without.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/wifi.h
++++ b/drivers/net/wireless/realtek/rtlwifi/wifi.h
+@@ -1831,6 +1831,9 @@ struct rtl_dm {
+ 	u8 pre_channel;
+ 	u8 *p_channel;
+ 	u8 linked_interval;
++	/* channel and bandwidth of the last IQ calibration */
++	u8 iqk_channel;
++	u8 iqk_bw;
+ 
+ 	u64 last_tx_ok_cnt;
+ 	u64 last_rx_ok_cnt;
+@@ -2336,6 +2339,9 @@ struct rtl_mod_params {
+ 
+ 	/* default 0: 1 means act as VHT SU beamformee */
+ 	bool bfee;
++
++	/* default 1: 0 means no IQ calibration (RTL8812AE only) */
++	bool iqk;
+ };
+ 
+ struct rtl_hal_usbint_cfg {
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/dm.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/dm.c
+@@ -411,6 +411,10 @@ void rtl8821ae_dm_init(struct ieee80211_
+ 	rtlphy->lck_inprogress = false;
+ 	spin_unlock(&rtlpriv->locks.iqk_lock);
+ 
++	/* the chip has lost the calibration of the last run */
++	rtlpriv->dm.linked_interval = 0;
++	rtlpriv->dm.iqk_channel = 0;
++
+ 	rtlpriv->dm.dm_type = DM_TYPE_BYDRIVER;
+ 	rtl8821ae_dm_common_info_self_init(hw);
+ 	rtl_dm_diginit(hw, cur_igvalue);
+@@ -905,16 +909,26 @@ static void rtl8821ae_dm_iq_calibrate(st
+ 	struct rtl_mac *mac = rtl_mac(rtl_priv(hw));
+ 	struct rtl_dm *rtldm = rtl_dm(rtl_priv(hw));
+ 	struct rtl_hal *rtlhal = rtl_hal(rtl_priv(hw));
++	struct rtl_phy *rtlphy = &rtl_priv(hw)->phy;
+ 
+ 	if (mac->link_state >= MAC80211_LINKED) {
+ 		if (rtldm->linked_interval < 3)
+ 			rtldm->linked_interval++;
+ 
+-		if (rtldm->linked_interval == 2) {
+-			if (rtlhal->hw_type == HARDWARE_TYPE_RTL8812AE)
++		if (rtlhal->hw_type == HARDWARE_TYPE_RTL8812AE) {
++			/* The result holds for one channel and bandwidth. An
++			 * AP stays linked when it moves to another channel.
++			 */
++			if (rtldm->linked_interval >= 2 &&
++			    !mac->act_scanning &&
++			    (rtldm->iqk_channel != rtlphy->current_channel ||
++			     rtldm->iqk_bw != rtlphy->current_chan_bw)) {
++				rtldm->iqk_channel = rtlphy->current_channel;
++				rtldm->iqk_bw = rtlphy->current_chan_bw;
+ 				rtl8812ae_phy_iq_calibrate(hw, false);
+-			else
+-				rtl8821ae_phy_iq_calibrate(hw, false);
++			}
++		} else if (rtldm->linked_interval == 2) {
++			rtl8821ae_phy_iq_calibrate(hw, false);
+ 		}
+ 	} else {
+ 		rtldm->linked_interval = 0;
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/phy.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/phy.c
+@@ -4525,8 +4525,480 @@ static void _rtl8821ae_phy_set_rfpath_sw
+ #undef IQK_ADDA_REG_NUM
+ #undef IQK_DELAY_TIME
+ 
++#define IQK_MACBB_REG_NUM_8812	9
++#define IQK_AFE_REG_NUM_8812	12
++#define IQK_RF_REG_NUM_8812	3
++#define IQK_MAX_TRIES_8812	10
++
++/* The registers of path B follow those of path A at this distance */
++#define IQK_PATH_REG_8812(reg, path)	((reg) + (path) * 0x200)
++/* Result and status of path A and B: 0xd00, 0xd40 */
++#define IQK_RESULT_REG_8812(path)	(0xd00 + (path) * 0x40)
++
++struct rtl8812ae_iqk_path {
++	int x[IQK_MAX_TRIES_8812];
++	int y[IQK_MAX_TRIES_8812];
++	u8 count;
++	u8 retry;
++	bool ready;
++	bool done;
++	int res_x;
++	int res_y;
++};
++
++/* Registers 0xc00-0xeff have two pages: 0 is page C, 1 is page C1 */
++static void _rtl8812ae_iqk_page(struct ieee80211_hw *hw, u8 page)
++{
++	rtl_set_bbreg(hw, 0x82c, BIT(31), page);
++}
++
++/* Two measurements that agree make the result, their mean is taken */
++static void _rtl8812ae_iqk_average(struct rtl8812ae_iqk_path *p,
++				   bool first_match)
++{
++	int i, j;
++
++	if (p->count < 2)
++		return;
++
++	p->done = false;
++	for (i = 0; i < p->count; i++) {
++		for (j = i + 1; j < p->count; j++) {
++			if (abs(p->x[i] - p->x[j]) >= 4 ||
++			    abs(p->y[i] - p->y[j]) >= 4)
++				continue;
++
++			p->res_x = (p->x[i] + p->x[j]) / 2;
++			p->res_y = (p->y[i] + p->y[j]) / 2;
++			p->done = true;
++			if (first_match)
++				break;
++		}
++	}
++}
++
++static void _rtl8812ae_iqk_read_result(struct ieee80211_hw *hw, u8 path,
++				       struct rtl8812ae_iqk_path *p,
++				       u32 sel_x, u32 sel_y)
++{
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	u32 sel = IQK_PATH_REG_8812(0xcb8, path);
++	u32 res = IQK_RESULT_REG_8812(path);
++
++	rtl_write_dword(rtlpriv, sel, sel_x);
++	p->x[p->count] = sign_extend32(rtl_get_bbreg(hw, res, 0x07ff0000), 10);
++	rtl_write_dword(rtlpriv, sel, sel_y);
++	p->y[p->count] = sign_extend32(rtl_get_bbreg(hw, res, 0x07ff0000), 10);
++	p->count++;
++}
++
++/* Returns false if no result has come within 20 ms. @used marks the paths
++ * that take part in this step.
++ */
++static bool _rtl8812ae_iqk_wait(struct ieee80211_hw *hw,
++				struct rtl8812ae_iqk_path *p, const bool *used)
++{
++	int i;
++	u8 path;
++
++	for (i = 0; i < 20; i++) {
++		for (path = RF90_PATH_A; path <= RF90_PATH_B; path++) {
++			if (!used[path])
++				p[path].ready = true;
++			else if (!p[path].done)
++				p[path].ready =
++					rtl_get_bbreg(hw,
++						      IQK_RESULT_REG_8812(path),
++						      BIT(10));
++		}
++		if (p[RF90_PATH_A].ready && p[RF90_PATH_B].ready)
++			return true;
++		mdelay(1);
++	}
++
++	return false;
++}
++
++static void _rtl8812ae_iqk_tx(struct ieee80211_hw *hw,
++			      struct rtl8812ae_iqk_path *tx)
++{
++	static const bool used[2] = { true, true };
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	struct rtl_hal *rtlhal = rtl_hal(rtlpriv);
++	bool is_5g = rtlhal->current_bandtype == BAND_ON_5G;
++	u32 iqk_pi;
++	u8 path;
++
++	_rtl8812ae_iqk_page(hw, 0);
++
++	for (path = RF90_PATH_A; path <= RF90_PATH_B; path++) {
++		/* DAC and ADC on */
++		rtl_write_dword(rtlpriv, IQK_PATH_REG_8812(0xc60, path),
++				0x77777777);
++		rtl_write_dword(rtlpriv, IQK_PATH_REG_8812(0xc64, path),
++				0x77777777);
++		rtl_write_dword(rtlpriv, IQK_PATH_REG_8812(0xc68, path),
++				0x19791979);
++		/* hardware 3-wire off */
++		rtl_set_bbreg(hw, IQK_PATH_REG_8812(0xc00, path), 0xf, 0x4);
++		/* DAC/ADC sampling rate 160 MHz */
++		rtl_set_bbreg(hw, IQK_PATH_REG_8812(0xc5c, path),
++			      BIT(26) | BIT(25) | BIT(24), 0x7);
++	}
++
++	for (path = RF90_PATH_A; path <= RF90_PATH_B; path++) {
++		rtl_set_rfreg(hw, path, 0xef, RFREG_OFFSET_MASK, 0x80002);
++		rtl_set_rfreg(hw, path, 0x30, RFREG_OFFSET_MASK, 0x20000);
++		rtl_set_rfreg(hw, path, 0x31, RFREG_OFFSET_MASK, 0x3fffd);
++		rtl_set_rfreg(hw, path, 0x32, RFREG_OFFSET_MASK, 0xfe83f);
++		rtl_set_rfreg(hw, path, 0x65, RFREG_OFFSET_MASK, 0x931d5);
++		rtl_set_rfreg(hw, path, 0x8f, RFREG_OFFSET_MASK, 0x8a001);
++	}
++
++	rtl_write_dword(rtlpriv, 0x90c, 0x00008000);
++	rtl_set_bbreg(hw, 0xc94, BIT(0), 0x1);
++	rtl_set_bbreg(hw, 0xe94, BIT(0), 0x1);
++	rtl_write_dword(rtlpriv, 0x978, 0x29002000);
++	rtl_write_dword(rtlpriv, 0x97c, 0xa9002000);
++	rtl_write_dword(rtlpriv, 0x984, 0x00462910);
++
++	_rtl8812ae_iqk_page(hw, 1);
++
++	if (rtlhal->external_pa_5g)
++		iqk_pi = rtlhal->rfe_type == 1 ? 0x821403e3 : 0x821403f7;
++	else
++		iqk_pi = 0x821403f1;
++
++	for (path = RF90_PATH_A; path <= RF90_PATH_B; path++) {
++		rtl_write_dword(rtlpriv, IQK_PATH_REG_8812(0xc88, path),
++				iqk_pi);
++		rtl_write_dword(rtlpriv, IQK_PATH_REG_8812(0xc8c, path),
++				is_5g ? 0x68163e96 : 0x28163e96);
++	}
++	if (!is_5g && rtlhal->rfe_type == 3)
++		rtl_write_dword(rtlpriv, 0xc88,
++				rtlhal->external_pa_2g ? 0x821403e3 :
++							 0x821403f7);
++
++	for (path = RF90_PATH_A; path <= RF90_PATH_B; path++) {
++		rtl_write_dword(rtlpriv, IQK_PATH_REG_8812(0xc80, path),
++				0x18008c10);
++		rtl_write_dword(rtlpriv, IQK_PATH_REG_8812(0xc84, path),
++				0x38008c10);
++		rtl_write_dword(rtlpriv, IQK_PATH_REG_8812(0xce8, path), 0);
++	}
++
++	for (;;) {
++		/* one shot */
++		rtl_write_dword(rtlpriv, 0xcb8, 0x00100000);
++		rtl_write_dword(rtlpriv, 0xeb8, 0x00100000);
++		rtl_write_dword(rtlpriv, 0x980, 0xfa000000);
++		rtl_write_dword(rtlpriv, 0x980, 0xf8000000);
++		mdelay(10);
++		rtl_write_dword(rtlpriv, 0xcb8, 0x00000000);
++		rtl_write_dword(rtlpriv, 0xeb8, 0x00000000);
++
++		if (_rtl8812ae_iqk_wait(hw, tx, used)) {
++			for (path = RF90_PATH_A; path <= RF90_PATH_B; path++) {
++				if (tx[path].done ||
++				    rtl_get_bbreg(hw, IQK_RESULT_REG_8812(path),
++						  BIT(12)))
++					tx[path].retry++;
++				else
++					_rtl8812ae_iqk_read_result(hw, path,
++								   &tx[path],
++								   0x02000000,
++								   0x04000000);
++			}
++		} else {
++			tx[RF90_PATH_A].retry++;
++			tx[RF90_PATH_B].retry++;
++		}
++
++		_rtl8812ae_iqk_average(&tx[RF90_PATH_A], false);
++		_rtl8812ae_iqk_average(&tx[RF90_PATH_B], false);
++
++		if (tx[RF90_PATH_A].done && tx[RF90_PATH_B].done)
++			break;
++		if (tx[RF90_PATH_A].retry + tx[RF90_PATH_A].count >=
++		    IQK_MAX_TRIES_8812 ||
++		    tx[RF90_PATH_B].retry + tx[RF90_PATH_B].count >=
++		    IQK_MAX_TRIES_8812)
++			break;
++	}
++
++	/* Load the LO leakage result */
++	_rtl8812ae_iqk_page(hw, 0);
++	for (path = RF90_PATH_A; path <= RF90_PATH_B; path++)
++		rtl_set_rfreg(hw, path, 0x58, 0x7fe00,
++			      rtl_get_rfreg(hw, path, 0x08, 0xffc00));
++}
++
++static void _rtl8812ae_iqk_rx(struct ieee80211_hw *hw,
++			      const struct rtl8812ae_iqk_path *tx,
++			      struct rtl8812ae_iqk_path *rx)
++{
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	struct rtl_hal *rtlhal = rtl_hal(rtlpriv);
++	bool rfe1 = rtlhal->rfe_type == 1;
++	bool used[2] = { tx[RF90_PATH_A].done, tx[RF90_PATH_B].done };
++	u32 rx_pi;
++	u8 path;
++
++	if (!used[RF90_PATH_A] && !used[RF90_PATH_B])
++		return;
++
++	_rtl8812ae_iqk_page(hw, 0);
++	for (path = RF90_PATH_A; path <= RF90_PATH_B; path++) {
++		if (!used[path])
++			continue;
++		rtl_set_rfreg(hw, path, 0xef, RFREG_OFFSET_MASK, 0x80000);
++		rtl_set_rfreg(hw, path, 0x30, RFREG_OFFSET_MASK, 0x30000);
++		rtl_set_rfreg(hw, path, 0x31, RFREG_OFFSET_MASK, 0x3f7ff);
++		rtl_set_rfreg(hw, path, 0x32, RFREG_OFFSET_MASK, 0xfe7bf);
++		rtl_set_rfreg(hw, path, 0x8f, RFREG_OFFSET_MASK, 0x88001);
++		rtl_set_rfreg(hw, path, 0x65, RFREG_OFFSET_MASK, 0x931d1);
++		rtl_set_rfreg(hw, path, 0xef, RFREG_OFFSET_MASK, 0x00000);
++	}
++
++	rtl_set_bbreg(hw, 0x978, BIT(31), 0x1);
++	rtl_set_bbreg(hw, 0x97c, BIT(31), 0x0);
++	rtl_write_dword(rtlpriv, 0x90c, 0x00008000);
++	rtl_write_dword(rtlpriv, 0x984, 0x0046a911);
++
++	/* front end switches, restored with the AFE registers */
++	for (path = RF90_PATH_A; path <= RF90_PATH_B; path++) {
++		rtl_write_dword(rtlpriv, IQK_PATH_REG_8812(0xcb0, path),
++				0x77777717);
++		rtl_write_dword(rtlpriv, IQK_PATH_REG_8812(0xcb4, path),
++				rfe1 ? 0x00000077 : 0x02000077);
++	}
++
++	_rtl8812ae_iqk_page(hw, 1);
++	for (path = RF90_PATH_A; path <= RF90_PATH_B; path++) {
++		if (!used[path])
++			continue;
++		rtl_write_dword(rtlpriv, IQK_PATH_REG_8812(0xc80, path),
++				0x38008c10);
++		rtl_write_dword(rtlpriv, IQK_PATH_REG_8812(0xc84, path),
++				0x18008c10);
++		rtl_write_dword(rtlpriv, IQK_PATH_REG_8812(0xc88, path),
++				0x82140119);
++	}
++
++	for (;;) {
++		/* one shot, the paths share register 0x978 */
++		for (path = RF90_PATH_A; path <= RF90_PATH_B; path++) {
++			if (!used[path])
++				continue;
++
++			if (rfe1)
++				rx_pi = 0x28161500;
++			else
++				rx_pi = path == RF90_PATH_A ? 0x28160cc0 :
++							      0x28160ca0;
++
++			_rtl8812ae_iqk_page(hw, 0);
++			rtl_set_bbreg(hw, 0x978, 0x03ff8000,
++				      tx[path].res_x & 0x7ff);
++			rtl_set_bbreg(hw, 0x978, 0x000007ff,
++				      tx[path].res_y & 0x7ff);
++			_rtl8812ae_iqk_page(hw, 1);
++			rtl_write_dword(rtlpriv,
++					IQK_PATH_REG_8812(0xc8c, path), rx_pi);
++			rtl_write_dword(rtlpriv,
++					IQK_PATH_REG_8812(0xcb8, path),
++					0x00300000);
++			rtl_write_dword(rtlpriv,
++					IQK_PATH_REG_8812(0xcb8, path),
++					0x00100000);
++			mdelay(5);
++			rtl_write_dword(rtlpriv,
++					IQK_PATH_REG_8812(0xc8c, path),
++					0x3c000000);
++			rtl_write_dword(rtlpriv,
++					IQK_PATH_REG_8812(0xcb8, path), 0);
++		}
++
++		if (_rtl8812ae_iqk_wait(hw, rx, used)) {
++			for (path = RF90_PATH_A; path <= RF90_PATH_B; path++) {
++				if (!used[path] || rx[path].done ||
++				    rtl_get_bbreg(hw, IQK_RESULT_REG_8812(path),
++						  BIT(11)))
++					rx[path].retry++;
++				else
++					_rtl8812ae_iqk_read_result(hw, path,
++								   &rx[path],
++								   0x06000000,
++								   0x08000000);
++			}
++		} else {
++			rx[RF90_PATH_A].retry++;
++			rx[RF90_PATH_B].retry++;
++		}
++
++		_rtl8812ae_iqk_average(&rx[RF90_PATH_A], true);
++		_rtl8812ae_iqk_average(&rx[RF90_PATH_B], true);
++
++		if ((rx[RF90_PATH_A].done || !used[RF90_PATH_A]) &&
++		    (rx[RF90_PATH_B].done || !used[RF90_PATH_B]))
++			break;
++		if (rx[RF90_PATH_A].retry + rx[RF90_PATH_A].count >=
++		    IQK_MAX_TRIES_8812 ||
++		    rx[RF90_PATH_B].retry + rx[RF90_PATH_B].count >=
++		    IQK_MAX_TRIES_8812 ||
++		    rx[RF90_PATH_A].count == 3 || rx[RF90_PATH_B].count == 3)
++			break;
++	}
++}
++
++static void _rtl8812ae_iqk_fill(struct ieee80211_hw *hw, u8 path,
++				const struct rtl8812ae_iqk_path *tx,
++				const struct rtl8812ae_iqk_path *rx)
++{
++	/* 1.0 and 0: no correction */
++	u32 tx_x = 0x200, tx_y = 0, rx_x = 0x100, rx_y = 0;
++	u32 reg = IQK_PATH_REG_8812(0xc10, path);
++
++	if (tx->done) {
++		tx_x = tx->res_x & 0x7ff;
++		tx_y = tx->res_y & 0x7ff;
++	}
++	/* Out of range means a wrong measurement */
++	if (rx->done && rx->res_x >= 0 && rx->res_x >> 1 < 0x112 &&
++	    rx->res_y >> 1 < 0x12 && rx->res_y >> 1 > -0x12) {
++		rx_x = (rx->res_x >> 1) & 0x3ff;
++		rx_y = (rx->res_y >> 1) & 0x3ff;
++	}
++
++	_rtl8812ae_iqk_page(hw, 1);
++	rtl_set_bbreg(hw, IQK_PATH_REG_8812(0xc90, path), BIT(7), 0x1);
++	rtl_set_bbreg(hw, IQK_PATH_REG_8812(0xcc4, path), BIT(18), 0x1);
++	rtl_set_bbreg(hw, IQK_PATH_REG_8812(0xcc4, path), BIT(29), 0x1);
++	rtl_set_bbreg(hw, IQK_PATH_REG_8812(0xcc8, path), BIT(29), 0x1);
++	rtl_set_bbreg(hw, IQK_PATH_REG_8812(0xccc, path), 0x7ff, tx_y);
++	rtl_set_bbreg(hw, IQK_PATH_REG_8812(0xcd4, path), 0x7ff, tx_x);
++
++	_rtl8812ae_iqk_page(hw, 0);
++	rtl_set_bbreg(hw, reg, 0x000003ff, rx_x);
++	rtl_set_bbreg(hw, reg, 0x03ff0000, rx_y);
++}
++
++static void _rtl8812ae_iqk_restore_afe(struct ieee80211_hw *hw,
++				       const u32 *afe_backup,
++				       const u32 *backup_afe_reg)
++{
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	u32 i;
++	u8 path;
++
++	_rtl8812ae_iqk_page(hw, 0);
++	for (i = 0; i < IQK_AFE_REG_NUM_8812; i++)
++		rtl_write_dword(rtlpriv, backup_afe_reg[i], afe_backup[i]);
++
++	_rtl8812ae_iqk_page(hw, 1);
++	for (path = RF90_PATH_A; path <= RF90_PATH_B; path++) {
++		rtl_write_dword(rtlpriv, IQK_PATH_REG_8812(0xc80, path), 0);
++		rtl_write_dword(rtlpriv, IQK_PATH_REG_8812(0xc84, path), 0);
++		rtl_write_dword(rtlpriv, IQK_PATH_REG_8812(0xc88, path), 0);
++		rtl_write_dword(rtlpriv, IQK_PATH_REG_8812(0xc8c, path),
++				0x3c000000);
++		rtl_set_bbreg(hw, IQK_PATH_REG_8812(0xc90, path), BIT(7), 0x1);
++		rtl_set_bbreg(hw, IQK_PATH_REG_8812(0xcc4, path), BIT(18), 0x1);
++		rtl_set_bbreg(hw, IQK_PATH_REG_8812(0xcc4, path), BIT(29), 0x1);
++		rtl_set_bbreg(hw, IQK_PATH_REG_8812(0xcc8, path), BIT(29), 0x1);
++	}
++}
++
++static void _rtl8812ae_phy_iq_calibrate(struct ieee80211_hw *hw)
++{
++	static u32 backup_macbb_reg[IQK_MACBB_REG_NUM_8812] = {
++		0x520, 0x550, 0x808, 0xa04, 0x90c, 0xc00, 0xe00, 0x838, 0x82c
++	};
++	static u32 backup_afe_reg[IQK_AFE_REG_NUM_8812] = {
++		0xc5c, 0xc60, 0xc64, 0xc68, 0xcb0, 0xcb4,
++		0xe5c, 0xe60, 0xe64, 0xe68, 0xeb0, 0xeb4
++	};
++	static u32 backup_rf_reg[IQK_RF_REG_NUM_8812] = { 0x65, 0x8f, 0x0 };
++	u32 rf_backup[2][IQK_RF_REG_NUM_8812];
++	u32 macbb_backup[IQK_MACBB_REG_NUM_8812];
++	u32 afe_backup[IQK_AFE_REG_NUM_8812];
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	struct rtl8812ae_iqk_path *tx, *rx;
++	u32 reg_cb8, reg_eb8;
++	u32 i;
++	u8 path;
++
++	tx = kcalloc(4, sizeof(*tx), GFP_ATOMIC);
++	if (!tx)
++		return;
++	rx = tx + 2;
++
++	_rtl8821ae_iqk_backup_macbb(hw, macbb_backup, backup_macbb_reg,
++				    IQK_MACBB_REG_NUM_8812);
++	_rtl8812ae_iqk_page(hw, 1);
++	reg_cb8 = rtl_read_dword(rtlpriv, 0xcb8);
++	reg_eb8 = rtl_read_dword(rtlpriv, 0xeb8);
++	_rtl8821ae_iqk_backup_afe(hw, afe_backup, backup_afe_reg,
++				  IQK_AFE_REG_NUM_8812);
++	_rtl8821ae_iqk_backup_rf(hw, rf_backup[RF90_PATH_A],
++				 rf_backup[RF90_PATH_B], backup_rf_reg,
++				 IQK_RF_REG_NUM_8812);
++
++	_rtl8821ae_iqk_configure_mac(hw);
++	rtl_write_byte(rtlpriv, 0xa07, 0xf);		/* CCK RX path off */
++
++	_rtl8812ae_iqk_tx(hw, tx);
++	_rtl8812ae_iqk_rx(hw, tx, rx);
++	for (path = RF90_PATH_A; path <= RF90_PATH_B; path++)
++		_rtl8812ae_iqk_fill(hw, path, &tx[path], &rx[path]);
++
++	_rtl8812ae_iqk_page(hw, 0);
++	for (path = RF90_PATH_A; path <= RF90_PATH_B; path++) {
++		for (i = 0; i < IQK_RF_REG_NUM_8812; i++)
++			rtl_set_rfreg(hw, path, backup_rf_reg[i],
++				      RFREG_OFFSET_MASK, rf_backup[path][i]);
++		rtl_set_rfreg(hw, path, 0xef, RFREG_OFFSET_MASK, 0);
++	}
++	_rtl8812ae_iqk_restore_afe(hw, afe_backup, backup_afe_reg);
++	_rtl8812ae_iqk_page(hw, 1);
++	rtl_write_dword(rtlpriv, 0xcb8, reg_cb8);
++	rtl_write_dword(rtlpriv, 0xeb8, reg_eb8);
++	_rtl8821ae_iqk_restore_macbb(hw, macbb_backup, backup_macbb_reg,
++				     IQK_MACBB_REG_NUM_8812);
++
++	pr_info("IQK channel %d: TX A %s (%x,%x) B %s (%x,%x), RX A %s (%x,%x) B %s (%x,%x)\n",
++		rtlpriv->phy.current_channel,
++		tx[0].done ? "ok" : "failed",
++		tx[0].res_x & 0x7ff, tx[0].res_y & 0x7ff,
++		tx[1].done ? "ok" : "failed",
++		tx[1].res_x & 0x7ff, tx[1].res_y & 0x7ff,
++		rx[0].done ? "ok" : "failed",
++		rx[0].res_x & 0x7ff, rx[0].res_y & 0x7ff,
++		rx[1].done ? "ok" : "failed",
++		rx[1].res_x & 0x7ff, rx[1].res_y & 0x7ff);
++
++	kfree(tx);
++}
++
+ void rtl8812ae_phy_iq_calibrate(struct ieee80211_hw *hw, bool b_recovery)
+ {
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	struct rtl_phy *rtlphy = &rtlpriv->phy;
++
++	if (!rtlpriv->cfg->mod_params->iqk || rtlphy->rf_type != RF_2T2R ||
++	    rtlphy->lck_inprogress)
++		return;
++
++	spin_lock(&rtlpriv->locks.iqk_lock);
++	rtlphy->lck_inprogress = true;
++	spin_unlock(&rtlpriv->locks.iqk_lock);
++
++	_rtl8812ae_phy_iq_calibrate(hw);
++
++	spin_lock(&rtlpriv->locks.iqk_lock);
++	rtlphy->lck_inprogress = false;
++	spin_unlock(&rtlpriv->locks.iqk_lock);
+ }
+ 
+ void rtl8812ae_do_iqk(struct ieee80211_hw *hw, u8 delta_thermal_index,
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/sw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/sw.c
+@@ -284,6 +284,7 @@ static struct rtl_mod_params rtl8821ae_m
+ 	.debug_mask = 0,
+ 	.disable_watchdog = 0,
+ 	.bfee = false,
++	.iqk = true,
+ };
+ 
+ static const struct rtl_hal_cfg rtl8821ae_hal_cfg = {
+@@ -420,6 +421,7 @@ module_param_named(disable_watchdog, rtl
+ 		   bool, 0444);
+ module_param_named(int_clear, rtl8821ae_mod_params.int_clear, bool, 0444);
+ module_param_named(bfee, rtl8821ae_mod_params.bfee, bool, 0444);
++module_param_named(iqk, rtl8821ae_mod_params.iqk, bool, 0644);
+ MODULE_PARM_DESC(swenc, "Set to 1 for software crypto (default 0)\n");
+ MODULE_PARM_DESC(ips, "Set to 0 to not use link power save (default 1)\n");
+ MODULE_PARM_DESC(swlps, "Set to 1 to use SW control power save (default 0)\n");
+@@ -431,6 +433,7 @@ MODULE_PARM_DESC(debug_mask, "Set debug
+ MODULE_PARM_DESC(disable_watchdog, "Set to 1 to disable the watchdog (default 0)\n");
+ MODULE_PARM_DESC(int_clear, "Set to 0 to disable interrupt clear before set (default 1)\n");
+ MODULE_PARM_DESC(bfee, "Set to 1 to act as VHT SU beamformee (default 0)\n");
++MODULE_PARM_DESC(iqk, "Set to 0 to disable the IQ calibration of RTL8812AE (default 1)\n");
+ 
+ static SIMPLE_DEV_PM_OPS(rtlwifi_pm_ops, rtl_pci_suspend, rtl_pci_resume);
+ 
