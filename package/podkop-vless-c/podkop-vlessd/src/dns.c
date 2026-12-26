@@ -552,7 +552,11 @@ static int srs_read_default_rule(srs_rd *r, dns_engine *eng) {
     for (;;) {
         uint8_t item = 0;
         if (srs_u8(r, &item) != 0) return -1;
-        if (item == 0xFF) return 0;
+        if (item == 0xFF) {
+            /* The final item carries the invert flag. */
+            uint8_t inv = 0;
+            return srs_u8(r, &inv);
+        }
         switch (item) {
             case 0x00: /* query_type */
                 if (srs_read_u16_slice(r) != 0) return -1;
