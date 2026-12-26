@@ -1,0 +1,37 @@
+rtl8821ae: fix the basic rates for a weak link
+
+rtl8821ae_dm_refresh_basic_rate_mask() reduces the response rates to 1..11M
+and 6M when the weakest peer falls below 25%. It has two bugs:
+
+- "a &= !(a ^ b)" uses a logical not. The result is 0 or 1 instead of the
+  rates that both sets have in common, on 5 GHz always 0.
+- the handler of HW_VAR_BASIC_RATE reads 32 bits, but the pointer is to a u16
+  on the stack. A big-endian CPU gets the rates in the discarded upper half
+  and writes the neighbouring stack bytes to REG_RRSR. The address may also
+  be unaligned, which RLX cores cannot load.
+
+The hardware then answers with wrong ACK/CTS/BlockAck rates. The register is
+repaired only when the signal returns above 30%.
+
+Use a u32 and intersect the two sets.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/dm.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/dm.c
+@@ -2414,7 +2414,7 @@ static void rtl8821ae_dm_refresh_basic_rate_mask(struct ieee80211_hw *hw)
+ 	struct rtl_mac *mac = &rtlpriv->mac80211;
+ 	static u8 stage;
+ 	u8 cur_stage = 0;
+-	u16 basic_rate = RRSR_1M | RRSR_2M | RRSR_5_5M | RRSR_11M | RRSR_6M;
++	u32 basic_rate = RRSR_1M | RRSR_2M | RRSR_5_5M | RRSR_11M | RRSR_6M;
+ 
+ 	if (mac->link_state < MAC80211_LINKED)
+ 		cur_stage = 0;
+@@ -2427,7 +2427,7 @@ static void rtl8821ae_dm_refresh_basic_rate_mask(struct ieee80211_hw *hw)
+ 
+ 	if (cur_stage != stage) {
+ 		if (cur_stage == 1) {
+-			basic_rate &= (!(basic_rate ^ mac->basic_rates));
++			basic_rate &= mac->basic_rates;
+ 			rtlpriv->cfg->ops->set_hw_reg(hw,
+ 				HW_VAR_BASIC_RATE, (u8 *)&basic_rate);
+ 		} else if (cur_stage == 3 && (stage == 1 || stage == 2)) {
