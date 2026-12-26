@@ -2446,6 +2446,7 @@ static int rtl8196e_probe(struct platform_device *pdev)
 	return 0;
 
 err_irq:
+	rtl8196e_hwnat_exit(priv->hwnat);
 	free_irq(irq, ndev);
 err_ring:
 	rtl8196e_ring_destroy(priv->ring);
@@ -2467,6 +2468,10 @@ static void rtl8196e_remove(struct platform_device *pdev)
 		return;
 
 	priv = netdev_priv(ndev);
+
+	/* The switch device uses this netdev as its conduit: unbind it first. */
+	if (priv->dsa_of_mode)
+		of_platform_depopulate(&pdev->dev);
 
 	/* Stop the panic notifier from dereferencing a freed instance. */
 	rtl8196e_panic_priv = NULL;
@@ -2580,6 +2585,8 @@ void rtl8196e_dsa_detach(struct net_device *conduit)
 	priv->dsa_priv = NULL;
 	mutex_unlock(&priv->hw_prog_lock);
 
+	/* Received skbs hold these without a reference, under RCU. */
+	synchronize_net();
 	for (i = 0; i < RTL8196E_NUM_PHY_PORTS; i++) {
 		if (priv->dsa_meta[i]) {
 			metadata_dst_free(priv->dsa_meta[i]);

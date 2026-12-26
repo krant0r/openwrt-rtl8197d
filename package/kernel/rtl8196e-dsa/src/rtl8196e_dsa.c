@@ -1844,6 +1844,7 @@ static int rtl8196e_dsa_probe(struct platform_device *pdev)
 	ret = dsa_register_switch(ds);
 	if (ret) {
 		dev_err(dev, "dsa_register_switch failed (%d)\n", ret);
+		device_remove_file(dev, &dev_attr_storm_control);
 		goto err_detach;
 	}
 
