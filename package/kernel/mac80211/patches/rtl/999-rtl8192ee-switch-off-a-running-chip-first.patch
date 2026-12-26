@@ -1,0 +1,31 @@
+rtlwifi: rtl8192ee: switch off a chip that still runs
+
+After a crash of the kernel the chip keeps running, and a reboot without a power
+cut does not reset it. The driver then started it over the old state: the
+receiver heard no networks until the radio was restarted. rtl8821ae switches
+such a chip off first, do the same here.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -1292,6 +1292,8 @@ static void _rtl8192ee_reset_pcie_interface_dma(struct rtl_priv *rtlpriv,
+ 	rtl_write_byte(rtlpriv, REG_PMC_DBG_CTRL2, tmp);
+ }
+ 
++static void _rtl92ee_poweroff_adapter(struct ieee80211_hw *hw);
++
+ int rtl92ee_hw_init(struct ieee80211_hw *hw)
+ {
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+@@ -1324,6 +1326,12 @@ int rtl92ee_hw_init(struct ieee80211_hw *hw)
+ 		rtlhal->mac_func_enable = false;
+ 	}
+ 
++	/* The chip still runs, for example after a crash of the kernel. Switch
++	 * it off first, as rtl8821ae does, or its receiver stays deaf.
++	 */
++	if (rtlhal->mac_func_enable)
++		_rtl92ee_poweroff_adapter(hw);
++
+ 	rtstatus = _rtl92ee_init_mac(hw);
+ 
+ 	rtl_write_byte(rtlpriv, 0x577, 0x03);
