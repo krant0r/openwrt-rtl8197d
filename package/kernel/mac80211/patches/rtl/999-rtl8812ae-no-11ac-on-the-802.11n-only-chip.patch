@@ -1,0 +1,79 @@
+rtlwifi: rtl8821ae: no 802.11ac on the RTL8812AR-VN
+
+The RTL8812AR-VN is an 802.11n chip, with 40 MHz at most. The driver offered
+802.11ac and 80 MHz on it. The AP came up, but the first 802.11ac client stopped
+the firmware: when it gets a rate mask with the VHT bit it writes an error code
+to 0x1C8, turns the radio off (RF_CTRL = 0) and stays in a loop. The AP was gone
+until the interface was restarted.
+
+The firmware takes the limit from the last bytes of the EFUSE and reports it in
+register 0x8B (bits 3:2, 2: 802.11n, 3: 802.11ac). The vendor driver refuses to
+start 802.11ac when the register says 802.11n. Read the same EFUSE bytes, as the
+register is not there before the firmware runs, and do not offer VHT.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/wifi.h
++++ b/drivers/net/wireless/realtek/rtlwifi/wifi.h
+@@ -1671,6 +1671,7 @@
+ 	u8 *wowlan_firmware;
+ 
+ 	u8 hw_rof_enable; /*Enable GPIO[9] as WL RF HW PDn source*/
++	bool no_vht;	/* the chip is sold as 802.11n only */
+ 
+ 	bool real_wow_v2_enable;
+ 	bool re_init_llt_table;
+--- a/drivers/net/wireless/realtek/rtlwifi/base.c
++++ b/drivers/net/wireless/realtek/rtlwifi/base.c
+@@ -225,6 +225,9 @@
+ 	if (!(rtlpriv->cfg->spec_ver & RTL_SPEC_SUPPORT_VHT))
+ 		return;
+ 
++	if (rtlhal->no_vht)
++		return;
++
+ 	if (rtlhal->hw_type == HARDWARE_TYPE_RTL8812AE ||
+ 	    rtlhal->hw_type == HARDWARE_TYPE_RTL8822BE) {
+ 		u16 mcs_map;
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
+@@ -3277,6 +3277,29 @@
+ 		"RT Customized ID: 0x%02X\n", rtlhal->oem_id);
+ }*/
+ 
++/* The RTL8812AR-VN is an 802.11n chip: 20 and 40 MHz, no VHT. The firmware
++ * takes this from the last bytes of the EFUSE and stops, with the radio off,
++ * at the first rate mask that has the VHT bit. Read the same bytes.
++ */
++static bool _rtl8812ae_is_11n_only(struct ieee80211_hw *hw)
++{
++	u8 opt = 0xff;
++	u8 mode = 0;
++	int i;
++
++	efuse_power_switch(hw, false, true);
++	for (i = 0; i < 2 && !mode; i++) {
++		read_efuse_byte(hw, 0x3fd - i, &opt);
++		if ((opt & 0xc0) && (opt & 0x0c))
++			mode = (opt & 0x0c) >> 2;
++		else if ((opt & 0x30) && (opt & 0x03))
++			mode = opt & 0x03;
++	}
++	efuse_power_switch(hw, false, false);
++
++	return mode == 2;	/* 3: 802.11ac */
++}
++
+ void rtl8821ae_read_eeprom_info(struct ieee80211_hw *hw)
+ {
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+@@ -3311,6 +3334,11 @@
+ 		rtlefuse->autoload_failflag = true;
+ 		_rtl8821ae_read_adapter_info(hw, false);
+ 	}
++	if (rtlhal->hw_type == HARDWARE_TYPE_RTL8812AE) {
++		rtlhal->no_vht = _rtl8812ae_is_11n_only(hw);
++		if (rtlhal->no_vht)
++			pr_info("the chip has no 802.11ac, 40 MHz at most\n");
++	}
+ 	/*hal_ReadRFType_8812A()*/
+ 	/* _rtl8821ae_hal_customized_behavior(hw); */
+ }

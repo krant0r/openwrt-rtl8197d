@@ -1,0 +1,28 @@
+#!/bin/sh
+# The 5 GHz chip has no 802.11ac. A configuration kept from an older build may
+# still ask for VHT80, and then the access point does not start.
+
+. /lib/functions.sh
+
+[ "$(board_name)" = "beeline,smartbox-one" ] || exit 0
+
+fix_radio() {
+	local band htmode phy
+
+	config_get band "$1" band
+	config_get htmode "$1" htmode
+	[ "$band" = "5g" ] || return
+	case "$htmode" in
+	VHT20) htmode=HT20 ;;
+	VHT*) htmode=HT40 ;;
+	*) return ;;
+	esac
+	phy="$(iwinfo nl80211 phyname "$1" 2>/dev/null)"
+	[ -n "$phy" ] || return
+	iw phy "$phy" info | grep -q "VHT Capabilities" && return
+	uci set "wireless.$1.htmode=$htmode"
+}
+config_load wireless
+config_foreach fix_radio wifi-device
+uci commit wireless
+exit 0
