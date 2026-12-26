@@ -1,0 +1,40 @@
+rtlwifi: reject ciphers the hardware does not have
+
+rtl_op_set_key() returns 0 for a cipher it does not know. mac80211 takes this
+as "the key is in the hardware" and stops encrypting in software. As the TX
+descriptor has no security type for the cipher either, the frames leave
+without encryption.
+
+mac80211 offers GCMP, GCMP-256, CCMP-256 and the GMAC/CMAC-256 group
+management ciphers for this driver, so a network with one of them (WPA3 with
+GCMP-256, for example) is affected.
+
+Return -EOPNOTSUPP to leave these keys to the software, as it is already done
+for CMAC, and do the same for a key index that the CAM cannot hold.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/core.c
++++ b/drivers/net/wireless/realtek/rtlwifi/core.c
+@@ -1789,7 +1789,10 @@ static int rtl_op_set_key(struct ieee80211_hw *hw, enum set_key_cmd cmd,
+ 		err = -EOPNOTSUPP;
+ 		goto out_unlock;
+ 	default:
+-		pr_err("alg_err:%x!!!!:\n", key->cipher);
++		/* GCMP, CCMP-256, GMAC and CMAC-256 are left to mac80211 */
++		rtl_dbg(rtlpriv, COMP_SEC, DBG_DMESG,
++			"no hw support for cipher %x\n", key->cipher);
++		err = -EOPNOTSUPP;
+ 		goto out_unlock;
+ 	}
+ 	if (key_type == WEP40_ENCRYPTION ||
+@@ -1799,8 +1802,10 @@ static int rtl_op_set_key(struct ieee80211_hw *hw, enum set_key_cmd cmd,
+ 
+ 	/* <2> get key_idx */
+ 	key_idx = (u8) (key->keyidx);
+-	if (key_idx > 3)
++	if (key_idx > 3) {
++		err = -EOPNOTSUPP;
+ 		goto out_unlock;
++	}
+ 	/* <3> if pairwise key enable_hw_sec */
+ 	group_key = !(key->flags & IEEE80211_KEY_FLAG_PAIRWISE);
+ 
