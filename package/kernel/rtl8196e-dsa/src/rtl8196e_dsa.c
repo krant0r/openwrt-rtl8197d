@@ -143,8 +143,9 @@ struct rtl8196e_dsa_priv {
 static const u8 rtl8196e_fid_hash[4] = { 0x00, 0x0f, 0xf0, 0xff };
 
 /*
- * priv->lock for operations that change L2 entries. The conduit's lock is the
- * outer one: the conduit holds it when it calls rtl8196e_dsa_cbs.
+ * priv->lock for operations that change L2 entries or VLANs. NAT flows keep
+ * the VID and FID they started with, so a VLAN change drops all of them. The
+ * conduit's lock is the outer one: it is held when rtl8196e_dsa_cbs are called.
  */
 static void rtl8196e_dsa_lock_l2(struct rtl8196e_dsa_priv *priv, u32 ports,
 				 const u8 *mac)
@@ -848,7 +849,7 @@ static int rtl8196e_dsa_port_bridge_join(struct dsa_switch *ds, int port,
 	if (port >= RTL8196E_NUM_PHY_PORTS)
 		return -EINVAL;
 
-	mutex_lock(&priv->lock);
+	rtl8196e_dsa_lock_l2(priv, RTL8196E_DSA_PHY_PORTS, NULL);
 	priv->in_bridge[port] = true;
 	priv->bridge_num[port] = bridge.num;
 	priv->vlan_filtering[port] = br_vlan_enabled(bridge.dev);
@@ -859,7 +860,7 @@ static int rtl8196e_dsa_port_bridge_join(struct dsa_switch *ds, int port,
 		priv->vlan_filtering[port] = false;
 		rtl8196e_dsa_sync_vlans_locked(priv, NULL);
 	}
-	mutex_unlock(&priv->lock);
+	rtl8196e_dsa_unlock_l2(priv);
 	return ret;
 }
 
@@ -872,7 +873,7 @@ static void rtl8196e_dsa_port_bridge_leave(struct dsa_switch *ds, int port,
 	if (port >= RTL8196E_NUM_PHY_PORTS)
 		return;
 
-	mutex_lock(&priv->lock);
+	rtl8196e_dsa_lock_l2(priv, RTL8196E_DSA_PHY_PORTS, NULL);
 	priv->in_bridge[port] = false;
 	priv->bridge_num[port] = 0;
 	priv->vlan_filtering[port] = false;
@@ -888,7 +889,7 @@ static void rtl8196e_dsa_port_bridge_leave(struct dsa_switch *ds, int port,
 		priv->port_hw_pvid[port] = RTL8196E_DSA_DROP_PVID;
 	}
 	rtl8196e_hw_l2_fast_age_port(port);
-	mutex_unlock(&priv->lock);
+	rtl8196e_dsa_unlock_l2(priv);
 }
 
 static int rtl8196e_dsa_port_vlan_filtering(struct dsa_switch *ds, int port,
@@ -902,7 +903,7 @@ static int rtl8196e_dsa_port_vlan_filtering(struct dsa_switch *ds, int port,
 	if (port >= RTL8196E_NUM_PHY_PORTS)
 		return 0;
 
-	mutex_lock(&priv->lock);
+	rtl8196e_dsa_lock_l2(priv, RTL8196E_DSA_PHY_PORTS, NULL);
 	prev = priv->vlan_filtering[port];
 	priv->vlan_filtering[port] = vlan_filtering;
 	ret = rtl8196e_dsa_sync_vlans_locked(priv, extack);
@@ -910,7 +911,7 @@ static int rtl8196e_dsa_port_vlan_filtering(struct dsa_switch *ds, int port,
 		priv->vlan_filtering[port] = prev;
 		rtl8196e_dsa_sync_vlans_locked(priv, NULL);
 	}
-	mutex_unlock(&priv->lock);
+	rtl8196e_dsa_unlock_l2(priv);
 	return ret;
 }
 
@@ -944,7 +945,7 @@ static int rtl8196e_dsa_port_vlan_add(struct dsa_switch *ds, int port,
 		return -EINVAL;
 	}
 
-	mutex_lock(&priv->lock);
+	rtl8196e_dsa_lock_l2(priv, RTL8196E_DSA_PHY_PORTS, NULL);
 	for (i = 0; i < RTL8196E_DSA_MAX_SW_VLANS; i++) {
 		if (priv->sw_vlans[i].used && priv->sw_vlans[i].vid == vlan->vid) {
 			sv = &priv->sw_vlans[i];
@@ -955,7 +956,7 @@ static int rtl8196e_dsa_port_vlan_add(struct dsa_switch *ds, int port,
 	}
 	if (!sv) {
 		if (!free_sv) {
-			mutex_unlock(&priv->lock);
+			rtl8196e_dsa_unlock_l2(priv);
 			if (extack)
 				NL_SET_ERR_MSG_MOD(extack,
 						   "RTL8197D ASIC supports max 16 active VLANs");
@@ -988,7 +989,7 @@ static int rtl8196e_dsa_port_vlan_add(struct dsa_switch *ds, int port,
 		priv->port_sw_pvid[port] = old_pvid;
 		rtl8196e_dsa_sync_vlans_locked(priv, NULL);
 	}
-	mutex_unlock(&priv->lock);
+	rtl8196e_dsa_unlock_l2(priv);
 	return ret;
 }
 
@@ -1004,7 +1005,7 @@ static int rtl8196e_dsa_port_vlan_del(struct dsa_switch *ds, int port,
 	if (port >= RTL8196E_NUM_PHY_PORTS)
 		return 0;
 
-	mutex_lock(&priv->lock);
+	rtl8196e_dsa_lock_l2(priv, RTL8196E_DSA_PHY_PORTS, NULL);
 	for (i = 0; i < RTL8196E_DSA_MAX_SW_VLANS; i++) {
 		struct rtl8196e_sw_vlan *sv = &priv->sw_vlans[i];
 
@@ -1020,7 +1021,7 @@ static int rtl8196e_dsa_port_vlan_del(struct dsa_switch *ds, int port,
 		priv->port_sw_pvid[port] = 0;
 
 	ret = rtl8196e_dsa_sync_vlans_locked(priv, NULL);
-	mutex_unlock(&priv->lock);
+	rtl8196e_dsa_unlock_l2(priv);
 	return ret;
 }
 
