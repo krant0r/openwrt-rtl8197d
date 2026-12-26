@@ -67,10 +67,19 @@ static int recv_exact(int fd, uint8_t *buf, size_t len) {
     return 0;
 }
 
+/* A connection takes about 150 KB. Above the limit new ones wait in the listen
+ * queue. */
+#define MAX_WORKERS     80
+#define MAX_API_WORKERS 4
+#define RELAY_IDLE_S    300
+static volatile int g_workers = 0;
+static volatile int g_api_workers = 0;
+
 static void relay_vless(int client_fd, vless_conn *vc) {
     uint8_t buf[16384];
     int c_eof = 0, s_eof = 0;
     int counted_dw = 0, counted_dr = 0;
+    int idle_s = 0;
     __sync_fetch_and_add(&g_stat_conns, 1);
 
     while (!g_stop && (!c_eof || !s_eof)) {
@@ -98,12 +107,19 @@ static void relay_vless(int client_fd, vless_conn *vc) {
         pfds[1].fd = s_eof ? -1 : vc->tls.fd;
         pfds[1].events = POLLIN;
 
-        int pr = poll(pfds, 2, 30000);
+        int busy = g_workers > MAX_WORKERS / 2;
+        int wait_ms = (busy && (c_eof || s_eof)) ? 3000 : 30000;
+        int pr = poll(pfds, 2, wait_ms);
         if (pr < 0) {
             if (errno == EINTR) continue;
             break;
         }
-        if (pr == 0) break;
+        if (pr == 0) {
+            idle_s += 30;
+            if (idle_s >= RELAY_IDLE_S || c_eof || s_eof || busy) break;
+            continue;
+        }
+        idle_s = 0;
 
         if (!c_eof && (pfds[0].revents & (POLLIN | POLLHUP | POLLERR))) {
             ssize_t n = recv(client_fd, buf, sizeof(buf), 0);
@@ -347,9 +363,13 @@ static void *worker_thread(void *arg) {
     int fd = wa->fd;
     int mode = wa->mode;
     free(wa);
+    /* A client that stops reading must not hold a thread for ever */
+    struct timeval tv = { .tv_sec = 30, .tv_usec = 0 };
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
     if (mode == 0) handle_tproxy_conn(fd);
     else if (mode == 1) handle_socks_conn(fd);
     else clash_api_handle_client(fd, &g_cfg);
+    __sync_fetch_and_sub(mode == 2 ? &g_api_workers : &g_workers, 1);
     return NULL;
 }
 
@@ -358,8 +378,11 @@ static void spawn_worker(int fd, int mode) {
     if (!wa) { close(fd); return; }
     wa->fd = fd;
     wa->mode = mode;
+    volatile int *count = mode == 2 ? &g_api_workers : &g_workers;
+    __sync_fetch_and_add(count, 1);
     pthread_t th;
     if (pthread_create(&th, &g_thr_attr, worker_thread, wa) != 0) {
+        __sync_fetch_and_sub(count, 1);
         free(wa);
         close(fd);
     }
@@ -527,10 +550,13 @@ int main(int argc, char **argv) {
         }
         struct pollfd pfds[4 + MAX_PENDING_DNS];
         int pmap[MAX_PENDING_DNS];
-        pfds[0].fd = tproxy_fd; pfds[0].events = POLLIN;
-        pfds[1].fd = socks_fd;  pfds[1].events = POLLIN;
+        int full = g_workers >= MAX_WORKERS;
+        int api_full = g_api_workers >= MAX_API_WORKERS;
+        memset(pfds, 0, sizeof(pfds));
+        pfds[0].fd = full ? -1 : tproxy_fd; pfds[0].events = POLLIN;
+        pfds[1].fd = full ? -1 : socks_fd;  pfds[1].events = POLLIN;
         pfds[2].fd = dns_fd;    pfds[2].events = POLLIN;
-        pfds[3].fd = clash_fd;  pfds[3].events = POLLIN;
+        pfds[3].fd = api_full ? -1 : clash_fd;  pfds[3].events = POLLIN;
 
         int nfds = 4;
         for (int i = 0; i < MAX_PENDING_DNS; i++) {
@@ -542,7 +568,7 @@ int main(int argc, char **argv) {
             }
         }
 
-        int pr = poll(pfds, (nfds_t)nfds, nfds > 4 ? 250 : 1000);
+        int pr = poll(pfds, (nfds_t)nfds, (full || api_full) ? 100 : (nfds > 4 ? 250 : 1000));
         struct timespec ts_now;
         clock_gettime(CLOCK_MONOTONIC, &ts_now);
         uint64_t now_ms = (uint64_t)ts_now.tv_sec * 1000ULL + (uint64_t)(ts_now.tv_nsec / 1000000L);
@@ -636,6 +662,6 @@ int main(int argc, char **argv) {
     if (socks_fd  >= 0) close(socks_fd);
     if (dns_fd    >= 0) close(dns_fd);
     if (clash_fd  >= 0) close(clash_fd);
-    dns_engine_destroy(g_dns);
+    /* g_dns is not destroyed: workers may still use it */
     return 0;
 }
