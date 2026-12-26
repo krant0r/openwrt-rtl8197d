@@ -1,0 +1,50 @@
+rtlwifi: do not start the keep-alive of the firmware
+
+After an association the driver sends H2C_KEEP_ALIVE_CTRL with 0xff, which sets
+every flag. Bit 2 selects an ARP response instead of a null frame, but its
+location in the reserved pages is set by another command that this driver never
+sends. The location stays 0, and page 0 holds a beacon template that carries the
+BSSID of the AP we are connected to.
+
+On a Smart Box One the AP went off the air for about a minute, for all of its
+clients, ten seconds after each association. Ten seconds is the period given in
+the command. With the keep-alive off this no longer happens. The frame itself
+was not captured.
+
+The vendor driver uses the command for wake on WLAN only, and mac80211 keeps the
+connection alive by itself.
+
+Tested with RTL8192EE. RTL8821AE has the same code.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -657,7 +657,12 @@
+ 	case HW_VAR_KEEP_ALIVE: {
+ 		u8 array[2];
+ 
+-		array[0] = 0xff;
++		/* 0xff also selected "ARP response" as the packet, whose
++		 * location was never set: the firmware then sends page 0,
++		 * a beacon with the BSSID of our AP. mac80211 keeps the
++		 * connection alive by itself.
++		 */
++		array[0] = 0;
+ 		array[1] = *((u8 *)val);
+ 		rtl92ee_fill_h2c_cmd(hw, H2C_92E_KEEP_ALIVE_CTRL, 2, array);
+ 		}
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
+@@ -769,7 +769,12 @@
+ 		break; }
+ 	case HW_VAR_KEEP_ALIVE: {
+ 		u8 array[2];
+-		array[0] = 0xff;
++		/* 0xff also selected "ARP response" as the packet, whose
++		 * location was never set: the firmware then sends page 0,
++		 * a beacon with the BSSID of our AP. mac80211 keeps the
++		 * connection alive by itself.
++		 */
++		array[0] = 0;
+ 		array[1] = *((u8 *)val);
+ 		rtl8821ae_fill_h2c_cmd(hw, H2C_8821AE_KEEP_ALIVE_CTRL, 2,
+ 				       array);
