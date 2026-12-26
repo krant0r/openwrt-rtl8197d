@@ -30,6 +30,11 @@ def check_dlink(name, data):
         fail(f"{name}: magic {magic!r}, the D-Link bootloader needs b'cr6b'")
     if burn != 0x30000:
         fail(f"{name}: burn address {burn:#x}")
+    if len(data) != 16 + length + 20 or len(data) > 0xFD0000:
+        fail(f"{name}: {len(data)} bytes, length field {length}")
+    key = bytes.fromhex("ae6e179b5ad6432faee0d726332604f5")
+    if data[-20:] != hashlib.md5(key + data[:-20]).digest() + bytes.fromhex("00c0ffee"):
+        fail(f"{name}: bad web UI trailer")
     if sum16(data[16 : 16 + length]):
         fail(f"{name}: bad checksum")
     rootfs = next((o for o in range(0x10000, length, 0x10000) if data[o : o + 4] == b"hsqs"), 0)
