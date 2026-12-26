@@ -1,0 +1,21 @@
+rtl8192ee: read the frequency offset as a signed value
+
+The PHY status holds the carrier frequency offset of both paths as signed
+bytes, but the struct declares them as u8 and the value is widened to an int
+without a cast. An offset of -3 becomes 253, about 600 kHz, and the CFO
+tracking moves the crystal trim to its limit within a few seconds. The
+receiver is then off frequency and the link to the AP is lost.
+
+This runs only in station mode. The rtl8821ae driver has the cast.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -191,7 +191,7 @@
+ 		if (bpacket_match_bssid) {
+ 			for (i = RF90_PATH_A; i <= RF90_PATH_B; i++)
+ 				rtl_priv(hw)->dm.cfo_tail[i] =
+-					(int)p_phystrpt->path_cfotail[i];
++					(s8)p_phystrpt->path_cfotail[i];
+ 
+ 			if (rtl_priv(hw)->dm.packet_count == 0xffffffff)
+ 				rtl_priv(hw)->dm.packet_count = 0;
