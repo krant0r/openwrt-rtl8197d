@@ -4,6 +4,7 @@
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,7 +52,15 @@ static int measure_outbound_delay_ms(const vless_outbound_cfg *ob, uint32_t outb
         const char *req = "GET /generate_204 HTTP/1.1\r\nHost: cp.cloudflare.com\r\nConnection: close\r\n\r\n";
         if (vless_write(vc, (const uint8_t *)req, strlen(req)) > 0) {
             uint8_t buf[256];
-            if (vless_read(vc, buf, sizeof(buf)) <= 0) rc = -1;
+            /* The socket is non-blocking after vless_connect() */
+            ssize_t rn;
+            while ((rn = vless_read(vc, buf, sizeof(buf))) == -2) {
+                struct pollfd pfd = { .fd = vc->tls.fd, .events = POLLIN };
+                clock_gettime(CLOCK_MONOTONIC, &t1);
+                long left = 10000 - ((t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000);
+                if (left <= 0 || poll(&pfd, 1, (int)left) <= 0) break;
+            }
+            if (rn <= 0) rc = -1;
         } else {
             rc = -1;
         }
