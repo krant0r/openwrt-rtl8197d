@@ -1,0 +1,22 @@
+rtlwifi: do not wake a worker for every packet
+
+The driver leaves the power save mode when there is traffic. It asks for that
+after each received packet and each interrupt for sent packets, and each time
+a worker is scheduled, also when the power save mode is not in use. On an
+access point it never is.
+
+The two context switches per packet took about a quarter of the CPU time spent
+on sending. Schedule the worker only when there is something to leave.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/ps.c
++++ b/drivers/net/wireless/realtek/rtlwifi/ps.c
+@@ -670,6 +670,9 @@
+ 
+ 	if (may_block)
+ 		return rtl_lps_leave_core(hw);
++	/* Called for every packet. Do not wake a worker for each of them. */
++	if (!rtlpriv->enter_ps && rtlpriv->psc.dot11_psmode == EACTIVE)
++		return;
+ 	rtlpriv->enter_ps = false;
+ 	schedule_work(&rtlpriv->works.lps_change_work);
+ }
