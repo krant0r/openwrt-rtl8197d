@@ -633,98 +633,6 @@ static void rtl_arp_put(struct rtl8196e_hwnat *hwnat, int idx)
 	}
 }
 
-/* ---- Enable / Reprogram ASIC HW NAT ---- */
-
-static void rtl_hwnat_hw_apply(struct rtl8196e_hwnat *hwnat)
-{
-	u32 i;
-	struct rtl_hwnat_flow *flow;
-
-	if (!hwnat->hw_enabled) {
-		rtl8196e_hw_hwnat_enable(hwnat->ctx.hw, false);
-		if (hwnat->dsa_active) {
-			for (i = 0; i < RTL8196E_NETIF_TABLE_SIZE; i++) {
-				if (hwnat->netifs[i].used)
-					rtl8196e_hw_netif_set_route(i, false);
-			}
-		} else {
-			rtl8196e_hw_netif_set_route(0, false);
-			if (hwnat->ctx.wan_ndev)
-				rtl8196e_hw_netif_set_route(1, false);
-		}
-		return;
-	}
-
-	rtl_asic_clear_all_tables();
-
-	if (hwnat->dsa_active) {
-		for (i = 0; i < RTL8196E_NETIF_TABLE_SIZE; i++) {
-			if (hwnat->netifs[i].used)
-				rtl8196e_hw_netif_write(i, hwnat->netifs[i].mac,
-							hwnat->netifs[i].vid,
-							hwnat->netifs[i].mtu,
-							true);
-		}
-	} else {
-		rtl8196e_hw_netif_set_route(0, true);
-		if (hwnat->ctx.wan_ndev)
-			rtl8196e_hw_netif_set_route(1, true);
-	}
-	rtl8196e_hw_hwnat_enable(hwnat->ctx.hw, true);
-
-	/* Replay active software-tracked state into ASIC tables */
-	for (i = 0; i < RTL_EXTIP_TABLE_SIZE; i++) {
-		if (hwnat->extips[i].used)
-			rtl_asic_write_extip(i, true, hwnat->extips[i].ext_ip,
-					     0, hwnat->extips[i].nh_idx);
-	}
-	for (i = 0; i < RTL_NEXTHOP_TABLE_SIZE; i += 2) {
-		if (hwnat->nhs[i].used) {
-			rtl_asic_write_nexthop(i, true, hwnat->nhs[i].l2_row,
-					       hwnat->nhs[i].l2_col,
-					       hwnat->nhs[i].dst_netif,
-					       hwnat->nhs[i].ext_ip_idx);
-			rtl_asic_write_nexthop(i + 1, true, hwnat->nhs[i].l2_row,
-					       hwnat->nhs[i].l2_col,
-					       hwnat->nhs[i].dst_netif,
-					       hwnat->nhs[i].ext_ip_idx);
-		}
-	}
-	for (i = 0; i < RTL_ROUTE_TABLE_SIZE; i++) {
-		if (hwnat->routes[i].used)
-			rtl_asic_write_route(i, &hwnat->routes[i]);
-	}
-	for (i = 0; i < RTL_ARP_TABLE_SIZE; i++) {
-		if (hwnat->arps[i].used)
-			rtl_asic_write_arp(i, true, hwnat->arps[i].l2_row,
-					   hwnat->arps[i].l2_col,
-					   RTL_ARP_AGING_MAX);
-	}
-	list_for_each_entry(flow, &hwnat->flows, list) {
-		if (flow->napt_idx < 0)
-			continue;
-		if (flow->kind == RTL_FLOW_SNAT) {
-			rtl_asic_write_napt(flow->napt_idx, true, flow->is_tcp,
-					    flow->src_ip, flow->src_port,
-					    flow->extip_idx,
-					    flow->nat_port & 0x3ff,
-					    (flow->nat_port >> 10) & 0x3f,
-					    RTL_NAPT_FLAG_OUTBOUND,
-					    RTL_NAPT_AGING_MAX);
-		} else if (flow->kind == RTL_FLOW_DNAT) {
-			u32 very = rtl_napt_hash((flow->is_tcp ? 1 : 0) | RTL_HASH_FOR_VERI,
-						 flow->src_ip, flow->src_port, 0, 0);
-			rtl_asic_write_napt(flow->napt_idx, true, flow->is_tcp,
-					    flow->nat_ip, flow->nat_port,
-					    (flow->dst_port >> 6) & 0xf,
-					    very & 0x3ff,
-					    flow->dst_port & 0x3f,
-					    RTL_NAPT_FLAG_INBOUND,
-					    RTL_NAPT_AGING_MAX);
-		}
-	}
-}
-
 /* ---- Flow offload command handlers ---- */
 
 static int rtl_dev_to_netif(struct rtl8196e_hwnat *hwnat, struct net_device *dev)
@@ -773,6 +681,45 @@ static void rtl_remove_flow_locked(struct rtl8196e_hwnat *hwnat,
 
 	list_del(&flow->list);
 	kfree(flow);
+}
+
+static void rtl_flush_flows_locked(struct rtl8196e_hwnat *hwnat)
+{
+	struct rtl_hwnat_flow *flow, *tmp;
+
+	list_for_each_entry_safe(flow, tmp, &hwnat->flows, list)
+		rtl_remove_flow_locked(hwnat, flow);
+}
+
+/*
+ * Bring the ASIC to the state in hwnat->hw_enabled with empty NAT tables.
+ *
+ * Offloaded flows are dropped, not replayed: after a switch reset their L2
+ * table positions are stale. nf_flow_table offers each live flow again when
+ * its next packet passes the software path (flow_offload_refresh()).
+ */
+static void rtl_hwnat_hw_apply(struct rtl8196e_hwnat *hwnat)
+{
+	bool enable = hwnat->hw_enabled;
+
+	rtl_flush_flows_locked(hwnat);
+
+	if (enable) {
+		rtl_asic_clear_all_tables();
+		memset(hwnat->routes, 0, sizeof(hwnat->routes));
+	} else {
+		rtl8196e_hw_hwnat_enable(hwnat->ctx.hw, false);
+	}
+
+	/* With DSA the NETIF entries come and go with the flows. */
+	if (!hwnat->dsa_active) {
+		rtl8196e_hw_netif_set_route(0, enable);
+		if (hwnat->ctx.wan_ndev)
+			rtl8196e_hw_netif_set_route(1, enable);
+	}
+
+	if (enable)
+		rtl8196e_hw_hwnat_enable(hwnat->ctx.hw, true);
 }
 
 static bool rtl_mangle_eth_mac(u8 *mac, u32 offset, u32 val, u32 mask)
@@ -1411,10 +1358,6 @@ int rtl8196e_hwnat_setup_tc(struct rtl8196e_hwnat *hwnat,
 			if (hwnat->bind_count > 0)
 				hwnat->bind_count--;
 			if (hwnat->bind_count == 0 && hwnat->hw_enabled) {
-				struct rtl_hwnat_flow *flow, *tmp;
-
-				list_for_each_entry_safe(flow, tmp, &hwnat->flows, list)
-					rtl_remove_flow_locked(hwnat, flow);
 				hwnat->hw_enabled = false;
 				rtl_hwnat_hw_apply(hwnat);
 				netdev_dbg(dev, "RTL8197D ASIC HW NAT disabled (TC_SETUP_FT unbound)\n");
@@ -1536,8 +1479,6 @@ struct rtl8196e_hwnat *rtl8196e_hwnat_init(const struct rtl8196e_hwnat_ctx *ctx)
 
 void rtl8196e_hwnat_exit(struct rtl8196e_hwnat *hwnat)
 {
-	struct rtl_hwnat_flow *flow, *tmp;
-
 	if (!hwnat)
 		return;
 
@@ -1545,8 +1486,6 @@ void rtl8196e_hwnat_exit(struct rtl8196e_hwnat *hwnat)
 		proc_remove(hwnat->proc_entry);
 
 	mutex_lock(&hwnat->lock);
-	list_for_each_entry_safe(flow, tmp, &hwnat->flows, list)
-		rtl_remove_flow_locked(hwnat, flow);
 	hwnat->hw_enabled = false;
 	rtl_hwnat_hw_apply(hwnat);
 	mutex_unlock(&hwnat->lock);
@@ -1561,6 +1500,8 @@ void rtl8196e_hwnat_set_dsa(struct rtl8196e_hwnat *hwnat,
 	if (!hwnat)
 		return;
 	mutex_lock(&hwnat->lock);
+	/* The NETIF references of a flow depend on the mode it was added in. */
+	rtl_flush_flows_locked(hwnat);
 	if (cbs) {
 		hwnat->dsa_cbs = *cbs;
 		hwnat->dsa_priv = dsa_priv;
