@@ -1,0 +1,70 @@
+rtlwifi: keep the linked state of an access point
+
+rtl_tx_mgmt_proc() takes every transmitted authentication frame for the start
+of our own association and sets MAC80211_LINKING. An AP sends one to each
+client, so the first client ends the LINKED state that add_interface has set,
+and nothing sets it again until the interface is restarted.
+
+From then on the dynamic mechanisms run as if there was no link:
+- DIG uses the thresholds for "no link" and does not limit the receive gain
+  by the weakest client. On RTL8192EE the gain register may climb up to 0x5a
+  in a noisy environment, on RTL8812AE up to 0x3e, and distant clients are no
+  longer heard.
+- RTL8812AE does the IQ calibration on the second watchdog run after LINKED.
+  It is lost if a client comes back within these four seconds.
+- the watchdog no longer counts the traffic per period.
+
+Change the state only when we are the station.
+
+The CFO tracking was off in AP mode only because of this bug. Keep it off: it
+would pull the calibrated crystal towards one client after the other. The
+vendor driver resets it unless there is exactly one peer (ODM_CfoTracking).
+
+--- a/drivers/net/wireless/realtek/rtlwifi/base.c
++++ b/drivers/net/wireless/realtek/rtlwifi/base.c
+@@ -1327,6 +1327,15 @@ bool rtl_tx_mgmt_proc(struct ieee80211_hw *hw, struct sk_buff *skb)
+ 	if (ieee80211_is_auth(fc)) {
+ 		rtl_dbg(rtlpriv, COMP_SEND, DBG_DMESG, "MAC80211_LINKING\n");
+ 
++		/* Authentication frames sent by an AP or a mesh point are not
++		 * the start of a new link. add_interface has set LINKED for
++		 * these modes and nothing would set it again.
++		 */
++		if (mac->opmode == NL80211_IFTYPE_AP ||
++		    mac->opmode == NL80211_IFTYPE_ADHOC ||
++		    mac->opmode == NL80211_IFTYPE_MESH_POINT)
++			return true;
++
+ 		mac->link_state = MAC80211_LINKING;
+ 		/* Dul mac */
+ 		rtlpriv->phy.need_iqk = true;
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/dm.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/dm.c
+@@ -667,7 +667,11 @@ static void rtl92ee_dm_dynamic_atc_switch(struct ieee80211_hw *hw)
+ 	int cfo_khz_a , cfo_khz_b , cfo_ave = 0, adjust_xtal = 0;
+ 	int cfo_ave_diff;
+ 
+-	if (rtlpriv->mac80211.link_state < MAC80211_LINKED) {
++	/* The crystal follows the AP we are connected to. An AP keeps its
++	 * calibrated frequency instead of chasing its clients.
++	 */
++	if (rtlpriv->mac80211.link_state < MAC80211_LINKED ||
++	    rtlpriv->mac80211.opmode != NL80211_IFTYPE_STATION) {
+ 		if (rtldm->atc_status == ATC_STATUS_OFF) {
+ 			rtl_set_bbreg(hw, ROFDM1_CFOTRACKING, BIT(11),
+ 				      ATC_STATUS_ON);
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/dm.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/dm.c
+@@ -2613,7 +2613,11 @@ static void rtl8821ae_dm_dynamic_atc_switch(struct ieee80211_hw *hw)
+ 	int cfo_khz_a, cfo_khz_b, cfo_ave = 0, adjust_xtal = 0;
+ 	int cfo_ave_diff;
+ 
+-	if (rtlpriv->mac80211.link_state < MAC80211_LINKED) {
++	/* The crystal follows the AP we are connected to. An AP keeps its
++	 * calibrated frequency instead of chasing its clients.
++	 */
++	if (rtlpriv->mac80211.link_state < MAC80211_LINKED ||
++	    rtlpriv->mac80211.opmode != NL80211_IFTYPE_STATION) {
+ 		/*1.Enable ATC*/
+ 		if (rtldm->atc_status == ATC_STATUS_OFF) {
+ 			rtl_set_bbreg(hw, RFC_AREA, BIT(14), ATC_STATUS_ON);
