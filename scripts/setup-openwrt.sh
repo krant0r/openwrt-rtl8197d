@@ -23,8 +23,8 @@ fi
 git -C "$OPENWRT_DIR" fetch --depth 1 origin "$OPENWRT_COMMIT" || git -C "$OPENWRT_DIR" fetch origin "$OPENWRT_COMMIT"
 git -C "$OPENWRT_DIR" checkout --detach "$OPENWRT_COMMIT"
 
-echo "Applying OpenWrt base patch"
-for part in "$ROOT"/patches/openwrt/0001-openwrt-rtl8197d-base.part*.patch; do
+echo "Applying OpenWrt patches"
+for part in "$ROOT"/patches/openwrt/*.patch; do
   git -C "$OPENWRT_DIR" apply --whitespace=nowarn "$part"
 done
 
