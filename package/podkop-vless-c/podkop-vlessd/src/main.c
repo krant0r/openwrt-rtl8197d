@@ -132,6 +132,12 @@ static void relay_vless(int client_fd, vless_conn *vc) {
     }
 }
 
+/* A FakeIP address that names no domain (handed out before a restart). It means
+ * nothing to the server. */
+static int is_unknown_fakeip(uint32_t ip_net) {
+    return (ntohl(ip_net) & FAKEIP_MASK) == FAKEIP_NET;
+}
+
 typedef struct {
     int fd;
     int mode; /* 0 = TPROXY, 1 = SOCKS5/HTTP, 2 = Clash API */
@@ -155,6 +161,8 @@ static void handle_tproxy_conn(int cfd) {
         atyp = 2;
         addr_len = (uint8_t)strlen(domain);
         memcpy(addr, domain, addr_len);
+    } else if (is_unknown_fakeip(dst.sin_addr.s_addr)) {
+        close(cfd); return;
     } else {
         memcpy(addr, &dst.sin_addr.s_addr, 4);
     }
@@ -204,6 +212,8 @@ static void handle_socks_conn(int cfd) {
             char dom[256];
             if (g_dns && dns_engine_fakeip_lookup(g_dns, ip_net, dom, sizeof(dom))) {
                 atyp = 2; addr_len = (uint8_t)strlen(dom); memcpy(addr, dom, addr_len);
+            } else if (is_unknown_fakeip(ip_net)) {
+                close(cfd); return;
             }
         } else if (req[3] == 0x03) {
             atyp = 2;
@@ -270,6 +280,8 @@ static void handle_socks_conn(int cfd) {
             char dom[256];
             if (g_dns && dns_engine_fakeip_lookup(g_dns, in4.s_addr, dom, sizeof(dom))) {
                 atyp = 2; addr_len = (uint8_t)strlen(dom); memcpy(addr, dom, addr_len);
+            } else if (is_unknown_fakeip(in4.s_addr)) {
+                close(cfd); return;
             } else {
                 atyp = 1; addr_len = 4; memcpy(addr, &in4.s_addr, 4);
             }

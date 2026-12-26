@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "dns.h"
+#include "crypto.h"
 
 #include <arpa/inet.h>
 #include <ctype.h>
@@ -114,6 +115,9 @@ dns_engine *dns_engine_create(const char *upstream_ip, uint16_t upstream_port, u
     eng->upstream_port = upstream_port ? upstream_port : 53;
     eng->fakeip_ttl = fakeip_ttl ? fakeip_ttl : 60;
     dom_table_grow(eng, 256);
+    /* The pool does not survive a restart. Start at a random place, so that an
+     * address still cached by a client does not name another domain now. */
+    if (csprng_bytes((uint8_t *)&eng->next_idx, sizeof(eng->next_idx)) != 0) eng->next_idx = 0;
     return eng;
 }
 
