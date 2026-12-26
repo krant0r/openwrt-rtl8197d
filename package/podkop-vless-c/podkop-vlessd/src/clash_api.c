@@ -40,13 +40,13 @@ static void send_json(int fd, int status, const char *status_text, const char *b
     send(fd, body, blen, MSG_NOSIGNAL);
 }
 
-static int measure_outbound_delay_ms(const vless_outbound_cfg *ob) {
+static int measure_outbound_delay_ms(const vless_outbound_cfg *ob, uint32_t outbound_mark) {
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     vless_conn *vc = calloc(1, sizeof(*vc));
     if (!vc) return -1;
     const char *host = "cp.cloudflare.com";
-    int rc = vless_connect(vc, ob, 2, (const uint8_t *)host, (uint8_t)strlen(host), 80, 5000, 0);
+    int rc = vless_connect(vc, ob, 2, (const uint8_t *)host, (uint8_t)strlen(host), 80, 5000, outbound_mark);
     if (rc == 0) {
         const char *req = "GET /generate_204 HTTP/1.1\r\nHost: cp.cloudflare.com\r\nConnection: close\r\n\r\n";
         if (vless_write(vc, (const uint8_t *)req, strlen(req)) > 0) {
@@ -133,7 +133,7 @@ void clash_api_handle_client(int fd, app_config *cfg) {
         if (idx < 0) {
             send_json(fd, 404, "Not Found", "{\"message\":\"proxy not found\"}");
         } else {
-            int ms = measure_outbound_delay_ms(&cfg->outbounds[idx]);
+            int ms = measure_outbound_delay_ms(&cfg->outbounds[idx], cfg->outbound_mark);
             if (ms < 0) {
                 send_json(fd, 504, "Gateway Timeout", "{\"message\":\"timeout\"}");
             } else {
@@ -148,7 +148,7 @@ void clash_api_handle_client(int fd, app_config *cfg) {
         pos += (size_t)snprintf(body + pos, sizeof(body) - pos, "{");
         int first = 1;
         for (int i = 0; i < cfg->outbound_count; i++) {
-            int ms = measure_outbound_delay_ms(&cfg->outbounds[i]);
+            int ms = measure_outbound_delay_ms(&cfg->outbounds[i], cfg->outbound_mark);
             if (ms > 0) {
                 pos += (size_t)snprintf(body + pos, sizeof(body) - pos, "%s\"%s\":%d",
                                         first ? "" : ",", cfg->outbounds[i].tag, ms);
