@@ -107,14 +107,20 @@ static void relay_vless(int client_fd, vless_conn *vc) {
         pfds[1].fd = s_eof ? -1 : vc->tls.fd;
         pfds[1].events = POLLIN;
 
+        /* The request goes out with the first bytes of the client. If the server
+         * has to talk first (SMTP, FTP), send it alone. */
         int busy = g_workers > MAX_WORKERS / 2;
-        int wait_ms = (busy && (c_eof || s_eof)) ? 3000 : 30000;
+        int wait_ms = !vc->req_sent ? 200 : (busy && (c_eof || s_eof)) ? 3000 : 30000;
         int pr = poll(pfds, 2, wait_ms);
         if (pr < 0) {
             if (errno == EINTR) continue;
             break;
         }
         if (pr == 0) {
+            if (!vc->req_sent) {
+                if (vless_write(vc, buf, 0) < 0) break;
+                continue;
+            }
             idle_s += 30;
             if (idle_s >= RELAY_IDLE_S || c_eof || s_eof || busy) break;
             continue;
@@ -128,6 +134,7 @@ static void relay_vless(int client_fd, vless_conn *vc) {
                 if (!counted_dw && vc->direct_write) { counted_dw = 1; __sync_fetch_and_add(&g_stat_vision_dw, 1); }
             } else {
                 c_eof = 1;
+                if (!vc->req_sent) break;
                 if (vc->direct_write) shutdown(vc->tls.fd, SHUT_WR);
                 if (s_eof) break;
             }
