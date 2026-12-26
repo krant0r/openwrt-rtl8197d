@@ -88,6 +88,7 @@ enum rtl_netif_role {
 struct rtl_netif_slot {
 	u32 refcnt;	/* 0: free */
 	u16 vid;
+	u16 mtu;
 	u8 mac[ETH_ALEN];
 };
 
@@ -134,6 +135,7 @@ struct rtl_hwnat_flow {
 	u32 nat_ip;
 	u16 nat_port;
 	u8 dst_mac[ETH_ALEN];
+	u8 l2_fid;	/* FID of dst_mac */
 	u8 in_netif;
 	u8 out_netif;
 	int napt_idx;	/* -1 if unused */
@@ -142,8 +144,6 @@ struct rtl_hwnat_flow {
 	bool has_nh;
 	int route_idx;	/* -1 if unused */
 	int arp_idx;	/* -1 if unused */
-	u32 l2_row;
-	u32 l2_col;
 	u8 last_aging;
 	unsigned long last_used;	/* last hardware hit, in jiffies */
 };
@@ -178,6 +178,7 @@ struct rtl8196e_hwnat {
 	u32 stat_stats_calls;
 	u32 stat_hw_hits;
 	u32 stat_resets;
+	u32 stat_l2_drop;	/* flows dropped because of their L2 entry */
 };
 
 /*
@@ -422,9 +423,7 @@ static int rtl_netif_get(struct rtl8196e_hwnat *hwnat, enum rtl_netif_role role,
 		return 0;
 	}
 
-	if (mtu < 576)
-		mtu = 1500;
-	ret = rtl8196e_hw_netif_write(role, mac, vid, mtu, true);
+	ret = rtl8196e_hw_netif_write(role, mac, vid, mtu < 576 ? 1500 : mtu, true);
 	if (ret) {
 		rtl8196e_hw_netif_clear(role);
 		return ret;
@@ -432,8 +431,17 @@ static int rtl_netif_get(struct rtl8196e_hwnat *hwnat, enum rtl_netif_role role,
 
 	slot->refcnt = 1;
 	slot->vid = vid;
+	slot->mtu = mtu;
 	ether_addr_copy(slot->mac, mac);
 	return 0;
+}
+
+/* The address or the MTU of the router changed since the entry was written. */
+static bool rtl_netif_outdated(const struct rtl_netif_slot *slot, u16 vid,
+			       const u8 *mac, u16 mtu)
+{
+	return slot->refcnt && slot->vid == vid &&
+	       (slot->mtu != mtu || !ether_addr_equal(slot->mac, mac));
 }
 
 static void rtl_netif_put(struct rtl8196e_hwnat *hwnat, enum rtl_netif_role role)
@@ -627,6 +635,56 @@ static void rtl_arp_put(struct rtl8196e_hwnat *hwnat, int idx)
 {
 	if (--hwnat->arps[idx].refcnt == 0)
 		rtl_asic_write_arp(idx, false, 0, 0, 0);
+}
+
+/*
+ * Next hop and ARP entries name an L2 entry by its position. The switch ages
+ * that entry out and then learns another host into the slot on its own, and
+ * packets routed through it would go to that host. So check who is in there.
+ * A toCPU entry is a router address or, set by the bridge, a Wi-Fi station.
+ *
+ * The ports are not compared: a host that moves to another port of its VLAN is
+ * learned again in the same slot, and the flow follows it.
+ */
+static bool rtl_l2_entry_ok(const u8 *mac, u8 fid, u32 row, u32 col,
+			    u32 *ports)
+{
+	u32 w0, w1;
+
+	if (rtl8196e_hw_l2_read_entry((row << 2) | col, &w0, &w1))
+		return false;
+	*ports = (w1 >> 8) & 0x3f;
+
+	/* mac[5] follows from the row and the FID */
+	return w0 == (((u32)mac[1] << 24) | ((u32)mac[2] << 16) |
+		      ((u32)mac[3] << 8) | mac[4]) &&
+	       (w1 & 0xff) == mac[0] &&
+	       ((w1 >> 23) & 0x3) == fid &&
+	       (w1 & ((0x3U << 19) | BIT(18))) &&	/* not aged out, or static */
+	       !(w1 & BIT(17));				/* toCPU */
+}
+
+/* L2 position the switch uses for @flow; flows to the same host share it. */
+static void rtl_flow_l2_pos(const struct rtl8196e_hwnat *hwnat,
+			    const struct rtl_hwnat_flow *flow,
+			    u32 *row, u32 *col)
+{
+	if (flow->has_nh) {
+		*row = hwnat->nh.l2_row;
+		*col = hwnat->nh.l2_col;
+	} else {
+		*row = hwnat->arps[flow->arp_idx].l2_row;
+		*col = hwnat->arps[flow->arp_idx].l2_col;
+	}
+}
+
+static bool rtl_flow_l2_ok(const struct rtl8196e_hwnat *hwnat,
+			   const struct rtl_hwnat_flow *flow, u32 *ports)
+{
+	u32 row, col;
+
+	rtl_flow_l2_pos(hwnat, flow, &row, &col);
+	return rtl_l2_entry_ok(flow->dst_mac, flow->l2_fid, row, col, ports);
 }
 
 /* ---- Flow offload command handlers ---- */
@@ -829,7 +887,7 @@ static int rtl_flow_add(struct rtl8196e_hwnat *hwnat,
 	enum rtl_netif_role in_netif, out_netif;
 	bool dsa_mode = hwnat->dsa_active;
 	u64 allowed_keys;
-	u32 l2_row = 0, l2_col = 0;
+	u32 l2_row = 0, l2_col = 0, l2_ports;
 	int i, ret;
 
 	if (!tc_can_offload(in_dev))
@@ -982,6 +1040,12 @@ static int rtl_flow_add(struct rtl8196e_hwnat *hwnat,
 		    hwnat->dsa_cbs.get_router_mac(hwnat->dsa_priv, out_port, out_vid,
 						  out_mac, &out_mtu))
 			return -EOPNOTSUPP;
+		/* All flows share the two entries, so start over. */
+		if (rtl_netif_outdated(&hwnat->netifs[in_netif], in_vid,
+				       in_mac, in_mtu) ||
+		    rtl_netif_outdated(&hwnat->netifs[out_netif], out_vid,
+				       out_mac, out_mtu))
+			rtl_flush_flows_locked(hwnat);
 	} else {
 		if (rtl_dev_to_netif(hwnat, in_dev) != in_netif ||
 		    rtl_dev_to_netif(hwnat, out_dev) != out_netif)
@@ -1004,11 +1068,15 @@ static int rtl_flow_add(struct rtl8196e_hwnat *hwnat,
 	if (!rtl_ext_ip_is_ethernet(in_dev, has_snat ? nat_src_ip : dst_ip))
 		return -EOPNOTSUPP;
 
-	if (dsa_mode)
+	if (dsa_mode) {
 		ret = rtl_resolve_l2_port(hwnat, dst_mac, out_fid,
 					  BIT(out_port), &l2_row, &l2_col);
-	else
-		ret = rtl_resolve_l2(hwnat, dst_mac, out_netif, &l2_row, &l2_col);
+	} else {
+		out_fid = out_netif;
+		ret = rtl_resolve_l2(hwnat, dst_mac, out_fid, &l2_row, &l2_col);
+	}
+	if (!ret && !rtl_l2_entry_ok(dst_mac, out_fid, l2_row, l2_col, &l2_ports))
+		ret = -EOPNOTSUPP;
 
 	/*
 	 * nf_flow_table offers a flow again, up to once a second, while any of
@@ -1017,10 +1085,12 @@ static int rtl_flow_add(struct rtl8196e_hwnat *hwnat,
 	 */
 	existing = rtl_find_flow(hwnat, cls->cookie);
 	if (existing) {
+		u32 row, col;
 		u8 age;
 
-		if (!ret && existing->l2_row == l2_row &&
-		    existing->l2_col == l2_col &&
+		rtl_flow_l2_pos(hwnat, existing, &row, &col);
+		if (!ret && row == l2_row && col == l2_col &&
+		    existing->l2_fid == out_fid &&
 		    ether_addr_equal(existing->dst_mac, dst_mac) &&
 		    rtl_flow_read_age(existing, &age))
 			return 1;
@@ -1040,14 +1110,13 @@ static int rtl_flow_add(struct rtl8196e_hwnat *hwnat,
 	flow->src_port = src_port;
 	flow->dst_port = dst_port;
 	ether_addr_copy(flow->dst_mac, dst_mac);
+	flow->l2_fid = out_fid;
 	flow->in_netif = in_netif;
 	flow->out_netif = out_netif;
 	flow->napt_idx = -1;
 	flow->extip_idx = -1;
 	flow->arp_idx = -1;
 	flow->route_idx = -1;
-	flow->l2_row = l2_row;
-	flow->l2_col = l2_col;
 	flow->last_aging = NAPT_AGE_RELOAD;
 	flow->last_used = jiffies;
 
@@ -1222,6 +1291,7 @@ static int rtl_flow_stats(struct rtl8196e_hwnat *hwnat,
 {
 	struct rtl_hwnat_flow *flow;
 	int in_netif = rtl_dev_to_netif(hwnat, in_dev);
+	u32 ports;
 
 	mutex_lock(&hwnat->lock);
 	flow = rtl_find_flow(hwnat, cls->cookie);
@@ -1235,6 +1305,12 @@ static int rtl_flow_stats(struct rtl8196e_hwnat *hwnat,
 	/* The switch has no per-connection packet or byte counters. */
 	flow_stats_update(&cls->stats, 0, 0, 0, flow->last_used,
 			  FLOW_ACTION_HW_STATS_DELAYED);
+
+	/* The next packet goes to the CPU, and the flow is offered again. */
+	if (!rtl_flow_l2_ok(hwnat, flow, &ports)) {
+		rtl_remove_flow_locked(hwnat, flow);
+		hwnat->stat_l2_drop++;
+	}
 
 	mutex_unlock(&hwnat->lock);
 	return 0;
@@ -1367,12 +1443,12 @@ static int rtl_hwnat_proc_show(struct seq_file *m, void *v)
 		   rtl8196e_readl(MSCR), rtl8196e_readl(CSCR),
 		   rtl8196e_readl(SWTCR0), rtl8196e_readl(SWTCR1),
 		   rtl8196e_readl(TEACR), rtl8196e_readl(ALECR));
-	seq_printf(m, "  add_ok=%u add_kept=%u add_fail=%u add_unsup=%u del_ok=%u stats=%u hw_hits=%u resets=%u\n",
+	seq_printf(m, "  add_ok=%u add_kept=%u add_fail=%u add_unsup=%u del_ok=%u stats=%u hw_hits=%u resets=%u l2_drop=%u\n",
 		   hwnat->stat_add_ok, hwnat->stat_add_kept,
 		   hwnat->stat_add_fail,
 		   hwnat->stat_add_unsup, hwnat->stat_del_ok,
 		   hwnat->stat_stats_calls, hwnat->stat_hw_hits,
-		   hwnat->stat_resets);
+		   hwnat->stat_resets, hwnat->stat_l2_drop);
 
 	seq_puts(m, "\nNETIF table:\n");
 	for (i = 0; i < 2; i++) {
@@ -1443,6 +1519,48 @@ void rtl8196e_hwnat_reprogram(struct rtl8196e_hwnat *hwnat)
 	if (hwnat->hw_enabled)
 		rtl_hwnat_hw_apply(hwnat);
 	mutex_unlock(&hwnat->lock);
+}
+
+/* Can an L2 entry for @mac, in any FID, land in the row @flow uses? */
+static bool rtl_flow_in_row_of(const struct rtl8196e_hwnat *hwnat,
+			       const struct rtl_hwnat_flow *flow, const u8 *mac)
+{
+	u32 row, col;
+
+	rtl_flow_l2_pos(hwnat, flow, &row, &col);
+	row ^= mac[0] ^ mac[1] ^ mac[2] ^ mac[3] ^ mac[4] ^ mac[5];
+	return row == 0x00 || row == 0x0f || row == 0xf0 || row == 0xff;
+}
+
+/*
+ * The caller is about to change L2 entries: those of the hosts on @ports, or
+ * the one of @mac, which may push another host out of a full row. Drop the
+ * flows that use such an entry first, and keep new ones out until the unlock.
+ * They stay in software until nf_flow_table offers them again.
+ */
+void rtl8196e_hwnat_l2_lock(struct rtl8196e_hwnat *hwnat, u32 ports,
+			    const u8 *mac)
+{
+	struct rtl_hwnat_flow *flow, *tmp;
+	u32 flow_ports;
+
+	if (!hwnat)
+		return;
+	mutex_lock(&hwnat->lock);
+	list_for_each_entry_safe(flow, tmp, &hwnat->flows, list) {
+		if (rtl_flow_l2_ok(hwnat, flow, &flow_ports) &&
+		    !(flow_ports & ports) &&
+		    !(mac && rtl_flow_in_row_of(hwnat, flow, mac)))
+			continue;
+		rtl_remove_flow_locked(hwnat, flow);
+		hwnat->stat_l2_drop++;
+	}
+}
+
+void rtl8196e_hwnat_l2_unlock(struct rtl8196e_hwnat *hwnat)
+{
+	if (hwnat)
+		mutex_unlock(&hwnat->lock);
 }
 
 struct rtl8196e_hwnat *rtl8196e_hwnat_init(const struct rtl8196e_hwnat_ctx *ctx)
