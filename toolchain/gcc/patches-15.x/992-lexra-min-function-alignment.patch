@@ -1,0 +1,21 @@
+Lexra RLX5281 (seen on RTL8197DN) can skip instructions after a jump from
+the last 64 bytes of one page to the last two words of another page: the
+words left in the target page are not executed.  Start every function on a
+16-byte boundary, so that no call or tail call can land there.
+
+-falign-functions is not enough: it is ignored when optimizing for size.
+
+--- a/gcc/config/mips/mips.cc
++++ b/gcc/config/mips/mips.cc
+@@ -20477,6 +20477,11 @@
+   if (flag_fix_bdsl && !TARGET_LEXRA)
+     flag_fix_bdsl = false;
+ 
++  /* A call to the last two words of a page can skip instructions, so keep
++     function entries away from them.  */
++  if (TARGET_LEXRA && flag_min_function_alignment < 16)
++    flag_min_function_alignment = 16;
++
+   if (ABI_NEEDS_64BIT_REGS && !ISA_HAS_64BIT_REGS)
+     error ("%<-march=%s%> is not compatible with the selected ABI",
+ 	   mips_arch_info->name);
