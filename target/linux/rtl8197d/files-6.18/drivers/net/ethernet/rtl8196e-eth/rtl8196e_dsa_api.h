@@ -38,6 +38,12 @@ struct rtl8196e_hw;
 #define RTL8196E_TAG_PORT_MASK		0x0fU
 #define RTL8196E_TAG_VID_MASK		0x0fffU
 
+/*
+ * VIDs from here on are private to the DSA driver: 4086..4088 VLAN-unaware
+ * bridges, 4090..4094 standalone ports. They never appear in a frame.
+ */
+#define RTL8196E_DSA_RSVD_VID_BASE	4086
+
 struct rtl8196e_dsa_callbacks {
 	/* Re-apply all DSA switch state (VLANs, PVIDs, VCR0, STP, FDB) after reset/open. */
 	void (*reprogram)(void *dsa_priv);
