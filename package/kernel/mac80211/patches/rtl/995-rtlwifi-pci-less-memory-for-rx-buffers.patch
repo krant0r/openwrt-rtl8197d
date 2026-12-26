@@ -1,0 +1,132 @@
+rtlwifi: pci: use less memory for the RX buffers
+
+The driver sets up two RX rings for every chip, 512 buffers each. Every buffer
+takes 16 KiB, as an skb of 9100 bytes does not fit into 8 KiB. The second ring
+is for command packets, and only the RTL8192SE has it: the other chips never
+get its address and nothing reads it. On a router with 64 MiB of RAM the two
+radios take 18 MiB this way.
+
+Set up the second ring for the RTL8192SE only. Give the RTL8812AE and the
+RTL8821AE 256 buffers of 4 KiB, and advertise the MPDU length that fits. An skb
+of this size takes 8 KiB. The factory firmware of the Smart Box One has one ring
+of 256 buffers with 3000 bytes. Smaller buffers also save time: the cache is
+invalidated for a whole buffer with every frame.
+
+The RTL8192EE keeps its 9100 bytes, as its descriptors have a fixed length.
+
+This leaves 2 MiB for 5 GHz and 1 MiB for 2.4 GHz.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/base.c
++++ b/drivers/net/wireless/realtek/rtlwifi/base.c
+@@ -231,7 +231,7 @@
+ 
+ 		vht_cap->vht_supported = true;
+ 		vht_cap->cap =
+-			IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_7991 |
++			IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_3895 |
+ 			IEEE80211_VHT_CAP_SHORT_GI_80 |
+ 			IEEE80211_VHT_CAP_TXSTBC |
+ 			IEEE80211_VHT_CAP_RXSTBC_1 |
+@@ -261,7 +261,7 @@
+ 
+ 		vht_cap->vht_supported = true;
+ 		vht_cap->cap =
+-			IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_7991 |
++			IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_3895 |
+ 			IEEE80211_VHT_CAP_SHORT_GI_80 |
+ 			IEEE80211_VHT_CAP_TXSTBC |
+ 			IEEE80211_VHT_CAP_RXSTBC_1 |
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.c
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.c
+@@ -1165,10 +1165,27 @@
+ 	if (!rtl_priv(hw)->use_new_trx_flow)
+ 		rtlpci->txringcount[BE_QUEUE] = RT_TXDESC_NUM_BE_QUEUE;
+ 
++	/* Only the RTL8192SE has a ring for command packets */
++	rtlpci->rxqueuecount = rtlhal->hw_type == HARDWARE_TYPE_RTL8192SE ?
++		RTL_PCI_MAX_RX_QUEUE : 1;
++
+ 	rtlpci->rxbuffersize = 9100;	/*2048/1024; */
+-	/* Private QEMU-only probe. Do not use as a device configuration. */
+-	rtlpci->rxringcount = rtlhal->hw_type == HARDWARE_TYPE_RTL8192EE ?
+-		64 : RTL_PCI_MAX_RX_COUNT;
++	switch (rtlhal->hw_type) {
++	case HARDWARE_TYPE_RTL8192EE:
++		rtlpci->rxringcount = 64;
++		break;
++	case HARDWARE_TYPE_RTL8812AE:
++	case HARDWARE_TYPE_RTL8821AE:
++		/* Enough for the MPDU length that is advertised. An skb of
++		 * this size takes 8 KiB, one of 9100 bytes takes 16 KiB.
++		 */
++		rtlpci->rxbuffersize = 4096;
++		rtlpci->rxringcount = 256;
++		break;
++	default:
++		rtlpci->rxringcount = RTL_PCI_MAX_RX_COUNT;
++		break;
++	}
+ }
+ 
+ static void _rtl_pci_init_struct(struct ieee80211_hw *hw,
+@@ -1420,7 +1437,7 @@
+ 	/* rxring_idx 0:RX_MPDU_QUEUE
+ 	 * rxring_idx 1:RX_CMD_QUEUE
+ 	 */
+-	for (rxring_idx = 0; rxring_idx < RTL_PCI_MAX_RX_QUEUE; rxring_idx++) {
++	for (rxring_idx = 0; rxring_idx < rtlpci->rxqueuecount; rxring_idx++) {
+ 		ret = _rtl_pci_init_rx_ring(hw, rxring_idx);
+ 		if (ret)
+ 			return ret;
+@@ -1435,7 +1452,7 @@
+ 	return 0;
+ 
+ err_free_rings:
+-	for (rxring_idx = 0; rxring_idx < RTL_PCI_MAX_RX_QUEUE; rxring_idx++)
++	for (rxring_idx = 0; rxring_idx < rtlpci->rxqueuecount; rxring_idx++)
+ 		_rtl_pci_free_rx_ring(hw, rxring_idx);
+ 
+ 	for (i = 0; i < RTL_PCI_MAX_TX_QUEUE_COUNT; i++)
+@@ -1448,10 +1465,11 @@
+ 
+ static int _rtl_pci_deinit_trx_ring(struct ieee80211_hw *hw)
+ {
++	struct rtl_pci *rtlpci = rtl_pcidev(rtl_pcipriv(hw));
+ 	u32 i, rxring_idx;
+ 
+ 	/*free rx rings */
+-	for (rxring_idx = 0; rxring_idx < RTL_PCI_MAX_RX_QUEUE; rxring_idx++)
++	for (rxring_idx = 0; rxring_idx < rtlpci->rxqueuecount; rxring_idx++)
+ 		_rtl_pci_free_rx_ring(hw, rxring_idx);
+ 
+ 	/*free tx rings */
+@@ -1497,7 +1515,7 @@
+ 	u32 bufferaddress;
+ 	/* rxring_idx 0:RX_MPDU_QUEUE */
+ 	/* rxring_idx 1:RX_CMD_QUEUE */
+-	for (rxring_idx = 0; rxring_idx < RTL_PCI_MAX_RX_QUEUE; rxring_idx++) {
++	for (rxring_idx = 0; rxring_idx < rtlpci->rxqueuecount; rxring_idx++) {
+ 		/* force the rx_ring[RX_MPDU_QUEUE/
+ 		 * RX_CMD_QUEUE].idx to the first one
+ 		 *new trx flow, do nothing
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.h
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.h
+@@ -169,6 +169,7 @@
+ 	/*Rx */
+ 	struct rtl8192_rx_ring rx_ring[RTL_PCI_MAX_RX_QUEUE];
+ 	int rxringcount;
++	u8 rxqueuecount;
+ 	u16 rxbuffersize;
+ 	u32 receive_config;
+ 
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/sw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/sw.c
+@@ -80,6 +80,8 @@
+ 	rtlpci->transmit_config = CFENDFORM | BIT(15) | BIT(24) | BIT(25);
+ 
+ 	mac->ht_enable = true;
++	/* The RX buffers hold 4 KiB */
++	rtlhal->disable_amsdu_8k = true;
+ 	mac->ht_cur_stbc = 0;
+ 	mac->ht_stbc_cap = 0;
+ 	mac->vht_cur_ldpc = 0;
