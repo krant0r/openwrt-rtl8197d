@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "config.h"
 
+#include <arpa/inet.h>
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -327,6 +328,50 @@ static void load_remote_cached_ruleset(dns_engine *eng, const char *tag, const c
     }
 }
 
+/* Plain UDP to an IPv4 address is the only upstream DNS this daemon can do.
+ * Returns 1 and fills cfg if the server is one, 0 if its address is a name,
+ * -1 if it asks for an encrypted or another unsupported protocol. */
+static int use_dns_server(app_config *cfg, const jval *s) {
+    const char *type = jstr(jobj_get(s, "type"));
+    const char *addr = jstr(jobj_get(s, "server"));
+    if (!addr) addr = jstr(jobj_get(s, "address"));
+    if (!addr) return 0;
+    if (type && strcmp(type, "udp") != 0) return -1;
+    if (strncmp(addr, "udp://", 6) == 0) addr += 6;
+    else if (strstr(addr, "://")) return -1;
+    struct in_addr ip4;
+    if (inet_pton(AF_INET, addr, &ip4) != 1) return 0;
+    snprintf(cfg->upstream_dns_ip, sizeof(cfg->upstream_dns_ip), "%s", addr);
+    int port = jint(jobj_get(s, "server_port"), 53);
+    cfg->upstream_dns_port = (port > 0 && port <= 65535) ? (uint16_t)port : 53;
+    return 1;
+}
+
+/* dns.final names the server for ordinary queries. The other ones in a podkop
+ * config are the bootstrap server and FakeIP. */
+static int select_upstream_dns(app_config *cfg, const jval *dns) {
+    const jval *servers = jobj_get(dns, "servers");
+    const char *final = jstr(jobj_get(dns, "final"));
+    if (!servers || servers->type != J_ARR) return 0;
+    for (size_t i = 0; final && i < servers->len; i++) {
+        const char *tag = jstr(jobj_get(servers->items[i], "tag"));
+        if (!tag || strcmp(tag, final) != 0) continue;
+        int r = use_dns_server(cfg, servers->items[i]);
+        if (r > 0) return 0;
+        if (r < 0) {
+            fprintf(stderr, "podkop-vlessd: DNS server %s: only plain UDP DNS is supported, not DoH or DoT. "
+                    "Set the DNS protocol to udp (dns_type in podkop)\n", tag);
+            return -1;
+        }
+        fprintf(stderr, "podkop-vlessd: DNS server %s has no IPv4 address, using the first server that has one\n", tag);
+        break;
+    }
+    for (size_t i = 0; i < servers->len; i++) {
+        if (use_dns_server(cfg, servers->items[i]) > 0) return 0;
+    }
+    return 0;
+}
+
 int config_load_json(app_config *cfg, const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return -1;
@@ -433,25 +478,7 @@ int config_load_json(app_config *cfg, const char *path) {
     /* DNS */
     const jval *dns = jobj_get(root, "dns");
     if (dns && dns->type == J_OBJ) {
-        const jval *servers = jobj_get(dns, "servers");
-        if (servers && servers->type == J_ARR) {
-            for (size_t i = 0; i < servers->len; i++) {
-                const jval *s = servers->items[i];
-                const char *type = jstr(jobj_get(s, "type"));
-                const char *addr = jstr(jobj_get(s, "server"));
-                if (!addr) addr = jstr(jobj_get(s, "address"));
-                if (type && strcmp(type, "fakeip") == 0) continue;
-                if (addr && strncmp(addr, "fakeip", 6) != 0) {
-                    const char *ip = addr;
-                    if (strncmp(ip, "udp://", 6) == 0) ip += 6;
-                    if (ip[0] >= '0' && ip[0] <= '9') {
-                        snprintf(cfg->upstream_dns_ip, sizeof(cfg->upstream_dns_ip), "%s", ip);
-                        break;
-                    }
-                }
-            }
-        }
-
+        if (select_upstream_dns(cfg, dns) != 0) { jval_free(root); return -15; }
     }
 
     /* Route: default_mark + local source rule_set JSON files */
