@@ -1,0 +1,85 @@
+rtlwifi: pci: reclaim TX descriptors when the rings are reset
+
+When the interface goes down with frames still in a TX ring,
+rtl_pci_reset_trx_ring() frees the frames and restarts the ring at index 0,
+but the descriptors of the old flow (RTL8812AE) keep their OWN bit. After the
+next start:
+
+- rtl_pci_tx() finds OWN set in slot 0, prints "No more TX desc" and returns.
+  The ring stays empty, so the index does not advance and the queue sends
+  nothing until the driver is loaded again.
+- another doorbell can make the hardware send a stale descriptor that points
+  to freed memory.
+
+Clear the descriptors that are still owned by the hardware and restore their
+link to the next one.
+
+rtl_pci_tx() also returned skb->len in this case. No caller looks at the value,
+so the frame leaked. Free it, and use ieee80211_free_txskb() in rtl_op_tx() as
+well so that a requested TX status is not leaked.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/core.c
++++ b/drivers/net/wireless/realtek/rtlwifi/core.c
+@@ -193,7 +193,7 @@ static void rtl_op_tx(struct ieee80211_hw *hw,
+ 	return;
+ 
+ err_free:
+-	dev_kfree_skb_any(skb);
++	ieee80211_free_txskb(hw, skb);
+ }
+ 
+ static int rtl_op_add_interface(struct ieee80211_hw *hw,
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.c
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.c
+@@ -1442,6 +1442,32 @@ static int _rtl_pci_deinit_trx_ring(struct ieee80211_hw *hw)
+ 	return 0;
+ }
+ 
++/* Take back the descriptors the hardware did not get to. Their buffers are
++ * gone, and a set OWN bit makes rtl_pci_tx() refuse the slot.
++ */
++static void rtl_pci_reclaim_tx_desc(struct ieee80211_hw *hw,
++				    struct rtl8192_tx_ring *ring)
++{
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	u32 nextdescaddress;
++	unsigned int i;
++
++	for (i = 0; i < ring->entries; i++) {
++		u8 *entry = (u8 *)&ring->desc[i];
++
++		if (!rtlpriv->cfg->ops->get_desc(hw, entry, true, HW_DESC_OWN))
++			continue;
++
++		nextdescaddress = (u32)ring->dma +
++				  ((i + 1) % ring->entries) *
++				  sizeof(*ring->desc);
++		memset(entry, 0, sizeof(*ring->desc));
++		rtlpriv->cfg->ops->set_desc(hw, entry, true,
++					    HW_DESC_TX_NEXTDESC_ADDR,
++					    (u8 *)&nextdescaddress);
++	}
++}
++
+ int rtl_pci_reset_trx_ring(struct ieee80211_hw *hw)
+ {
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+@@ -1526,6 +1552,8 @@ int rtl_pci_reset_trx_ring(struct ieee80211_hw *hw)
+ 			if (rtlpriv->use_new_trx_flow) {
+ 				rtlpci->tx_ring[i].cur_tx_rp = 0;
+ 				rtlpci->tx_ring[i].cur_tx_wp = 0;
++			} else {
++				rtl_pci_reclaim_tx_desc(hw, ring);
+ 			}
+ 
+ 			ring->idx = 0;
+@@ -1655,7 +1683,8 @@ static int rtl_pci_tx(struct ieee80211_hw *hw,
+ 
+ 			spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock,
+ 					       flags);
+-			return skb->len;
++			ieee80211_free_txskb(hw, skb);
++			return 0;
+ 		}
+ 	}
+ 
