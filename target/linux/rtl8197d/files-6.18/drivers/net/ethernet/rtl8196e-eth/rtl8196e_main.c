@@ -1046,9 +1046,15 @@ static netdev_tx_t rtl8196e_start_xmit(struct sk_buff *skb, struct net_device *n
 			tx_ports = BIT(port);
 			__skb_trim(skb, skb->len - RTL8196E_TAG_LEN);
 		} else {
-			/* Raw packet directly on conduit eth0 */
-			tx_vid = priv->vlan_id;
-			tx_ports = priv->portmask;
+			/*
+			 * No port tag: the frame was sent on eth0 itself (IPv6
+			 * autoconfiguration, for example). It has no single
+			 * destination; sending it to every port would put it on
+			 * both WAN and LAN.
+			 */
+			dev_kfree_skb_any(skb);
+			ndev->stats.tx_dropped++;
+			return NETDEV_TX_OK;
 		}
 	} else {
 		tx_vid = rtl8196e_tx_vid(priv, skb);
@@ -1124,15 +1130,24 @@ static netdev_tx_t rtl8196e_start_xmit(struct sk_buff *skb, struct net_device *n
 					     tx_ports,
 					     &was_empty);
 		if (ret < 0) {
-			netif_stop_queue(ndev);
-			rtl8196e_arm_tx_reclaim(priv);
-			return NETDEV_TX_BUSY;
+			/*
+			 * Drop instead of returning NETDEV_TX_BUSY: the DSA
+			 * trailer is already trimmed, so a requeued skb would
+			 * come back without its destination port.
+			 */
+			if (ret == -ENOSPC) {
+				netif_stop_queue(ndev);
+				rtl8196e_arm_tx_reclaim(priv);
+			}
+			dev_kfree_skb_any(skb);
+			ndev->stats.tx_dropped++;
+			return NETDEV_TX_OK;
 		}
 	}
 
-	/* BQL (ETH-S05): account after the submit is final (a BUSY return
-	 * above hands the skb back to the stack unaccounted). Completion
-	 * sides: the three reclaim sites and the reset paths. */
+	/* BQL (ETH-S05): account after the submit is final (a frame dropped
+	 * above is never accounted). Completion sides: the three reclaim
+	 * sites and the reset paths. */
 	netdev_sent_queue(ndev, skb->len);
 
 	rtl8196e_ring_kick_tx(priv->ring, was_empty);
