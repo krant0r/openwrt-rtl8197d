@@ -421,6 +421,11 @@ ssize_t vless_write(vless_conn *vc, const uint8_t *buf, size_t len) {
             }
             break;
         }
+        if (cmd == 1) {
+            /* Command 1 ends the padding: whatever follows must go unframed. */
+            if (off < len && tls_write(&vc->tls, buf + off, len - off) < 0) return -1;
+            break;
+        }
         if (len == 0) break;
     }
     return (ssize_t)len;
