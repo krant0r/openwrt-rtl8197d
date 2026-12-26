@@ -1,0 +1,17 @@
+#!/bin/sh
+# The factory flash layout keeps the radio calibration (Realtek "H601" block)
+# in the bootloader partition. Hand a copy to rtlwifi when it asks for it.
+# Other layouts have no such block: copy the file to /lib/firmware/rtlwifi by
+# hand from a backup of the same device.
+
+[ "$FIRMWARE" = "rtlwifi/h601-cal.bin" ] || exit 0
+[ -e "/lib/firmware/$FIRMWARE" ] && exit 0
+
+. /lib/functions/caldata.sh
+
+mtd=$(find_mtd_chardev bootloader)
+[ -n "$mtd" ] || exit 0
+[ "$(dd if="$mtd" bs=1 skip=$((0x16000)) count=4 2>/dev/null)" = "H601" ] || exit 0
+
+mkdir -p /lib/firmware/rtlwifi
+caldata_extract bootloader 0x16000 0xc94
