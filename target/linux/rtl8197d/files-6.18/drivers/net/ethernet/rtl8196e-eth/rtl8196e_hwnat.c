@@ -11,6 +11,14 @@
  *   - L3_ROUTING   (LAN/WAN /24 ARP routes + default 0.0.0.0/0 NAPT route)
  *   - ARP          (LAN/WAN peer IP -> L2 table row/col)
  *   - L4_TCP_UDP   (1024-entry 4-way Enhanced Hash1 unidirectional NAPT entries)
+ *
+ * Only NAPT flows between one internal and one external VLAN are offloaded.
+ * The NAPT table matches a whole connection, but the route and ARP tables
+ * match the destination address only: any packet sent to the router MAC from
+ * any VLAN with a NETIF entry is routed to a host that has an ARP entry, and
+ * nftables never sees it. A plain routed flow, or a second internal VLAN
+ * (guest, IoT), would therefore open a way around the firewall. Such flows
+ * are refused and stay in the software flowtable.
  */
 
 #include <linux/bitmap.h>
@@ -55,16 +63,20 @@
 #define RTL_ARP_AGING_MAX	31
 
 enum rtl_flow_kind {
-	RTL_FLOW_ROUTE = 0,
 	RTL_FLOW_SNAT,
 	RTL_FLOW_DNAT,
 };
 
+/* NETIF table index of the only internal and the only external VLAN */
+enum rtl_netif_role {
+	RTL_NETIF_INT,
+	RTL_NETIF_EXT,
+	RTL_NETIF_NUM,
+};
+
 struct rtl_netif_slot {
-	bool used;
-	u32 refcnt;
+	u32 refcnt;	/* 0: free */
 	u16 vid;
-	u16 mtu;
 	u8 mac[ETH_ALEN];
 };
 
@@ -121,7 +133,7 @@ struct rtl_hwnat_flow {
 	u8 dst_mac[ETH_ALEN];
 	u8 in_netif;
 	u8 out_netif;
-	int napt_idx;	/* -1 for pure L3 routed flow */
+	int napt_idx;	/* -1 if unused */
 	int extip_idx;	/* -1 if unused */
 	int nh_idx;	/* -1 if unused */
 	int arp_idx;	/* -1 if unused */
@@ -141,7 +153,7 @@ struct rtl8196e_hwnat {
 	bool dsa_active;
 	struct rtl8196e_dsa_callbacks dsa_cbs;
 	void *dsa_priv;
-	struct rtl_netif_slot netifs[RTL8196E_NETIF_TABLE_SIZE];
+	struct rtl_netif_slot netifs[RTL_NETIF_NUM];
 
 	struct rtl_extip_slot extips[RTL_EXTIP_TABLE_SIZE];
 	struct rtl_nh_slot nhs[RTL_NEXTHOP_TABLE_SIZE];
@@ -401,49 +413,36 @@ static int rtl_resolve_l2(struct rtl8196e_hwnat *hwnat, const u8 *mac,
 	return -ENOENT;
 }
 
-static int rtl_netif_get(struct rtl8196e_hwnat *hwnat, u16 vid,
-			 const u8 *mac, u16 mtu)
+/* Returns -EOPNOTSUPP while another VLAN has the role, see the top comment. */
+static int rtl_netif_get(struct rtl8196e_hwnat *hwnat, enum rtl_netif_role role,
+			 u16 vid, const u8 *mac, u16 mtu)
 {
-	int i, free_idx = -1, ret;
+	struct rtl_netif_slot *slot = &hwnat->netifs[role];
+	int ret;
 
-	if (vid == 0 || vid >= 4096 || !mac)
-		return -EINVAL;
+	if (slot->refcnt) {
+		if (slot->vid != vid || !ether_addr_equal(slot->mac, mac))
+			return -EOPNOTSUPP;
+		slot->refcnt++;
+		return 0;
+	}
+
 	if (mtu < 576)
 		mtu = 1500;
-
-	for (i = 0; i < RTL8196E_NETIF_TABLE_SIZE; i++) {
-		if (hwnat->netifs[i].used &&
-		    hwnat->netifs[i].vid == vid &&
-		    ether_addr_equal(hwnat->netifs[i].mac, mac)) {
-			hwnat->netifs[i].refcnt++;
-			return i;
-		}
-		if (!hwnat->netifs[i].used && free_idx < 0)
-			free_idx = i;
-	}
-	if (free_idx < 0)
-		return -ENOSPC;
-
-	ret = rtl8196e_hw_netif_write(free_idx, mac, vid, mtu, true);
+	ret = rtl8196e_hw_netif_write(role, mac, vid, mtu, true);
 	if (ret)
 		return ret;
 
-	hwnat->netifs[free_idx].used = true;
-	hwnat->netifs[free_idx].refcnt = 1;
-	hwnat->netifs[free_idx].vid = vid;
-	hwnat->netifs[free_idx].mtu = mtu;
-	ether_addr_copy(hwnat->netifs[free_idx].mac, mac);
-	return free_idx;
+	slot->refcnt = 1;
+	slot->vid = vid;
+	ether_addr_copy(slot->mac, mac);
+	return 0;
 }
 
-static void rtl_netif_put(struct rtl8196e_hwnat *hwnat, int idx)
+static void rtl_netif_put(struct rtl8196e_hwnat *hwnat, enum rtl_netif_role role)
 {
-	if (idx < 0 || idx >= RTL8196E_NETIF_TABLE_SIZE || !hwnat->netifs[idx].used)
-		return;
-	if (--hwnat->netifs[idx].refcnt == 0) {
-		hwnat->netifs[idx].used = false;
-		rtl8196e_hw_netif_clear(idx);
-	}
+	if (--hwnat->netifs[role].refcnt == 0)
+		rtl8196e_hw_netif_clear(role);
 }
 
 static int rtl_resolve_l2_port(struct rtl8196e_hwnat *hwnat, const u8 *mac,
@@ -673,10 +672,8 @@ static void rtl_remove_flow_locked(struct rtl8196e_hwnat *hwnat,
 	if (flow->extip_idx >= 0)
 		rtl_extip_put(hwnat, flow->extip_idx);
 	if (hwnat->dsa_active) {
-		if (flow->in_netif >= 0)
-			rtl_netif_put(hwnat, flow->in_netif);
-		if (flow->out_netif >= 0)
-			rtl_netif_put(hwnat, flow->out_netif);
+		rtl_netif_put(hwnat, flow->in_netif);
+		rtl_netif_put(hwnat, flow->out_netif);
 	}
 
 	list_del(&flow->list);
@@ -772,7 +769,7 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 	u16 in_pvid = 0, out_pvid = 0;
 	u8 in_mac[ETH_ALEN] = { 0 }, out_mac[ETH_ALEN] = { 0 };
 	u16 in_mtu = 1500, out_mtu = 1500;
-	int in_netif = -1, out_netif = -1;
+	enum rtl_netif_role in_netif, out_netif;
 	bool dsa_mode = hwnat->dsa_active;
 	u64 allowed_keys;
 	u32 l2_row = 0, l2_col = 0;
@@ -792,10 +789,6 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 						&in_port, &in_pvid))
 			return -EOPNOTSUPP;
 	} else {
-		in_netif = rtl_dev_to_netif(hwnat, in_dev);
-		if (in_netif < 0)
-			return -EOPNOTSUPP;
-
 		if (flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_META)) {
 			struct flow_match_meta meta;
 
@@ -919,10 +912,13 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 		}
 	}
 
-	if (!out_dev || !has_dmac || (has_snat && has_dnat)) {
+	/* NAPT in exactly one direction: no plain routing, no hairpin NAT */
+	if (!out_dev || !has_dmac || has_snat == has_dnat) {
 		hwnat->stat_add_unsup++;
 		return -EOPNOTSUPP;
 	}
+	in_netif = has_snat ? RTL_NETIF_INT : RTL_NETIF_EXT;
+	out_netif = has_snat ? RTL_NETIF_EXT : RTL_NETIF_INT;
 
 	if (dsa_mode) {
 		if (hwnat->dsa_cbs.resolve_port(hwnat->dsa_priv,
@@ -950,8 +946,8 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 			return -EOPNOTSUPP;
 		}
 	} else {
-		out_netif = rtl_dev_to_netif(hwnat, out_dev);
-		if (out_netif < 0) {
+		if (rtl_dev_to_netif(hwnat, in_dev) != in_netif ||
+		    rtl_dev_to_netif(hwnat, out_dev) != out_netif) {
 			hwnat->stat_add_unsup++;
 			return -EOPNOTSUPP;
 		}
@@ -977,18 +973,18 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 		rtl_remove_flow_locked(hwnat, existing);
 
 	if (dsa_mode) {
-		in_netif = rtl_netif_get(hwnat, in_vid, in_mac, in_mtu);
-		if (in_netif < 0) {
+		ret = rtl_netif_get(hwnat, in_netif, in_vid, in_mac, in_mtu);
+		if (ret) {
 			hwnat->stat_add_fail++;
 			mutex_unlock(&hwnat->lock);
-			return in_netif;
+			return ret;
 		}
-		out_netif = rtl_netif_get(hwnat, out_vid, out_mac, out_mtu);
-		if (out_netif < 0) {
+		ret = rtl_netif_get(hwnat, out_netif, out_vid, out_mac, out_mtu);
+		if (ret) {
 			rtl_netif_put(hwnat, in_netif);
 			hwnat->stat_add_fail++;
 			mutex_unlock(&hwnat->lock);
-			return out_netif;
+			return ret;
 		}
 		if (in_vid == in_pvid)
 			rtl8196e_hw_set_port_netif(in_port, in_netif);
@@ -1037,7 +1033,7 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 	flow->last_aging = RTL_NAPT_AGING_MAX;
 	flow->last_used = jiffies;
 
-	if (has_snat && (dsa_mode ? (in_netif != out_netif) : (in_netif == 0 && out_netif == 1))) {
+	if (has_snat) {
 		u32 hash, slot = 0;
 		int k, ipidx, nh_idx;
 
@@ -1089,7 +1085,7 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 
 		set_bit(slot, hwnat->napt_used);
 		flow->napt_idx = slot;
-	} else if (has_dnat && (dsa_mode ? (in_netif != out_netif) : (in_netif == 1 && out_netif == 0))) {
+	} else {
 		u32 in_idx, very;
 		u16 arp_base = 0;
 		int ipidx, arp_idx;
@@ -1137,27 +1133,6 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 
 		set_bit(in_idx, hwnat->napt_used);
 		flow->napt_idx = in_idx;
-	} else if (!has_snat && !has_dnat && in_netif != out_netif) {
-		u16 arp_base = 0;
-		int arp_idx;
-
-		flow->kind = RTL_FLOW_ROUTE;
-		ret = rtl_ensure_arp_route(hwnat, dst_ip, out_netif,
-					   dsa_mode ? true : (out_netif == 0),
-					   &arp_base);
-		if (ret < 0)
-			goto err_flow;
-
-		arp_idx = rtl_arp_get(hwnat, dst_ip, arp_base,
-				      dst_mac, l2_row, l2_col);
-		if (arp_idx < 0) {
-			ret = arp_idx;
-			goto err_flow;
-		}
-		flow->arp_idx = arp_idx;
-	} else {
-		ret = -EOPNOTSUPP;
-		goto err_flow;
 	}
 
 	list_add_tail(&flow->list, &hwnat->flows);
@@ -1239,20 +1214,6 @@ static int rtl_flow_stats(struct rtl8196e_hwnat *hwnat,
 						  FLOW_ACTION_HW_STATS_DELAYED);
 			}
 			flow->last_aging = aging;
-		}
-	} else if (flow->arp_idx >= 0) {
-		/* Pure L3 routed flow: check ARP entry aging */
-		if (!rtl8196e_hw_table_read(RTL8196E_TBL_ARP,
-					    flow->arp_idx, words, 1)) {
-			valid = !!(words[0] & 0x1);
-			aging = (words[0] >> 11) & 0x1f;
-			if (valid && aging > 0) {
-				flow->last_used = jiffies;
-				hwnat->stat_hw_hits++;
-				flow_stats_update(&cls->stats, 0, 1, 0,
-						  flow->last_used,
-						  FLOW_ACTION_HW_STATS_DELAYED);
-			}
 		}
 	}
 
@@ -1426,8 +1387,7 @@ static int rtl_hwnat_proc_show(struct seq_file *m, void *v)
 
 	seq_puts(m, "\nActive offloaded flows:\n");
 	list_for_each_entry(flow, &hwnat->flows, list) {
-		const char *kstr = flow->kind == RTL_FLOW_SNAT ? "SNAT" :
-				   flow->kind == RTL_FLOW_DNAT ? "DNAT" : "ROUTE";
+		const char *kstr = flow->kind == RTL_FLOW_SNAT ? "SNAT" : "DNAT";
 		u32 w[3] = { 0, 0, 0 };
 
 		if (flow->napt_idx >= 0)
