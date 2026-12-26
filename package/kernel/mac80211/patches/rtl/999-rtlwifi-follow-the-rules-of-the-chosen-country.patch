@@ -10,13 +10,14 @@ which need it. Without a country everything stays as it was.
 
 --- a/drivers/net/wireless/realtek/rtlwifi/regd.c
 +++ b/drivers/net/wireless/realtek/rtlwifi/regd.c
-@@ -267,6 +267,42 @@ static void _rtl_reg_apply_radar_flags(struct wiphy *wiphy)
+@@ -267,6 +267,47 @@ static void _rtl_reg_apply_radar_flags(struct wiphy *wiphy)
  	}
  }
  
 +/*
 + *The user has chosen a country: take the radar flags off the channels
-+ *where the rules of that country do not ask for radar detection.
++ *where the rules of that country do not ask for radar detection. The
++ *driver has none, so the other radar channels are not offered.
 + */
 +static void _rtl_reg_apply_country_rules(struct wiphy *wiphy,
 +					 struct regulatory_request *request)
@@ -41,8 +42,12 @@ which need it. Without a country everything stays as it was.
 +			continue;
 +
 +		reg_rule = freq_reg_info(wiphy, MHZ_TO_KHZ(ch->center_freq));
-+		if (IS_ERR(reg_rule) || (reg_rule->flags & NL80211_RRF_DFS))
++		if (IS_ERR(reg_rule))
 +			continue;
++		if (reg_rule->flags & NL80211_RRF_DFS) {
++			ch->flags |= IEEE80211_CHAN_DISABLED;
++			continue;
++		}
 +
 +		ch->flags &= ~IEEE80211_CHAN_RADAR;
 +		if (!(reg_rule->flags & NL80211_RRF_NO_IR))
@@ -53,7 +58,7 @@ which need it. Without a country everything stays as it was.
  static void _rtl_reg_apply_world_flags(struct wiphy *wiphy,
  				       enum nl80211_reg_initiator initiator,
  				       struct rtl_regulatory *reg)
-@@ -286,7 +322,9 @@ static int _rtl_reg_notifier_apply(struct wiphy *wiphy,
+@@ -286,7 +327,9 @@ static int _rtl_reg_notifier_apply(struct wiphy *wiphy,
  	switch (request->initiator) {
  	case NL80211_REGDOM_SET_BY_DRIVER:
  	case NL80211_REGDOM_SET_BY_CORE:
