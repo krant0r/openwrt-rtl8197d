@@ -20,6 +20,8 @@ CONFIG_PACKAGE_kmod-nft-tproxy=y
 
 # As packages
 CONFIG_PACKAGE_podkop-vlessd=m
+CONFIG_PACKAGE_podkop=m
+CONFIG_PACKAGE_luci-app-podkop=m
 CONFIG_PACKAGE_kmod-tun=m
 CONFIG_PACKAGE_kmod-wireguard=m
 
