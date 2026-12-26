@@ -69,7 +69,11 @@ def main():
     digest = hashlib.md5(DLINK_DIR815AC_KEY + payload).digest()
     final = payload + digest + DLINK_MAGIC_END
 
-    assert len(final) <= MAX_MTD_LINUX_16MB, f"Image {len(final)} > 16MB mtd Linux ({MAX_MTD_LINUX_16MB})"
+    # Leave at least 5 eraseblocks for the JFFS2 overlay, like mksercomm.py: without them
+    # OpenWrt starts with a rootfs in RAM and forgets every setting
+    overlay = MAX_MTD_LINUX_16MB - (k_padded_end + len(rootfs) + r_pad)
+    if overlay < 5 * 0x10000:
+        sys.exit(f"ERROR: image too large ({overlay} bytes left for the overlay, need {5 * 0x10000})")
     open(out_path, "wb").write(final)
     print(f"Wrote {out_path}: {len(final)} bytes (cr6b @ {hex(BURN_ADDR)}, entry={hex(entry)}, hsqs={hex(k_padded_end)}, md5={digest.hex()})")
 
