@@ -1,0 +1,35 @@
+Subject: wifi: rtlwifi: do not advertise VHT SU beamforming
+
+The driver advertises SU beamformer and SU beamformee for RTL8812AE and
+RTL8821AE, but has no code for either role. It never sends sounding
+frames, and the MAC table leaves the NDPA enable bits in register 0x718
+off, so sounding frames from a peer get no reply. RTL8821AE has one TX
+chain and cannot be a beamformer at all.
+
+Drop both bits.
+
+Not tested on hardware.
+---
+
+diff --git a/drivers/net/wireless/realtek/rtlwifi/base.c b/drivers/net/wireless/realtek/rtlwifi/base.c
+index e26feb8..594c3ee 100644
+--- a/drivers/net/wireless/realtek/rtlwifi/base.c
++++ b/drivers/net/wireless/realtek/rtlwifi/base.c
+@@ -235,8 +235,6 @@ static void _rtl_init_hw_vht_capab(struct ieee80211_hw *hw,
+ 			IEEE80211_VHT_CAP_SHORT_GI_80 |
+ 			IEEE80211_VHT_CAP_TXSTBC |
+ 			IEEE80211_VHT_CAP_RXSTBC_1 |
+-			IEEE80211_VHT_CAP_SU_BEAMFORMER_CAPABLE |
+-			IEEE80211_VHT_CAP_SU_BEAMFORMEE_CAPABLE |
+ 			IEEE80211_VHT_CAP_HTC_VHT |
+ 			IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_MASK |
+ 			IEEE80211_VHT_CAP_RX_ANTENNA_PATTERN |
+@@ -267,8 +265,6 @@ static void _rtl_init_hw_vht_capab(struct ieee80211_hw *hw,
+ 			IEEE80211_VHT_CAP_SHORT_GI_80 |
+ 			IEEE80211_VHT_CAP_TXSTBC |
+ 			IEEE80211_VHT_CAP_RXSTBC_1 |
+-			IEEE80211_VHT_CAP_SU_BEAMFORMER_CAPABLE |
+-			IEEE80211_VHT_CAP_SU_BEAMFORMEE_CAPABLE |
+ 			IEEE80211_VHT_CAP_HTC_VHT |
+ 			IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_MASK |
+ 			IEEE80211_VHT_CAP_RX_ANTENNA_PATTERN |
