@@ -562,6 +562,13 @@ int config_load_json(app_config *cfg, const char *path) {
         if (ca && ca->type == J_OBJ) {
             const char *ctrl = jstr(jobj_get(ca, "external_controller"));
             if (ctrl) config_parse_hostport(ctrl, cfg->clash_ip, sizeof(cfg->clash_ip), &cfg->clash_port);
+            const char *secret = jstr(jobj_get(ca, "secret"));
+            if (secret && strlen(secret) >= sizeof(cfg->clash_secret)) {
+                fprintf(stderr, "podkop-vlessd: the Clash API secret is too long\n");
+                jval_free(root);
+                return -19;
+            }
+            if (secret) snprintf(cfg->clash_secret, sizeof(cfg->clash_secret), "%s", secret);
         }
     }
 

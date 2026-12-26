@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "clash_api.h"
+#include "crypto.h"
 #include "vless.h"
 
 #include <arpa/inet.h>
@@ -73,6 +74,16 @@ static int measure_outbound_delay_ms(const vless_outbound_cfg *ob, uint32_t outb
     return ms > 0 ? (int)ms : 1;
 }
 
+static int authorized(const char *req, const char *secret) {
+    if (!secret[0]) return 1;
+    const char *end = strstr(req, "\r\n\r\n");
+    const char *h = strcasestr(req, "\r\nAuthorization: Bearer ");
+    if (!h || (end && h > end)) return 0;
+    h += strlen("\r\nAuthorization: Bearer ");
+    size_t len = strcspn(h, "\r\n");
+    return len == strlen(secret) && ct_memcmp(h, secret, len) == 0;
+}
+
 void clash_api_handle_client(int fd, app_config *cfg) {
     struct timeval tv = { .tv_sec = 3, .tv_usec = 0 };
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
@@ -89,6 +100,12 @@ void clash_api_handle_client(int fd, app_config *cfg) {
     }
     char *q = strchr(path, '?');
     if (q) *q = '\0';
+
+    if (!authorized(req, cfg->clash_secret)) {
+        send_json(fd, 401, "Unauthorized", "{\"message\":\"Unauthorized\"}");
+        close(fd);
+        return;
+    }
 
     if (strcmp(method, "GET") == 0 && strcmp(path, "/version") == 0) {
         extern volatile unsigned long g_stat_conns, g_stat_vision_dw, g_stat_vision_dr;
