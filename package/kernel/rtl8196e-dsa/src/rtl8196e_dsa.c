@@ -803,6 +803,7 @@ static void rtl8196e_dsa_port_bridge_leave(struct dsa_switch *ds, int port,
 					   struct dsa_bridge bridge)
 {
 	struct rtl8196e_dsa_priv *priv = ds->priv;
+	int ret;
 
 	if (port >= RTL8196E_NUM_PHY_PORTS)
 		return;
@@ -811,8 +812,18 @@ static void rtl8196e_dsa_port_bridge_leave(struct dsa_switch *ds, int port,
 	priv->in_bridge[port] = false;
 	priv->bridge_num[port] = 0;
 	priv->vlan_filtering[port] = false;
+	ret = rtl8196e_dsa_sync_vlans_locked(priv, NULL);
+	if (ret) {
+		/* No VLAN slot for the now standalone port. This op cannot fail,
+		 * so cut the port off rather than leave it in the old bridge.
+		 */
+		dev_err(priv->dev, "port %d: no VLAN for standalone mode (%d), port isolated\n",
+			port, ret);
+		rtl8196e_hw_set_ingress_filter(port, true);
+		rtl8196e_hw_set_pvid(port, RTL8196E_DSA_DROP_PVID);
+		priv->port_hw_pvid[port] = RTL8196E_DSA_DROP_PVID;
+	}
 	rtl8196e_hw_l2_fast_age_port(port);
-	rtl8196e_dsa_sync_vlans_locked(priv, NULL);
 	mutex_unlock(&priv->lock);
 }
 
