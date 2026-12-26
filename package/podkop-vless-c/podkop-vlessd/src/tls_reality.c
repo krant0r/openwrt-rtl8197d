@@ -225,6 +225,14 @@ static int verify_reality_cert(const uint8_t *der, size_t der_len, const uint8_t
     return 0;
 }
 
+/* RFC 7748 section 6.1, RFC 8446 section 7.4.2: a low-order peer key gives a
+ * shared secret that everybody knows. */
+static int is_all_zero(const uint8_t *p, size_t len) {
+    uint8_t acc = 0;
+    for (size_t i = 0; i < len; i++) acc |= p[i];
+    return acc == 0;
+}
+
 static int build_client_hello(const tls_client_cfg *cfg,
                               const uint8_t client_priv[32],
                               uint8_t auth_key_out[32],
@@ -315,6 +323,7 @@ static int build_client_hello(const tls_client_cfg *cfg,
     if (cfg->is_reality) {
         uint8_t shared[32], prk[32];
         x25519(shared, client_priv, cfg->reality_pbk);
+        if (is_all_zero(shared, 32)) return -1;
         hkdf_sha256_extract(random_bytes, 20, shared, 32, prk);
         hkdf_sha256_expand(prk, (const uint8_t *)"REALITY", 7, auth_key_out, 32);
 
@@ -329,7 +338,7 @@ static int build_client_hello(const tls_client_cfg *cfg,
         memcpy(hs + 39, ct, 16);
         memcpy(hs + 39 + 16, tag, 16);
     } else {
-        csprng_bytes(hs + 39, 32);
+        if (csprng_bytes(hs + 39, 32) != 0) return -1;
     }
 
     rec_out[0] = 0x16; rec_out[1] = 0x03; rec_out[2] = 0x01;
@@ -415,6 +424,7 @@ int tls_client_handshake(tls_conn *tc, int fd, const tls_client_cfg *cfg) {
 
     uint8_t ecdhe_shared[32];
     x25519(ecdhe_shared, client_priv, server_pub);
+    if (is_all_zero(ecdhe_shared, 32)) return -21;
 
     uint8_t zeros[48] = {0};
     uint8_t early_secret[48], empty_hash[48], derived[48], hs_secret[48];
