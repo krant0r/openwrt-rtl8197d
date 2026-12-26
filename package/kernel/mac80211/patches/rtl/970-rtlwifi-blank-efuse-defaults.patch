@@ -9,15 +9,29 @@ Lower the 5 GHz default base from 0x2a to 0x20, the value the vendor AP driver
 uses for an uncalibrated board. The boards that take this path have an
 external PA, and 0x2a drives it several dB too hard.
 
+Lower the 2.4 GHz default base from 0x2d to 0x2a and the difference for 20 MHz
+from 2 to 0. The factory firmware of the Beeline Smart Box One has a default
+block for a board without calibration: 0x29-0x2b in 2.4 GHz, no difference for
+20 MHz, 4 for OFDM. It has no values for 5 GHz.
+
 rtl8192ee left the crystal trim at 0 when the EFUSE is blank. Use 0x20, as it
 already does for an erased field.
 
 --- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
 +++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
-@@ -1850,6 +1850,8 @@
+@@ -1844,12 +1844,14 @@
+ 		for (rf = 0 ; rf < MAX_RF_PATH ; rf++) {
+ 			/* 2.4G default value */
+ 			for (group = 0 ; group < MAX_CHNL_GROUP_24G; group++) {
+-				pwr2g->index_cck_base[rf][group] = 0x2D;
+-				pwr2g->index_bw40_base[rf][group] = 0x2D;
++				pwr2g->index_cck_base[rf][group] = 0x2A;
++				pwr2g->index_bw40_base[rf][group] = 0x2A;
+ 			}
  			for (i = 0; i < MAX_TX_COUNT; i++) {
  				if (i == 0) {
- 					pwr2g->bw20_diff[rf][0] = 0x02;
+-					pwr2g->bw20_diff[rf][0] = 0x02;
++					pwr2g->bw20_diff[rf][0] = 0x00;
 +					pwr2g->bw40_diff[rf][0] = 0x00;
 +					pwr2g->cck_diff[rf][0] = 0x00;
  					pwr2g->ofdm_diff[rf][0] = 0x04;
