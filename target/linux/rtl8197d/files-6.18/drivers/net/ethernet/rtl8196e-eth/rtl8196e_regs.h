@@ -243,7 +243,7 @@ static inline u32 rtl8196e_readl(u32 reg)
 #define EnL4WayH      (1 << 9)
 #define ENNATT2LOG    (1 << 10)
 #define ENFRAGTOACLPT (1 << 11)
-#define EnNAP8651B    (1 << 12)
+#define EnNAP8651B    (1 << 12)	/* NAPT takes the next hop from EXT_INT_IP, not from the route */
 #define L4EnHash1     (1 << 13)
 
 /* NETIF word1 routing enable bit */
