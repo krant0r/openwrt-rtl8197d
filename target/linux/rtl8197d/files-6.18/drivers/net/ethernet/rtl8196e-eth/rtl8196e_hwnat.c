@@ -23,8 +23,10 @@
 
 #include <linux/bitmap.h>
 #include <linux/etherdevice.h>
+#include <linux/if_arp.h>
 #include <linux/if_ether.h>
 #include <linux/in.h>
+#include <linux/inetdevice.h>
 #include <linux/ip.h>
 #include <linux/jiffies.h>
 #include <linux/list.h>
@@ -136,6 +138,7 @@ struct rtl_hwnat_flow {
 	u8 out_netif;
 	int napt_idx;	/* -1 if unused */
 	int extip_idx;	/* -1 if unused */
+	bool has_netifs;	/* DSA mode only */
 	bool has_nh;
 	int route_idx;	/* -1 if unused */
 	int arp_idx;	/* -1 if unused */
@@ -168,7 +171,8 @@ struct rtl8196e_hwnat {
 	/* Diagnostics */
 	struct proc_dir_entry *proc_entry;
 	u32 stat_add_ok;
-	u32 stat_add_fail;
+	u32 stat_add_kept;	/* offered again, already in hardware */
+	u32 stat_add_fail;	/* table full or hardware error */
 	u32 stat_add_unsup;
 	u32 stat_del_ok;
 	u32 stat_stats_calls;
@@ -670,10 +674,11 @@ static void rtl_flow_update_used(struct rtl8196e_hwnat *hwnat,
 	flow->last_aging = age;
 }
 
-static void rtl_remove_flow_locked(struct rtl8196e_hwnat *hwnat,
-				   struct rtl_hwnat_flow *flow)
+/* Undo whatever the flow holds, also for a flow that is only half set up. */
+static void rtl_flow_release(struct rtl8196e_hwnat *hwnat,
+			     struct rtl_hwnat_flow *flow)
 {
-	if (flow->napt_idx >= 0 && flow->napt_idx < RTL_NAPT_TABLE_SIZE) {
+	if (flow->napt_idx >= 0) {
 		rtl_asic_write_napt(flow->napt_idx, false, false,
 				    0, 0, 0, 0, 0, 0, 0);
 		clear_bit(flow->napt_idx, hwnat->napt_used);
@@ -686,13 +691,18 @@ static void rtl_remove_flow_locked(struct rtl8196e_hwnat *hwnat,
 		rtl_extip_put(hwnat, flow->extip_idx);
 	if (flow->route_idx >= 0)
 		rtl_arp_route_put(hwnat, flow->route_idx);
-	if (hwnat->dsa_active) {
+	if (flow->has_netifs) {
 		rtl_netif_put(hwnat, flow->in_netif);
 		rtl_netif_put(hwnat, flow->out_netif);
 	}
-
-	list_del(&flow->list);
 	kfree(flow);
+}
+
+static void rtl_remove_flow_locked(struct rtl8196e_hwnat *hwnat,
+				   struct rtl_hwnat_flow *flow)
+{
+	list_del(&flow->list);
+	rtl_flow_release(hwnat, flow);
 }
 
 static void rtl_flush_flows_locked(struct rtl8196e_hwnat *hwnat)
@@ -759,9 +769,24 @@ static bool rtl_mangle_eth_mac(u8 *mac, u32 offset, u32 val, u32 mask)
 	return false;
 }
 
-static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
-			    struct net_device *in_dev,
-			    struct flow_cls_offload *cls)
+/*
+ * The external address must belong to an Ethernet interface. On a PPPoE WAN it
+ * belongs to ppp0: the switch cannot decapsulate the inbound packets here, and
+ * the rule for that direction does not mention PPPoE.
+ */
+static bool rtl_ext_ip_is_ethernet(struct net_device *in_dev, u32 ext_ip)
+{
+	struct net_device *dev = ip_dev_find(dev_net(in_dev), htonl(ext_ip));
+	bool ret = dev && dev->type == ARPHRD_ETHER;
+
+	dev_put(dev);
+	return ret;
+}
+
+/* Returns 0 if the flow was added, 1 if it already is in hardware. */
+static int rtl_flow_add(struct rtl8196e_hwnat *hwnat,
+			struct net_device *in_dev,
+			struct flow_cls_offload *cls)
 {
 	struct flow_rule *rule = flow_cls_offload_flow_rule(cls);
 	struct flow_dissector *dissector = rule->match.dissector;
@@ -788,6 +813,9 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 	u32 l2_row = 0, l2_col = 0;
 	int i, ret;
 
+	if (!tc_can_offload(in_dev))
+		return -EOPNOTSUPP;
+
 	if (dsa_mode) {
 		struct flow_match_meta meta;
 
@@ -808,7 +836,7 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 			flow_rule_match_meta(rule, &meta);
 			if (meta.mask->ingress_ifindex &&
 			    meta.key->ingress_ifindex != in_dev->ifindex)
-				return -EOPNOTSUPP;
+				return -ENODEV; /* for the other port's callback */
 		}
 	}
 
@@ -821,25 +849,19 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 	if (dsa_mode)
 		allowed_keys |= BIT_ULL(FLOW_DISSECTOR_KEY_VLAN);
 
-	if (dissector->used_keys & ~allowed_keys) {
-		hwnat->stat_add_unsup++;
+	if (dissector->used_keys & ~allowed_keys)
 		return -EOPNOTSUPP;
-	}
 
 	if (!flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_BASIC) ||
 	    !flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_IPV4_ADDRS) ||
-	    !flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_PORTS)) {
-		hwnat->stat_add_unsup++;
+	    !flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_PORTS))
 		return -EOPNOTSUPP;
-	}
 
 	flow_rule_match_basic(rule, &basic);
 	if (basic.key->n_proto != htons(ETH_P_IP) ||
 	    (basic.key->ip_proto != IPPROTO_TCP &&
-	     basic.key->ip_proto != IPPROTO_UDP)) {
-		hwnat->stat_add_unsup++;
+	     basic.key->ip_proto != IPPROTO_UDP))
 		return -EOPNOTSUPP;
-	}
 	is_tcp = (basic.key->ip_proto == IPPROTO_TCP);
 
 	if (dsa_mode) {
@@ -904,66 +926,47 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 		case FLOW_ACTION_CSUM:
 			break;
 		case FLOW_ACTION_VLAN_POP:
-			if (!dsa_mode) {
-				hwnat->stat_add_unsup++;
+			if (!dsa_mode)
 				return -EOPNOTSUPP;
-			}
 			break;
 		case FLOW_ACTION_VLAN_PUSH:
-			if (!dsa_mode) {
-				hwnat->stat_add_unsup++;
+			if (!dsa_mode)
 				return -EOPNOTSUPP;
-			}
 			has_vlan_push = true;
 			push_vid = act->vlan.vid;
 			break;
-		case FLOW_ACTION_PPPOE_PUSH:
-			hwnat->stat_add_unsup++;
+		default:	/* PPPoE, tunnels */
 			return -EOPNOTSUPP;
-		default:
-			break;
 		}
 	}
 
 	/* NAPT in exactly one direction: no plain routing, no hairpin NAT */
-	if (!out_dev || !has_dmac || has_snat == has_dnat) {
-		hwnat->stat_add_unsup++;
+	if (!out_dev || !has_dmac || has_snat == has_dnat)
 		return -EOPNOTSUPP;
-	}
 	in_netif = has_snat ? RTL_NETIF_INT : RTL_NETIF_EXT;
 	out_netif = has_snat ? RTL_NETIF_EXT : RTL_NETIF_INT;
 
 	if (dsa_mode) {
 		if (hwnat->dsa_cbs.resolve_port(hwnat->dsa_priv,
 						out_dev->ifindex,
-						&out_port, &out_pvid)) {
-			hwnat->stat_add_unsup++;
+						&out_port, &out_pvid))
 			return -EOPNOTSUPP;
-		}
 		out_vid = has_vlan_push ? push_vid : out_pvid;
-		if (!in_vid || !out_vid || in_vid == out_vid) {
-			hwnat->stat_add_unsup++;
+		if (!in_vid || !out_vid || in_vid == out_vid)
 			return -EOPNOTSUPP;
-		}
 		if (!hwnat->dsa_cbs.resolve_vlan_fid ||
-		    hwnat->dsa_cbs.resolve_vlan_fid(hwnat->dsa_priv, out_vid, &out_fid)) {
-			hwnat->stat_add_unsup++;
+		    hwnat->dsa_cbs.resolve_vlan_fid(hwnat->dsa_priv, out_vid, &out_fid))
 			return -EOPNOTSUPP;
-		}
 		if (!hwnat->dsa_cbs.get_router_mac ||
 		    hwnat->dsa_cbs.get_router_mac(hwnat->dsa_priv, in_port, in_vid,
 						  in_mac, &in_mtu) ||
 		    hwnat->dsa_cbs.get_router_mac(hwnat->dsa_priv, out_port, out_vid,
-						  out_mac, &out_mtu)) {
-			hwnat->stat_add_unsup++;
+						  out_mac, &out_mtu))
 			return -EOPNOTSUPP;
-		}
 	} else {
 		if (rtl_dev_to_netif(hwnat, in_dev) != in_netif ||
-		    rtl_dev_to_netif(hwnat, out_dev) != out_netif) {
-			hwnat->stat_add_unsup++;
+		    rtl_dev_to_netif(hwnat, out_dev) != out_netif)
 			return -EOPNOTSUPP;
-		}
 	}
 
 	if (has_snat) {
@@ -979,7 +982,8 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 			nat_dst_port = dst_port;
 	}
 
-	mutex_lock(&hwnat->lock);
+	if (!rtl_ext_ip_is_ethernet(in_dev, has_snat ? nat_src_ip : dst_ip))
+		return -EOPNOTSUPP;
 
 	if (dsa_mode)
 		ret = rtl_resolve_l2_port(hwnat, dst_mac, out_fid,
@@ -999,48 +1003,16 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 		if (!ret && existing->l2_row == l2_row &&
 		    existing->l2_col == l2_col &&
 		    ether_addr_equal(existing->dst_mac, dst_mac) &&
-		    rtl_flow_read_age(existing, &age)) {
-			mutex_unlock(&hwnat->lock);
-			return 0;
-		}
+		    rtl_flow_read_age(existing, &age))
+			return 1;
 		rtl_remove_flow_locked(hwnat, existing);
 	}
-	if (ret) {
-		hwnat->stat_add_fail++;
-		mutex_unlock(&hwnat->lock);
+	if (ret)
 		return ret;
-	}
-
-	if (dsa_mode) {
-		ret = rtl_netif_get(hwnat, in_netif, in_vid, in_mac, in_mtu);
-		if (ret) {
-			hwnat->stat_add_fail++;
-			mutex_unlock(&hwnat->lock);
-			return ret;
-		}
-		ret = rtl_netif_get(hwnat, out_netif, out_vid, out_mac, out_mtu);
-		if (ret) {
-			rtl_netif_put(hwnat, in_netif);
-			hwnat->stat_add_fail++;
-			mutex_unlock(&hwnat->lock);
-			return ret;
-		}
-		if (in_vid == in_pvid)
-			rtl8196e_hw_set_port_netif(in_port, in_netif);
-		if (out_vid == out_pvid)
-			rtl8196e_hw_set_port_netif(out_port, out_netif);
-	}
 
 	flow = kzalloc(sizeof(*flow), GFP_KERNEL);
-	if (!flow) {
-		if (dsa_mode) {
-			rtl_netif_put(hwnat, in_netif);
-			rtl_netif_put(hwnat, out_netif);
-		}
-		hwnat->stat_add_fail++;
-		mutex_unlock(&hwnat->lock);
+	if (!flow)
 		return -ENOMEM;
-	}
 
 	flow->cookie = cls->cookie;
 	flow->is_tcp = is_tcp;
@@ -1059,6 +1031,18 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 	flow->l2_col = l2_col;
 	flow->last_aging = NAPT_AGE_RELOAD;
 	flow->last_used = jiffies;
+
+	if (dsa_mode) {
+		ret = rtl_netif_get(hwnat, in_netif, in_vid, in_mac, in_mtu);
+		if (ret)
+			goto err_flow;
+		ret = rtl_netif_get(hwnat, out_netif, out_vid, out_mac, out_mtu);
+		if (ret) {
+			rtl_netif_put(hwnat, in_netif);
+			goto err_flow;
+		}
+		flow->has_netifs = true;
+	}
 
 	if (has_snat) {
 		u32 hash, slot = 0;
@@ -1097,6 +1081,8 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 		}
 		if (ret)
 			goto err_flow;
+		set_bit(slot, hwnat->napt_used);
+		flow->napt_idx = slot;
 
 		ret = rtl_asic_write_napt(slot, true, is_tcp,
 					  src_ip, src_port,
@@ -1107,9 +1093,6 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 					  NAPT_AGE_RELOAD);
 		if (ret)
 			goto err_flow;
-
-		set_bit(slot, hwnat->napt_used);
-		flow->napt_idx = slot;
 	} else {
 		u32 in_idx, very;
 		int ipidx, arp_idx;
@@ -1143,6 +1126,8 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 			ret = -ENOSPC;
 			goto err_flow;
 		}
+		set_bit(in_idx, hwnat->napt_used);
+		flow->napt_idx = in_idx;
 
 		very = rtl_napt_hash((is_tcp ? 1 : 0) | RTL_HASH_FOR_VERI,
 				     src_ip, src_port, 0, 0);
@@ -1155,36 +1140,44 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 					  NAPT_AGE_RELOAD);
 		if (ret)
 			goto err_flow;
-
-		set_bit(in_idx, hwnat->napt_used);
-		flow->napt_idx = in_idx;
 	}
 
+	if (dsa_mode && in_vid == in_pvid)
+		rtl8196e_hw_set_port_netif(in_port, in_netif);
+	if (dsa_mode && out_vid == out_pvid)
+		rtl8196e_hw_set_port_netif(out_port, out_netif);
+
 	list_add_tail(&flow->list, &hwnat->flows);
-	hwnat->stat_add_ok++;
-	mutex_unlock(&hwnat->lock);
 	return 0;
 
 err_flow:
-	if (flow->arp_idx >= 0)
-		rtl_arp_put(hwnat, flow->arp_idx);
-	if (flow->has_nh)
-		rtl_nh_put(hwnat);
-	if (flow->extip_idx >= 0)
-		rtl_extip_put(hwnat, flow->extip_idx);
-	if (flow->route_idx >= 0)
-		rtl_arp_route_put(hwnat, flow->route_idx);
-	if (dsa_mode) {
-		rtl_netif_put(hwnat, in_netif);
-		rtl_netif_put(hwnat, out_netif);
-	}
-	kfree(flow);
-	if (ret == -EOPNOTSUPP)
+	rtl_flow_release(hwnat, flow);
+	return ret;
+}
+
+/*
+ * The counters count requests, not connections: the kernel repeats the request
+ * about once a second for every flow that has packets in the software path.
+ */
+static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
+			    struct net_device *in_dev,
+			    struct flow_cls_offload *cls)
+{
+	int ret;
+
+	mutex_lock(&hwnat->lock);
+	ret = rtl_flow_add(hwnat, in_dev, cls);
+	if (!ret)
+		hwnat->stat_add_ok++;
+	else if (ret == 1)
+		hwnat->stat_add_kept++;
+	else if (ret == -EOPNOTSUPP)
 		hwnat->stat_add_unsup++;
-	else
+	else if (ret != -ENODEV)
 		hwnat->stat_add_fail++;
 	mutex_unlock(&hwnat->lock);
-	return ret;
+
+	return min(ret, 0);
 }
 
 static int rtl_flow_destroy(struct rtl8196e_hwnat *hwnat,
@@ -1241,8 +1234,6 @@ static int rtl_hwnat_block_cb(enum tc_setup_type type, void *type_data,
 	struct rtl_block_cb_priv *bp = cb_priv;
 	struct flow_cls_offload *cls = type_data;
 
-	if (!tc_can_offload(bp->dev))
-		return -EOPNOTSUPP;
 	if (type != TC_SETUP_CLSFLOWER)
 		return -EOPNOTSUPP;
 
@@ -1357,8 +1348,9 @@ static int rtl_hwnat_proc_show(struct seq_file *m, void *v)
 		   rtl8196e_readl(MSCR), rtl8196e_readl(CSCR),
 		   rtl8196e_readl(SWTCR0), rtl8196e_readl(SWTCR1),
 		   rtl8196e_readl(TEACR), rtl8196e_readl(ALECR));
-	seq_printf(m, "  add_ok=%u add_fail=%u add_unsup=%u del_ok=%u stats=%u hw_hits=%u resets=%u\n",
-		   hwnat->stat_add_ok, hwnat->stat_add_fail,
+	seq_printf(m, "  add_ok=%u add_kept=%u add_fail=%u add_unsup=%u del_ok=%u stats=%u hw_hits=%u resets=%u\n",
+		   hwnat->stat_add_ok, hwnat->stat_add_kept,
+		   hwnat->stat_add_fail,
 		   hwnat->stat_add_unsup, hwnat->stat_del_ok,
 		   hwnat->stat_stats_calls, hwnat->stat_hw_hits,
 		   hwnat->stat_resets);
