@@ -1,0 +1,42 @@
+rtlwifi: rtl8821ae: only 5 GHz on the RTL8812AR-VN
+
+The driver offered 2.4 GHz on this chip too, and the web interface showed it.
+The chip is made for routers with a second chip for 2.4 GHz, and the vendor
+firmware uses it for 5 GHz only.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/base.c
++++ b/drivers/net/wireless/realtek/rtlwifi/base.c
+@@ -320,7 +320,8 @@ static void _rtl_init_mac80211(struct ieee80211_hw *hw)
+ 		_rtl_init_hw_ht_capab(hw, &sband->ht_cap);
+ 
+ 		/* <4> set mac->sband to wiphy->sband */
+-		hw->wiphy->bands[NL80211_BAND_2GHZ] = sband;
++		if (!rtlhal->no_2ghz)
++			hw->wiphy->bands[NL80211_BAND_2GHZ] = sband;
+ 
+ 		/* 2: 5 G bands */
+ 		/* <1> use  mac->bands as mem for hw->wiphy->bands */
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
+@@ -3336,8 +3336,10 @@ void rtl8821ae_read_eeprom_info(struct ieee80211_hw *hw)
+ 	}
+ 	if (rtlhal->hw_type == HARDWARE_TYPE_RTL8812AE) {
+ 		rtlhal->no_vht = _rtl8812ae_is_11n_only(hw);
++		/* The RTL8812AR-VN is the 5 GHz half of a two chip router. */
++		rtlhal->no_2ghz = rtlhal->no_vht;
+ 		if (rtlhal->no_vht)
+-			pr_info("the chip has no 802.11ac, 40 MHz at most\n");
++			pr_info("the chip has no 802.11ac, 40 MHz at most, 5 GHz only\n");
+ 	}
+ 	/*hal_ReadRFType_8812A()*/
+ 	/* _rtl8821ae_hal_customized_behavior(hw); */
+--- a/drivers/net/wireless/realtek/rtlwifi/wifi.h
++++ b/drivers/net/wireless/realtek/rtlwifi/wifi.h
+@@ -1672,6 +1672,7 @@ struct rtl_hal {
+ 
+ 	u8 hw_rof_enable; /*Enable GPIO[9] as WL RF HW PDn source*/
+ 	bool no_vht;	/* the chip is sold as 802.11n only */
++	bool no_2ghz;	/* the board has another chip for 2.4 GHz */
+ 
+ 	bool real_wow_v2_enable;
+ 	bool re_init_llt_table;
