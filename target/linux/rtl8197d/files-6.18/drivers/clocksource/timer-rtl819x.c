@@ -256,7 +256,12 @@ static int rtl819x_timer_set_next_event(unsigned long delta,
 		rtl819x_dnt_enter();
 	rtl819x_dnt_arm(delta);
 #else
-	rtl819x_protected_arm(delta);
+	/*
+	 * The core rounds the delta down, so 100 counts arrive as 99. The event
+	 * then came too early to run anything and had to be armed again, which
+	 * doubled the interrupts. One count more puts it after the deadline.
+	 */
+	rtl819x_protected_arm(delta + 1);
 #endif
 	return 0;
 }
@@ -320,7 +325,7 @@ static int __init rtl819x_timer_init(struct device_node *np)
 	if (ret)
 		panic("Failed to register timer clocksource: %d", ret);
 	clockevents_config_and_register(&to.clkevt, timer_rate, TC_MIN_DELTA,
-					TC_MAX_DELTA);
+					TC_MAX_DELTA - 1);
 	pr_info("timer-rtl819x v" DRV_VERSION " (J. Nilo) IRQ:%d CLK:%lu Hz, %s\n",
 		timer_of_irq(&to), timer_rate,
 #ifdef RTL819X_USE_TC0_DNT
