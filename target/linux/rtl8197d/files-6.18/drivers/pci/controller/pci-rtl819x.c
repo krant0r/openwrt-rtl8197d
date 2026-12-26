@@ -10,11 +10,13 @@
 #include <linux/kernel.h>
 #include <linux/mfd/syscon.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/of_pci.h>
 #include <linux/pci.h>
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
+#include <linux/sysfs.h>
 
 #define DRV_NAME "rtl819x-pcie"
 
@@ -56,6 +58,9 @@
 #define  RTL819X_LTSSM_STATE		GENMASK(4, 0)
 #define  RTL819X_LTSSM_L0		0x11
 
+/* The standard config header, as the PCI core has set it up */
+#define RTL819X_HDR_DWORDS		16
+
 struct rtl819x_pcie {
 	struct device *dev;
 	void __iomem *rc_cfg;		/* root complex config space  */
@@ -66,6 +71,11 @@ struct rtl819x_pcie {
 	u32 port;
 	bool refclk_25mhz;
 	bool is_8197d;
+	struct mutex reset_lock;
+	struct pci_dev *root;
+	struct pci_dev *endpoint;
+	u32 root_hdr[RTL819X_HDR_DWORDS];
+	u32 endpoint_hdr[RTL819X_HDR_DWORDS];
 };
 
 struct rtl819x_phy_reg {
@@ -222,12 +232,124 @@ static struct pci_ops rtl819x_pcie_ops = {
 	.write	 = pci_generic_config_write32,
 };
 
+static int rtl819x_pcie_start_link(struct rtl819x_pcie *pcie)
+{
+	unsigned int try;
+	int ret;
+
+	for (try = 0; try < RTL819X_LINK_TRIES; try++) {
+		ret = rtl819x_pcie_power_on(pcie);
+		if (ret)
+			return ret;
+
+		ret = rtl819x_pcie_wait_link(pcie);
+		if (!ret)
+			break;
+	}
+	return ret;
+}
+
+/*
+ * The PCI core leaves the root port disabled until a driver enables the device
+ * behind it, and that driver talks to the device microseconds later. On port 1
+ * the device can then drop off the bus until the next PERST: all its registers
+ * read 0. So enable the root port here, long before any driver comes.
+ */
+static void rtl819x_pcie_enable_root(struct rtl819x_pcie *pcie,
+				     struct pci_bus *bus)
+{
+	unsigned int i;
+
+	pcie->root = pci_get_slot(bus, PCI_DEVFN(0, 0));
+	if (!pcie->root)
+		return;
+	if (pci_enable_device(pcie->root))
+		dev_warn(pcie->dev, "cannot enable the root port\n");
+	pci_set_master(pcie->root);
+
+	if (pcie->root->subordinate)
+		pcie->endpoint = pci_get_slot(pcie->root->subordinate,
+					      PCI_DEVFN(0, 0));
+
+	for (i = 0; i < RTL819X_HDR_DWORDS; i++) {
+		pcie->root_hdr[i] = readl(pcie->rc_cfg + i * 4);
+		pcie->endpoint_hdr[i] = readl(pcie->dev_cfg + i * 4);
+	}
+	/* The upper halves are status bits, cleared by writing 1 */
+	pcie->root_hdr[PCI_IO_BASE / 4] &= 0xffff;
+}
+
+static void rtl819x_pcie_restore_hdr(void __iomem *cfg, const u32 *hdr)
+{
+	unsigned int i;
+
+	for (i = PCI_CACHE_LINE_SIZE / 4; i < RTL819X_HDR_DWORDS; i++)
+		writel(hdr[i], cfg + i * 4);
+	writel(PCI_COMMAND_MEMORY | PCI_COMMAND_MASTER, cfg + PCI_COMMAND);
+	msleep(20);
+}
+
+/*
+ * Bring back a device that hangs or has left the bus: PERST, link training,
+ * then the config header. The driver stays bound, but must not use the device
+ * meanwhile: for a Wi-Fi chip, take its interfaces down first and up again
+ * afterwards.
+ */
+static ssize_t reset_link_store(struct device *dev,
+				struct device_attribute *attr,
+				const char *buf, size_t count)
+{
+	struct rtl819x_pcie *pcie = dev_get_drvdata(dev);
+	bool val;
+	u32 id;
+	int ret;
+
+	ret = kstrtobool(buf, &val);
+	if (ret)
+		return ret;
+	if (!val)
+		return -EINVAL;
+	if (!pcie || !pcie->root || !pcie->endpoint)
+		return -ENODEV;
+
+	mutex_lock(&pcie->reset_lock);
+	pci_cfg_access_lock(pcie->root);
+	pci_cfg_access_lock(pcie->endpoint);
+
+	ret = rtl819x_pcie_start_link(pcie);
+	if (!ret) {
+		rtl819x_pcie_restore_hdr(pcie->rc_cfg, pcie->root_hdr);
+		rtl819x_pcie_restore_hdr(pcie->dev_cfg, pcie->endpoint_hdr);
+		id = readl(pcie->dev_cfg);
+		if (id != pcie->endpoint_hdr[0])
+			ret = -EIO;
+	}
+
+	pci_cfg_access_unlock(pcie->endpoint);
+	pci_cfg_access_unlock(pcie->root);
+	mutex_unlock(&pcie->reset_lock);
+
+	if (ret) {
+		dev_err(dev, "link reset failed: %d\n", ret);
+		return ret;
+	}
+	dev_info(dev, "link reset, device %04x:%04x is back\n",
+		 id & 0xffff, id >> 16);
+	return count;
+}
+static DEVICE_ATTR_WO(reset_link);
+
+static struct attribute *rtl819x_pcie_attrs[] = {
+	&dev_attr_reset_link.attr,
+	NULL
+};
+ATTRIBUTE_GROUPS(rtl819x_pcie);
+
 static int rtl819x_pcie_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
 	struct pci_host_bridge *bridge;
 	struct rtl819x_pcie *pcie;
-	unsigned int try;
 	u32 id;
 	int ret;
 
@@ -237,6 +359,7 @@ static int rtl819x_pcie_probe(struct platform_device *pdev)
 
 	pcie = pci_host_bridge_priv(bridge);
 	pcie->dev = dev;
+	mutex_init(&pcie->reset_lock);
 	of_property_read_u32(dev->of_node, "realtek,pcie-port", &pcie->port);
 	pcie->refclk_25mhz = of_property_read_bool(dev->of_node, "realtek,refclk-25mhz");
 	pcie->is_8197d = of_device_is_compatible(dev->of_node, "realtek,rtl8197d-pcie");
@@ -259,15 +382,7 @@ static int rtl819x_pcie_probe(struct platform_device *pdev)
 		return dev_err_probe(dev, PTR_ERR(pcie->sysc),
 				     "no realtek,syscon phandle\n");
 
-	for (try = 0; try < RTL819X_LINK_TRIES; try++) {
-		ret = rtl819x_pcie_power_on(pcie);
-		if (ret)
-			return ret;
-
-		ret = rtl819x_pcie_wait_link(pcie);
-		if (!ret)
-			break;
-	}
+	ret = rtl819x_pcie_start_link(pcie);
 	if (ret)
 		return dev_err_probe(dev, ret, "no link after %u tries\n",
 				     RTL819X_LINK_TRIES);
@@ -287,6 +402,8 @@ static int rtl819x_pcie_probe(struct platform_device *pdev)
 		return ret;
 
 	pcie->rc_bus = bridge->bus->number;
+	rtl819x_pcie_enable_root(pcie, bridge->bus);
+	platform_set_drvdata(pdev, pcie);
 	return 0;
 }
 
@@ -303,6 +420,7 @@ static struct platform_driver rtl819x_pcie_driver = {
 		.name = DRV_NAME,
 		.of_match_table = rtl819x_pcie_of_match,
 		.suppress_bind_attrs = true,
+		.dev_groups = rtl819x_pcie_groups,
 	},
 };
 builtin_platform_driver(rtl819x_pcie_driver);
