@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Factory and sysupgrade images are produced by target/linux/rtl8197d/image/Makefile:
-#   mkcs6c.py       Realtek cs6c image (N300 sysupgrade/factory, Smart Box One factory-cs6c)
+#   mkcs6c.py       Realtek cs6c image (N300 sysupgrade/factory)
 #   mksercomm.py    Sercomm mtd4 sysupgrade image (Smart Box One)
 #   mkbeeline.py    stock Beeline web-UI factory image (Smart Box One)
 #   mkdir815ac.py   D-Link DIR-815/AC web-UI factory image (Smart Box One)

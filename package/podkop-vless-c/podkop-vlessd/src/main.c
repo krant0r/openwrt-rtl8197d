@@ -67,10 +67,19 @@ static int recv_exact(int fd, uint8_t *buf, size_t len) {
     return 0;
 }
 
+/* A connection takes about 150 KB. Above the limit new ones wait in the listen
+ * queue. */
+#define MAX_WORKERS     80
+#define MAX_API_WORKERS 4
+#define RELAY_IDLE_S    300
+static volatile int g_workers = 0;
+static volatile int g_api_workers = 0;
+
 static void relay_vless(int client_fd, vless_conn *vc) {
     uint8_t buf[16384];
     int c_eof = 0, s_eof = 0;
     int counted_dw = 0, counted_dr = 0;
+    int idle_s = 0;
     __sync_fetch_and_add(&g_stat_conns, 1);
 
     while (!g_stop && (!c_eof || !s_eof)) {
@@ -98,12 +107,25 @@ static void relay_vless(int client_fd, vless_conn *vc) {
         pfds[1].fd = s_eof ? -1 : vc->tls.fd;
         pfds[1].events = POLLIN;
 
-        int pr = poll(pfds, 2, 30000);
+        /* The request goes out with the first bytes of the client. If the server
+         * has to talk first (SMTP, FTP), send it alone. */
+        int busy = g_workers > MAX_WORKERS / 2;
+        int wait_ms = !vc->req_sent ? 200 : (busy && (c_eof || s_eof)) ? 3000 : 30000;
+        int pr = poll(pfds, 2, wait_ms);
         if (pr < 0) {
             if (errno == EINTR) continue;
             break;
         }
-        if (pr == 0) break;
+        if (pr == 0) {
+            if (!vc->req_sent) {
+                if (vless_write(vc, buf, 0) < 0) break;
+                continue;
+            }
+            idle_s += 30;
+            if (idle_s >= RELAY_IDLE_S || c_eof || s_eof || busy) break;
+            continue;
+        }
+        idle_s = 0;
 
         if (!c_eof && (pfds[0].revents & (POLLIN | POLLHUP | POLLERR))) {
             ssize_t n = recv(client_fd, buf, sizeof(buf), 0);
@@ -112,6 +134,7 @@ static void relay_vless(int client_fd, vless_conn *vc) {
                 if (!counted_dw && vc->direct_write) { counted_dw = 1; __sync_fetch_and_add(&g_stat_vision_dw, 1); }
             } else {
                 c_eof = 1;
+                if (!vc->req_sent) break;
                 if (vc->direct_write) shutdown(vc->tls.fd, SHUT_WR);
                 if (s_eof) break;
             }
@@ -130,6 +153,12 @@ static void relay_vless(int client_fd, vless_conn *vc) {
             }
         }
     }
+}
+
+/* A FakeIP address that names no domain (handed out before a restart). It means
+ * nothing to the server. */
+static int is_unknown_fakeip(uint32_t ip_net) {
+    return (ntohl(ip_net) & FAKEIP_MASK) == FAKEIP_NET;
 }
 
 typedef struct {
@@ -155,6 +184,8 @@ static void handle_tproxy_conn(int cfd) {
         atyp = 2;
         addr_len = (uint8_t)strlen(domain);
         memcpy(addr, domain, addr_len);
+    } else if (is_unknown_fakeip(dst.sin_addr.s_addr)) {
+        close(cfd); return;
     } else {
         memcpy(addr, &dst.sin_addr.s_addr, 4);
     }
@@ -204,6 +235,8 @@ static void handle_socks_conn(int cfd) {
             char dom[256];
             if (g_dns && dns_engine_fakeip_lookup(g_dns, ip_net, dom, sizeof(dom))) {
                 atyp = 2; addr_len = (uint8_t)strlen(dom); memcpy(addr, dom, addr_len);
+            } else if (is_unknown_fakeip(ip_net)) {
+                close(cfd); return;
             }
         } else if (req[3] == 0x03) {
             atyp = 2;
@@ -270,6 +303,8 @@ static void handle_socks_conn(int cfd) {
             char dom[256];
             if (g_dns && dns_engine_fakeip_lookup(g_dns, in4.s_addr, dom, sizeof(dom))) {
                 atyp = 2; addr_len = (uint8_t)strlen(dom); memcpy(addr, dom, addr_len);
+            } else if (is_unknown_fakeip(in4.s_addr)) {
+                close(cfd); return;
             } else {
                 atyp = 1; addr_len = 4; memcpy(addr, &in4.s_addr, 4);
             }
@@ -335,9 +370,13 @@ static void *worker_thread(void *arg) {
     int fd = wa->fd;
     int mode = wa->mode;
     free(wa);
+    /* A client that stops reading must not hold a thread for ever */
+    struct timeval tv = { .tv_sec = 30, .tv_usec = 0 };
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
     if (mode == 0) handle_tproxy_conn(fd);
     else if (mode == 1) handle_socks_conn(fd);
     else clash_api_handle_client(fd, &g_cfg);
+    __sync_fetch_and_sub(mode == 2 ? &g_api_workers : &g_workers, 1);
     return NULL;
 }
 
@@ -346,8 +385,11 @@ static void spawn_worker(int fd, int mode) {
     if (!wa) { close(fd); return; }
     wa->fd = fd;
     wa->mode = mode;
+    volatile int *count = mode == 2 ? &g_api_workers : &g_workers;
+    __sync_fetch_and_add(count, 1);
     pthread_t th;
     if (pthread_create(&th, &g_thr_attr, worker_thread, wa) != 0) {
+        __sync_fetch_and_sub(count, 1);
         free(wa);
         close(fd);
     }
@@ -428,6 +470,12 @@ int main(int argc, char **argv) {
             i++;
         } else if (strcmp(argv[i], "--outbound-mark") == 0 && i + 1 < argc) {
             g_cfg.outbound_mark = (uint32_t)strtoul(argv[++i], NULL, 0);
+        } else if ((strcmp(argv[i], "-D") == 0 || strcmp(argv[i], "--directory") == 0) && i + 1 < argc) {
+            i++; /* sing-box option without a meaning here */
+        } else if (strcmp(argv[i], "--disable-color") != 0) {
+            /* Do not start a daemon for "tools", "rule-set" and the like */
+            fprintf(stderr, "podkop-vlessd: unsupported command or option: %s\n", argv[i]);
+            return 1;
         }
     }
 
@@ -509,10 +557,13 @@ int main(int argc, char **argv) {
         }
         struct pollfd pfds[4 + MAX_PENDING_DNS];
         int pmap[MAX_PENDING_DNS];
-        pfds[0].fd = tproxy_fd; pfds[0].events = POLLIN;
-        pfds[1].fd = socks_fd;  pfds[1].events = POLLIN;
+        int full = g_workers >= MAX_WORKERS;
+        int api_full = g_api_workers >= MAX_API_WORKERS;
+        memset(pfds, 0, sizeof(pfds));
+        pfds[0].fd = full ? -1 : tproxy_fd; pfds[0].events = POLLIN;
+        pfds[1].fd = full ? -1 : socks_fd;  pfds[1].events = POLLIN;
         pfds[2].fd = dns_fd;    pfds[2].events = POLLIN;
-        pfds[3].fd = clash_fd;  pfds[3].events = POLLIN;
+        pfds[3].fd = api_full ? -1 : clash_fd;  pfds[3].events = POLLIN;
 
         int nfds = 4;
         for (int i = 0; i < MAX_PENDING_DNS; i++) {
@@ -524,7 +575,7 @@ int main(int argc, char **argv) {
             }
         }
 
-        int pr = poll(pfds, (nfds_t)nfds, nfds > 4 ? 250 : 1000);
+        int pr = poll(pfds, (nfds_t)nfds, (full || api_full) ? 100 : (nfds > 4 ? 250 : 1000));
         struct timespec ts_now;
         clock_gettime(CLOCK_MONOTONIC, &ts_now);
         uint64_t now_ms = (uint64_t)ts_now.tv_sec * 1000ULL + (uint64_t)(ts_now.tv_nsec / 1000000L);
@@ -567,7 +618,9 @@ int main(int argc, char **argv) {
                             if (g_cfg.outbound_mark) {
                                 setsockopt(ufd, SOL_SOCKET, SO_MARK, &g_cfg.outbound_mark, sizeof(g_cfg.outbound_mark));
                             }
-                            if (sendto(ufd, q, (size_t)qn, 0, (struct sockaddr *)&up_dst, sizeof(up_dst)) == qn) {
+                            /* A connected socket takes answers from the upstream server only */
+                            if (connect(ufd, (struct sockaddr *)&up_dst, sizeof(up_dst)) == 0 &&
+                                send(ufd, q, (size_t)qn, 0) == qn) {
                                 pdns[slot].fd = ufd;
                                 pdns[slot].client = from;
                                 pdns[slot].client_len = flen;
@@ -616,6 +669,6 @@ int main(int argc, char **argv) {
     if (socks_fd  >= 0) close(socks_fd);
     if (dns_fd    >= 0) close(dns_fd);
     if (clash_fd  >= 0) close(clash_fd);
-    dns_engine_destroy(g_dns);
+    /* g_dns is not destroyed: workers may still use it */
     return 0;
 }

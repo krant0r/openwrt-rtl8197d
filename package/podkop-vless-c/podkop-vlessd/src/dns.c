@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "dns.h"
+#include "crypto.h"
 
 #include <arpa/inet.h>
 #include <ctype.h>
@@ -114,6 +115,9 @@ dns_engine *dns_engine_create(const char *upstream_ip, uint16_t upstream_port, u
     eng->upstream_port = upstream_port ? upstream_port : 53;
     eng->fakeip_ttl = fakeip_ttl ? fakeip_ttl : 60;
     dom_table_grow(eng, 256);
+    /* The pool does not survive a restart. Start at a random place, so that an
+     * address still cached by a client does not name another domain now. */
+    if (csprng_bytes((uint8_t *)&eng->next_idx, sizeof(eng->next_idx)) != 0) eng->next_idx = 0;
     return eng;
 }
 
@@ -552,7 +556,11 @@ static int srs_read_default_rule(srs_rd *r, dns_engine *eng) {
     for (;;) {
         uint8_t item = 0;
         if (srs_u8(r, &item) != 0) return -1;
-        if (item == 0xFF) return 0;
+        if (item == 0xFF) {
+            /* The final item carries the invert flag. */
+            uint8_t inv = 0;
+            return srs_u8(r, &inv);
+        }
         switch (item) {
             case 0x00: /* query_type */
                 if (srs_read_u16_slice(r) != 0) return -1;
@@ -828,7 +836,8 @@ static int forward_upstream_udp(const dns_engine *eng, const uint8_t *query, siz
     for (int attempt = 0; attempt < 2; attempt++) {
         int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
         if (fd < 0) return -1;
-        if (sendto(fd, query, qlen, 0, (struct sockaddr *)&dst, sizeof(dst)) == (ssize_t)qlen) {
+        if (connect(fd, (struct sockaddr *)&dst, sizeof(dst)) == 0 &&
+            send(fd, query, qlen, 0) == (ssize_t)qlen) {
             struct pollfd pfd = { .fd = fd, .events = POLLIN };
             if (poll(&pfd, 1, 1500) > 0) {
                 ssize_t n = recv(fd, resp, resp_max, 0);

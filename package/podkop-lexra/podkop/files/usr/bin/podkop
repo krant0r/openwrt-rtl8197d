@@ -155,7 +155,9 @@ stop_main() {
 
     remove_cron_job
 
-    rm -f "$TMP_RULESET_FOLDER"/*
+    # Keep the downloaded .srs files: until the next download the lists would be
+    # empty, and their domains would go past the tunnel
+    rm -f "$TMP_RULESET_FOLDER"/*.json
 
     log "Flush nft"
     if nft list table inet "$NFT_TABLE_NAME" > /dev/null 2>&1; then
@@ -1342,8 +1344,9 @@ sing_box_save_config() {
 sing_box_config_check() {
     local config_path="$1"
 
-    if ! sing-box -c "$config_path" check > /dev/null 2>&1; then
-        log "Sing-box configuration $config_path is invalid. Aborted." "fatal"
+    local reason
+    if ! reason="$(sing-box -c "$config_path" check 2>&1)"; then
+        log "Sing-box configuration $config_path is invalid: $(echo "$reason" | tail -n 2 | tr '\n' ' ')Aborted." "fatal"
         exit 1
     fi
 }
@@ -2293,7 +2296,7 @@ check_sing_box() {
     fi
 
     # Check if process is running
-    if pgrep "sing-box" > /dev/null 2>&1; then
+    if pgrep "sing-box|podkop-vlessd" > /dev/null 2>&1; then
         sing_box_process_running=1
     fi
 
@@ -2305,7 +2308,7 @@ check_sing_box() {
         port_53_ok=1
     fi
 
-    if netstat -ln 2> /dev/null | grep -q "127.0.0.1:1602"; then
+    if netstat -ln 2> /dev/null | grep -qE "(127\.0\.0\.1|0\.0\.0\.0):1602"; then
         port_1602_ok=1
     fi
 
@@ -2346,11 +2349,10 @@ clash_api() {
     CLASH_URL="$clash_api_controller_address:$SB_CLASH_API_CONTROLLER_PORT"
     TEST_URL="https://www.gstatic.com/generate_204"
 
-    local enable_yacd_wan_access yacd_secret_key auth_header
-    config_get_bool enable_yacd_wan_access "settings" "enable_yacd_wan_access" 0
+    local yacd_secret_key auth_header
     config_get yacd_secret_key "settings" "yacd_secret_key"
 
-    if [ "$enable_yacd_wan_access" -eq 1 ]; then
+    if [ -n "$yacd_secret_key" ]; then
         auth_header="Authorization: Bearer $yacd_secret_key"
     else
         auth_header=""

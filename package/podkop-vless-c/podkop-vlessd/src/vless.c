@@ -148,6 +148,8 @@ int vless_parse_url(const char *url, vless_outbound_cfg *cfg) {
                         if (strstr(vd, "xtls-rprx-vision") != NULL) cfg->use_vision = 1;
                     } else if (strcmp(k, "sni") == 0) {
                         snprintf(cfg->tls.sni, sizeof(cfg->tls.sni), "%s", vd);
+                    } else if (strcmp(k, "allowInsecure") == 0 || strcmp(k, "insecure") == 0) {
+                        if (strcmp(vd, "1") == 0 || strcmp(vd, "true") == 0) cfg->tls.insecure = 1;
                     } else if (strcmp(k, "pbk") == 0) {
                         if (base64url_decode(vd, cfg->tls.reality_pbk, 32) != 32) return -6;
                     } else if (strcmp(k, "sid") == 0) {
@@ -320,7 +322,7 @@ static int raw_send_all(int fd, const uint8_t *buf, size_t len) {
 }
 
 static size_t vision_pack_block(vless_conn *vc, uint8_t cmd, const uint8_t *data, size_t len, uint8_t *out) {
-    uint8_t rnd[2];
+    uint8_t rnd[2] = { 0, 0 };
     csprng_bytes(rnd, 2);
     uint16_t rv = (uint16_t)(((uint16_t)rnd[0] << 8) | rnd[1]);
     size_t pad_len;
@@ -419,6 +421,11 @@ ssize_t vless_write(vless_conn *vc, const uint8_t *buf, size_t len) {
             if (off < len) {
                 if (raw_send_all(vc->tls.fd, buf + off, len - off) != 0) return -1;
             }
+            break;
+        }
+        if (cmd == 1) {
+            /* Command 1 ends the padding: whatever follows must go unframed. */
+            if (off < len && tls_write(&vc->tls, buf + off, len - off) < 0) return -1;
             break;
         }
         if (len == 0) break;

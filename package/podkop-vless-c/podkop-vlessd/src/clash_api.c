@@ -1,9 +1,11 @@
 #define _GNU_SOURCE
 #include "clash_api.h"
+#include "crypto.h"
 #include "vless.h"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,18 +42,26 @@ static void send_json(int fd, int status, const char *status_text, const char *b
     send(fd, body, blen, MSG_NOSIGNAL);
 }
 
-static int measure_outbound_delay_ms(const vless_outbound_cfg *ob) {
+static int measure_outbound_delay_ms(const vless_outbound_cfg *ob, uint32_t outbound_mark) {
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     vless_conn *vc = calloc(1, sizeof(*vc));
     if (!vc) return -1;
     const char *host = "cp.cloudflare.com";
-    int rc = vless_connect(vc, ob, 2, (const uint8_t *)host, (uint8_t)strlen(host), 80, 5000, 0);
+    int rc = vless_connect(vc, ob, 2, (const uint8_t *)host, (uint8_t)strlen(host), 80, 5000, outbound_mark);
     if (rc == 0) {
         const char *req = "GET /generate_204 HTTP/1.1\r\nHost: cp.cloudflare.com\r\nConnection: close\r\n\r\n";
         if (vless_write(vc, (const uint8_t *)req, strlen(req)) > 0) {
             uint8_t buf[256];
-            if (vless_read(vc, buf, sizeof(buf)) <= 0) rc = -1;
+            /* The socket is non-blocking after vless_connect() */
+            ssize_t rn;
+            while ((rn = vless_read(vc, buf, sizeof(buf))) == -2) {
+                struct pollfd pfd = { .fd = vc->tls.fd, .events = POLLIN };
+                clock_gettime(CLOCK_MONOTONIC, &t1);
+                long left = 10000 - ((t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000);
+                if (left <= 0 || poll(&pfd, 1, (int)left) <= 0) break;
+            }
+            if (rn <= 0) rc = -1;
         } else {
             rc = -1;
         }
@@ -62,6 +72,16 @@ static int measure_outbound_delay_ms(const vless_outbound_cfg *ob) {
     clock_gettime(CLOCK_MONOTONIC, &t1);
     long ms = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000;
     return ms > 0 ? (int)ms : 1;
+}
+
+static int authorized(const char *req, const char *secret) {
+    if (!secret[0]) return 1;
+    const char *end = strstr(req, "\r\n\r\n");
+    const char *h = strcasestr(req, "\r\nAuthorization: Bearer ");
+    if (!h || (end && h > end)) return 0;
+    h += strlen("\r\nAuthorization: Bearer ");
+    size_t len = strcspn(h, "\r\n");
+    return len == strlen(secret) && ct_memcmp(h, secret, len) == 0;
 }
 
 void clash_api_handle_client(int fd, app_config *cfg) {
@@ -80,6 +100,12 @@ void clash_api_handle_client(int fd, app_config *cfg) {
     }
     char *q = strchr(path, '?');
     if (q) *q = '\0';
+
+    if (!authorized(req, cfg->clash_secret)) {
+        send_json(fd, 401, "Unauthorized", "{\"message\":\"Unauthorized\"}");
+        close(fd);
+        return;
+    }
 
     if (strcmp(method, "GET") == 0 && strcmp(path, "/version") == 0) {
         extern volatile unsigned long g_stat_conns, g_stat_vision_dw, g_stat_vision_dr;
@@ -133,7 +159,7 @@ void clash_api_handle_client(int fd, app_config *cfg) {
         if (idx < 0) {
             send_json(fd, 404, "Not Found", "{\"message\":\"proxy not found\"}");
         } else {
-            int ms = measure_outbound_delay_ms(&cfg->outbounds[idx]);
+            int ms = measure_outbound_delay_ms(&cfg->outbounds[idx], cfg->outbound_mark);
             if (ms < 0) {
                 send_json(fd, 504, "Gateway Timeout", "{\"message\":\"timeout\"}");
             } else {
@@ -148,7 +174,7 @@ void clash_api_handle_client(int fd, app_config *cfg) {
         pos += (size_t)snprintf(body + pos, sizeof(body) - pos, "{");
         int first = 1;
         for (int i = 0; i < cfg->outbound_count; i++) {
-            int ms = measure_outbound_delay_ms(&cfg->outbounds[i]);
+            int ms = measure_outbound_delay_ms(&cfg->outbounds[i], cfg->outbound_mark);
             if (ms > 0) {
                 pos += (size_t)snprintf(body + pos, sizeof(body) - pos, "%s\"%s\":%d",
                                         first ? "" : ",", cfg->outbounds[i].tag, ms);
