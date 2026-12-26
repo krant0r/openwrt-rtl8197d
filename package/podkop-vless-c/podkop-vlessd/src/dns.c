@@ -832,7 +832,8 @@ static int forward_upstream_udp(const dns_engine *eng, const uint8_t *query, siz
     for (int attempt = 0; attempt < 2; attempt++) {
         int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
         if (fd < 0) return -1;
-        if (sendto(fd, query, qlen, 0, (struct sockaddr *)&dst, sizeof(dst)) == (ssize_t)qlen) {
+        if (connect(fd, (struct sockaddr *)&dst, sizeof(dst)) == 0 &&
+            send(fd, query, qlen, 0) == (ssize_t)qlen) {
             struct pollfd pfd = { .fd = fd, .events = POLLIN };
             if (poll(&pfd, 1, 1500) > 0) {
                 ssize_t n = recv(fd, resp, resp_max, 0);

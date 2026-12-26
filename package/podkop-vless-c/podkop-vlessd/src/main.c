@@ -573,7 +573,9 @@ int main(int argc, char **argv) {
                             if (g_cfg.outbound_mark) {
                                 setsockopt(ufd, SOL_SOCKET, SO_MARK, &g_cfg.outbound_mark, sizeof(g_cfg.outbound_mark));
                             }
-                            if (sendto(ufd, q, (size_t)qn, 0, (struct sockaddr *)&up_dst, sizeof(up_dst)) == qn) {
+                            /* A connected socket takes answers from the upstream server only */
+                            if (connect(ufd, (struct sockaddr *)&up_dst, sizeof(up_dst)) == 0 &&
+                                send(ufd, q, (size_t)qn, 0) == qn) {
                                 pdns[slot].fd = ufd;
                                 pdns[slot].client = from;
                                 pdns[slot].client_len = flen;
