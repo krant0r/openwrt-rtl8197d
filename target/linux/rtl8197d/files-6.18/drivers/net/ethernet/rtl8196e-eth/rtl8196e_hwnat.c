@@ -8,8 +8,8 @@
  *   - NETINTERFACE (enHWRoute = 1 on LAN/WAN)
  *   - EXT_INT_IP   (WAN external NAT IPs)
  *   - NEXT_HOP     (WAN next-hop L2 MAC + egress NetIf + ExtIP index; one only)
- *   - L3_ROUTING   (LAN/WAN /24 ARP routes + default 0.0.0.0/0 NAPT route)
- *   - ARP          (LAN/WAN peer IP -> L2 table row/col)
+ *   - L3_ROUTING   (LAN /24 ARP routes + default 0.0.0.0/0 NAPT route)
+ *   - ARP          (LAN peer IP -> L2 table row/col)
  *   - L4_TCP_UDP   (1024-entry 4-way Enhanced Hash1 unidirectional NAPT entries)
  *
  * Only NAPT flows between one internal and one external VLAN are offloaded.
@@ -52,10 +52,14 @@
 #define RTL_RT_PROC_ARP		2
 #define RTL_RT_PROC_NAPT_NH	5
 
-/* ARP routes use the slots before the default route. */
-#define RTL_ARP_ROUTE_NUM	(RTL_ROUTE_TABLE_SIZE - 1)
+/*
+ * ARP routes use the first route slots. The switch finds a host at ARPStart +
+ * its last address byte, so each /24 needs 256 ARP entries of its own, and the
+ * table has room for two.
+ */
 #define RTL_ARP_ROUTE_MASK	0xffffff00U
 #define RTL_ARP_PER_ROUTE	256
+#define RTL_ARP_ROUTE_NUM	(RTL_ARP_TABLE_SIZE / RTL_ARP_PER_ROUTE)
 
 /* Next hop entries used, and the last route slot, which is the default route */
 #define RTL_NEXTHOP_NUM		2
@@ -111,10 +115,7 @@ struct rtl_arp_route {
 };
 
 struct rtl_arp_slot {
-	bool used;
-	u32 refcnt;
-	u32 ip;
-	u8 mac[ETH_ALEN];
+	u32 refcnt;	/* 0: free */
 	u32 l2_row;
 	u32 l2_col;
 };
@@ -540,7 +541,7 @@ static void rtl_nh_put(struct rtl8196e_hwnat *hwnat)
 
 static u32 rtl_arp_start(int route_idx)
 {
-	return 0;
+	return route_idx * RTL_ARP_PER_ROUTE;
 }
 
 static int rtl_arp_route_get(struct rtl8196e_hwnat *hwnat, u32 ip)
@@ -576,29 +577,33 @@ static void rtl_arp_route_put(struct rtl8196e_hwnat *hwnat, int idx)
 		rtl_asic_write_arp_route(idx, false, 0, 0);
 }
 
+/*
+ * The slot belongs to @ip alone, because @route_idx has its own ARP range. A
+ * new L2 position is the same host with a new MAC or L2 entry: take it over.
+ */
 static int rtl_arp_get(struct rtl8196e_hwnat *hwnat, u32 ip, int route_idx,
-		       const u8 *mac, u32 l2_row, u32 l2_col)
+		       u32 l2_row, u32 l2_col)
 {
 	u32 idx = rtl_arp_start(route_idx) + (ip & ~RTL_ARP_ROUTE_MASK);
+	struct rtl_arp_slot *slot = &hwnat->arps[idx];
+	int ret;
 
-	hwnat->arps[idx].used = true;
-	hwnat->arps[idx].refcnt++;
-	hwnat->arps[idx].ip = ip;
-	ether_addr_copy(hwnat->arps[idx].mac, mac);
-	hwnat->arps[idx].l2_row = l2_row;
-	hwnat->arps[idx].l2_col = l2_col;
-	rtl_asic_write_arp(idx, true, l2_row, l2_col, RTL_ARP_AGING_MAX);
+	if (!slot->refcnt || slot->l2_row != l2_row || slot->l2_col != l2_col) {
+		ret = rtl_asic_write_arp(idx, true, l2_row, l2_col, RTL_ARP_AGING_MAX);
+		if (ret)
+			return ret;
+	}
+
+	slot->refcnt++;
+	slot->l2_row = l2_row;
+	slot->l2_col = l2_col;
 	return idx;
 }
 
 static void rtl_arp_put(struct rtl8196e_hwnat *hwnat, int idx)
 {
-	if (idx < 0 || idx >= RTL_ARP_TABLE_SIZE || !hwnat->arps[idx].used)
-		return;
-	if (--hwnat->arps[idx].refcnt == 0) {
-		hwnat->arps[idx].used = false;
+	if (--hwnat->arps[idx].refcnt == 0)
 		rtl_asic_write_arp(idx, false, 0, 0, 0);
-	}
 }
 
 /* ---- Flow offload command handlers ---- */
@@ -1119,7 +1124,7 @@ static int rtl_flow_replace(struct rtl8196e_hwnat *hwnat,
 		flow->route_idx = ret;
 
 		arp_idx = rtl_arp_get(hwnat, nat_dst_ip, flow->route_idx,
-				      dst_mac, l2_row, l2_col);
+				      l2_row, l2_col);
 		if (arp_idx < 0) {
 			ret = arp_idx;
 			goto err_flow;
