@@ -88,6 +88,7 @@ enum rtl_netif_role {
 struct rtl_netif_slot {
 	u32 refcnt;	/* 0: free */
 	u16 vid;
+	u16 mtu;
 	u8 mac[ETH_ALEN];
 };
 
@@ -422,9 +423,7 @@ static int rtl_netif_get(struct rtl8196e_hwnat *hwnat, enum rtl_netif_role role,
 		return 0;
 	}
 
-	if (mtu < 576)
-		mtu = 1500;
-	ret = rtl8196e_hw_netif_write(role, mac, vid, mtu, true);
+	ret = rtl8196e_hw_netif_write(role, mac, vid, mtu < 576 ? 1500 : mtu, true);
 	if (ret) {
 		rtl8196e_hw_netif_clear(role);
 		return ret;
@@ -432,8 +431,17 @@ static int rtl_netif_get(struct rtl8196e_hwnat *hwnat, enum rtl_netif_role role,
 
 	slot->refcnt = 1;
 	slot->vid = vid;
+	slot->mtu = mtu;
 	ether_addr_copy(slot->mac, mac);
 	return 0;
+}
+
+/* The address or the MTU of the router changed since the entry was written. */
+static bool rtl_netif_outdated(const struct rtl_netif_slot *slot, u16 vid,
+			       const u8 *mac, u16 mtu)
+{
+	return slot->refcnt && slot->vid == vid &&
+	       (slot->mtu != mtu || !ether_addr_equal(slot->mac, mac));
 }
 
 static void rtl_netif_put(struct rtl8196e_hwnat *hwnat, enum rtl_netif_role role)
@@ -1032,6 +1040,12 @@ static int rtl_flow_add(struct rtl8196e_hwnat *hwnat,
 		    hwnat->dsa_cbs.get_router_mac(hwnat->dsa_priv, out_port, out_vid,
 						  out_mac, &out_mtu))
 			return -EOPNOTSUPP;
+		/* All flows share the two entries, so start over. */
+		if (rtl_netif_outdated(&hwnat->netifs[in_netif], in_vid,
+				       in_mac, in_mtu) ||
+		    rtl_netif_outdated(&hwnat->netifs[out_netif], out_vid,
+				       out_mac, out_mtu))
+			rtl_flush_flows_locked(hwnat);
 	} else {
 		if (rtl_dev_to_netif(hwnat, in_dev) != in_netif ||
 		    rtl_dev_to_netif(hwnat, out_dev) != out_netif)
