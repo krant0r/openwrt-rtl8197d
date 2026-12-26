@@ -372,6 +372,52 @@ static int select_upstream_dns(app_config *cfg, const jval *dns) {
     return 0;
 }
 
+/* 1 if tag names the outbound with first_tag or a group that contains it */
+static int outbound_leads_to(const jval *outbounds, const char *tag, const char *first_tag, int depth) {
+    if (strcmp(tag, first_tag) == 0) return 1;
+    if (depth > 4) return 0;
+    for (size_t i = 0; i < outbounds->len; i++) {
+        const char *t = jstr(jobj_get(outbounds->items[i], "tag"));
+        const jval *members = jobj_get(outbounds->items[i], "outbounds");
+        if (!t || strcmp(t, tag) != 0 || !members || members->type != J_ARR) continue;
+        for (size_t k = 0; k < members->len; k++) {
+            const char *m = jstr(members->items[k]);
+            if (m && outbound_leads_to(outbounds, m, first_tag, depth + 1)) return 1;
+        }
+    }
+    return 0;
+}
+
+/* Everything that reaches the daemon goes to one VLESS outbound: route rules
+ * are not evaluated. Refuse a config whose rules ask for anything else. */
+static int check_route_rules(const jval *root, const char *first_tag) {
+    static const char *const match_keys[] = {
+        "rule_set", "domain", "domain_suffix", "domain_keyword", "ip_cidr", "source_ip_cidr", "port"
+    };
+    const jval *outbounds = jobj_get(root, "outbounds");
+    const jval *rules = jobj_get(jobj_get(root, "route"), "rules");
+    if (!first_tag || !outbounds || outbounds->type != J_ARR || !rules || rules->type != J_ARR) return 0;
+    for (size_t i = 0; i < rules->len; i++) {
+        const jval *r = rules->items[i];
+        const char *action = jstr(jobj_get(r, "action"));
+        const char *out = jstr(jobj_get(r, "outbound"));
+        if (action && strcmp(action, "reject") == 0) {
+            for (size_t k = 0; k < sizeof(match_keys) / sizeof(match_keys[0]); k++) {
+                if (!jobj_get(r, match_keys[k])) continue;
+                fprintf(stderr, "podkop-vlessd: reject route rules are not supported, the traffic would go through "
+                        "the tunnel. Remove the sections with connection type block\n");
+                return -1;
+            }
+        } else if ((!action || strcmp(action, "route") == 0) && out &&
+                   !outbound_leads_to(outbounds, out, first_tag, 0)) {
+            fprintf(stderr, "podkop-vlessd: route rule to outbound %s is not supported, the traffic would go to %s. "
+                    "Only one proxy section works, without exclusion sections and routing_excluded_ips\n", out, first_tag);
+            return -1;
+        }
+    }
+    return 0;
+}
+
 int config_load_json(app_config *cfg, const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return -1;
@@ -423,6 +469,10 @@ int config_load_json(app_config *cfg, const char *path) {
             if (strcmp(type, "selector") == 0 || strcmp(type, "urltest") == 0) {
                 const char *tag = jstr(jobj_get(ob, "tag"));
                 if (tag) snprintf(cfg->group_tag, sizeof(cfg->group_tag), "%s", tag);
+                if (strcmp(type, "urltest") == 0) {
+                    fprintf(stderr, "podkop-vlessd: automatic selection (urltest) is not implemented, "
+                            "the first server is used until another one is chosen by hand\n");
+                }
                 continue;
             }
             if (strcmp(type, "direct") == 0 || strcmp(type, "block") == 0 || strcmp(type, "dns") == 0) {
@@ -449,7 +499,20 @@ int config_load_json(app_config *cfg, const char *path) {
             v->port = (uint16_t)sport;
             if (flow && strstr(flow, "xtls-rprx-vision")) v->use_vision = 1;
 
+            const jval *transport = jobj_get(ob, "transport");
+            if (transport && transport->type == J_OBJ) {
+                const char *tt = jstr(jobj_get(transport, "type"));
+                fprintf(stderr, "podkop-vlessd: outbound %s: transport %s is not supported, only tcp\n", v->tag, tt ? tt : "?");
+                jval_free(root);
+                return -16;
+            }
+
             const jval *tls = jobj_get(ob, "tls");
+            if (!tls || tls->type != J_OBJ || !jbool(jobj_get(tls, "enabled"), 0)) {
+                fprintf(stderr, "podkop-vlessd: outbound %s: VLESS without TLS or REALITY is not supported\n", v->tag);
+                jval_free(root);
+                return -17;
+            }
             if (tls && tls->type == J_OBJ) {
                 const char *sni = jstr(jobj_get(tls, "server_name"));
                 if (sni) snprintf(v->tls.sni, sizeof(v->tls.sni), "%s", sni);
@@ -486,7 +549,10 @@ int config_load_json(app_config *cfg, const char *path) {
     if (route && route->type == J_OBJ) {
         int mark = jint(jobj_get(route, "default_mark"), 0);
         if (mark > 0) cfg->outbound_mark = (uint32_t)mark;
-
+    }
+    if (check_route_rules(root, cfg->outbound_count > 0 ? cfg->outbounds[0].tag : NULL) != 0) {
+        jval_free(root);
+        return -18;
     }
 
     /* Experimental: clash_api */
