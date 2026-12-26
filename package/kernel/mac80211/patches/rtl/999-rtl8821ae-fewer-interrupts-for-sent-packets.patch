@@ -1,0 +1,21 @@
+rtl8821ae: fewer interrupts for sent packets
+
+The chip raised an interrupt for every packet it had sent. The driver of the
+vendor does not use these interrupts at all. Let the chip collect up to 15
+packets, but not longer than 410 us. Interrupts for received packets are not
+delayed.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
+@@ -997,7 +997,10 @@
+ 
+ 	rtl_write_byte(rtlpriv, REG_PCIE_CTRL_REG + 3, 0x77);
+ 
+-	rtl_write_dword(rtlpriv, REG_INT_MIG, 0);
++	/* One interrupt for up to 15 sent packets, but not later than 410 us
++	 * (0x3fff * 25 ns). Received packets are reported at once.
++	 */
++	rtl_write_dword(rtlpriv, REG_INT_MIG, 0xff003fff);
+ 
+ 	rtl_write_dword(rtlpriv, REG_MCUTST_1, 0);
+ 
