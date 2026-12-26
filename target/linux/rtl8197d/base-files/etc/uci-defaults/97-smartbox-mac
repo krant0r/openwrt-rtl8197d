@@ -1,0 +1,38 @@
+#!/bin/sh
+# A new configuration gets the addresses from /etc/board.json. One that was kept
+# over an upgrade may not have them, and then the ports use random addresses.
+# Add what is missing, never change what the user has set.
+
+. /lib/functions.sh
+
+[ "$(board_name)" = "beeline,smartbox-one" ] || exit 0
+
+lan_mac="$(jsonfilter -q -i /etc/board.json -e '@.network.lan.macaddr')"
+wan_mac="$(jsonfilter -q -i /etc/board.json -e '@.network.wan.macaddr')"
+[ -n "$lan_mac" ] && [ -n "$wan_mac" ] || exit 0
+
+have_lan= have_wan= bridge= wan=
+check_device() {
+	local name macaddr
+
+	config_get name "$1" name
+	config_get macaddr "$1" macaddr
+	case "$name" in
+	br-lan) bridge="$1"; [ -n "$macaddr" ] && have_lan=1 ;;
+	lan1) [ -n "$macaddr" ] && have_lan=1 ;;
+	wan) wan="$1"; [ -n "$macaddr" ] && have_wan=1 ;;
+	esac
+}
+config_load network
+config_foreach check_device device
+
+[ -z "$have_lan" ] && [ -n "$bridge" ] && uci set "network.$bridge.macaddr=$lan_mac"
+if [ -z "$have_wan" ] && [ "$(uci -q get network.wan.device)" = "wan" ]; then
+	[ -n "$wan" ] || {
+		wan="$(uci add network device)"
+		uci set "network.$wan.name=wan"
+	}
+	uci set "network.$wan.macaddr=$wan_mac"
+fi
+uci commit network
+exit 0
