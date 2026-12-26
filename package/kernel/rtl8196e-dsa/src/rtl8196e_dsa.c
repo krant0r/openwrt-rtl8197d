@@ -150,11 +150,14 @@ static void rtl8196e_dsa_program_host_macs_locked(struct rtl8196e_dsa_priv *priv
 	for (fid = 0; fid < 4; fid++)
 		rtl8196e_hw_l2_add_entry(bcast, fid, 0x1f, true, true, NULL, NULL);
 
+	/* Unicast host entries carry no ports: toCPU alone delivers the frame,
+	 * port bits on top would copy it to those ports as well.
+	 */
 	/* Conduit MAC in all FIDs */
 	if (priv->conduit && is_valid_ether_addr(priv->conduit->dev_addr)) {
 		for (fid = 0; fid < 4; fid++)
 			rtl8196e_hw_l2_add_entry(priv->conduit->dev_addr, fid,
-						 0x1f, true, true, NULL, NULL);
+						 0, true, true, NULL, NULL);
 	}
 
 	/* Each user port MAC and bridge MAC in all FIDs */
@@ -168,14 +171,14 @@ static void rtl8196e_dsa_program_host_macs_locked(struct rtl8196e_dsa_priv *priv
 			if (is_valid_ether_addr(dp->user->dev_addr)) {
 				for (fid = 0; fid < 4; fid++)
 					rtl8196e_hw_l2_add_entry(dp->user->dev_addr,
-								 fid, 0x1f, true,
+								 fid, 0, true,
 								 true, NULL, NULL);
 			}
 			br = dsa_port_bridge_dev_get(dp);
 			if (br && is_valid_ether_addr(br->dev_addr)) {
 				for (fid = 0; fid < 4; fid++)
 					rtl8196e_hw_l2_add_entry(br->dev_addr,
-								 fid, 0x1f, true,
+								 fid, 0, true,
 								 true, NULL, NULL);
 			}
 		}
@@ -190,13 +193,13 @@ static void rtl8196e_dsa_program_host_macs_locked(struct rtl8196e_dsa_priv *priv
 		if (priv->host_fdbs[i].vid == 0) {
 			for (fid = 0; fid < 4; fid++)
 				rtl8196e_hw_l2_add_entry(priv->host_fdbs[i].mac,
-							 fid, 0x1f, true, true,
+							 fid, 0, true, true,
 							 NULL, NULL);
 		} else if (rtl8196e_dsa_vid_to_fid_locked(priv,
 							  priv->host_fdbs[i].vid,
 							  &f) == 0) {
 			rtl8196e_hw_l2_add_entry(priv->host_fdbs[i].mac, f,
-						 0x1f, true, true, NULL, NULL);
+						 0, true, true, NULL, NULL);
 		}
 	}
 
@@ -944,10 +947,10 @@ static int rtl8196e_dsa_port_fdb_add(struct dsa_switch *ds, int port,
 		}
 		if (vid == 0) {
 			for (fid = 0; fid < 4; fid++)
-				rtl8196e_hw_l2_add_entry(addr, fid, 0x1f,
+				rtl8196e_hw_l2_add_entry(addr, fid, 0,
 							 true, true, NULL, NULL);
 		} else if (rtl8196e_dsa_vid_to_fid_locked(priv, vid, &fid) == 0) {
-			ret = rtl8196e_hw_l2_add_entry(addr, fid, 0x1f,
+			ret = rtl8196e_hw_l2_add_entry(addr, fid, 0,
 						       true, true, NULL, NULL);
 		}
 	} else if (port < RTL8196E_NUM_PHY_PORTS) {
