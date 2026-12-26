@@ -8,11 +8,24 @@
  */
 #include <linux/delay.h>
 #include <linux/errno.h>
+#include <linux/lockdep.h>
+#include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/regmap.h>
 #include <linux/string.h>
 #include "rtl8196e_hw.h"
 
+/*
+ * One set of access registers (TBL_ACCESS_*) and one STOP_TLU bit in SWTCR0
+ * serve every switch table, so NAT (rtl8196e_hwnat.c), VLAN/L2
+ * (rtl8196e_dsa.ko) and the conduit driver must take turns. Every exported
+ * table helper takes this lock and holds it over its whole read-modify-write.
+ *
+ * It is a leaf lock: callers may hold hw_prog_lock, the hwnat lock or the DSA
+ * driver's lock, and nothing is called back from under it. All table helpers
+ * must be called from process context.
+ */
+static DEFINE_MUTEX(rtl8196e_table_lock);
 
 /* Poll MDCIOSR until the MDC/MDIO bus is idle; return -ETIMEDOUT on failure. */
 static int rtl8196e_mdio_wait_ready(void)
@@ -49,7 +62,12 @@ static int rtl8196e_mdio_write(int phy, int reg, u16 val)
 	return rtl8196e_mdio_wait_ready();
 }
 
-/* Poll TBL_ACCESS_CTRL until the hardware table access engine is idle. */
+/*
+ * Poll TBL_ACCESS_CTRL until the hardware table access engine is idle.
+ *
+ * Busy-wait: the switch cannot forward while STOP_TLU is set, and without
+ * high-resolution timers usleep_range() would keep it stopped for a jiffy.
+ */
 static int rtl8196e_table_wait_ready(void)
 {
 	int i;
@@ -57,7 +75,7 @@ static int rtl8196e_table_wait_ready(void)
 	for (i = 0; i < 1000; i++) {
 		if ((rtl8196e_readl(TBL_ACCESS_CTRL) & TBL_ACCESS_BUSY) == 0)
 			return 0;
-		usleep_range(10, 20);
+		udelay(10);
 	}
 
 	return -ETIMEDOUT;
@@ -74,7 +92,7 @@ static int rtl8196e_tlu_start(void)
 	for (i = 0; i < 1000; i++) {
 		if (rtl8196e_readl(TLU_CTRL) & TLU_CTRL_READY)
 			return 0;
-		usleep_range(10, 20);
+		udelay(10);
 	}
 
 	return -ETIMEDOUT;
@@ -96,6 +114,8 @@ static int rtl8196e_table_write(u32 type, u32 index, const u32 *words, u32 nword
 	u32 swtcr;
 	int ret;
 	u32 i;
+
+	lockdep_assert_held(&rtl8196e_table_lock);
 
 	if (!words || nwords == 0 || nwords > 8)
 		return -EINVAL;
@@ -158,6 +178,8 @@ static int rtl8196e_l2_write_entry(u32 index, u32 word0, u32 word1)
 	u32 swtcr;
 	int ret;
 	int i;
+
+	lockdep_assert_held(&rtl8196e_table_lock);
 
 	ret = rtl8196e_table_wait_ready();
 	if (ret)
@@ -283,6 +305,9 @@ static int rtl8196e_l2_read_entry(u32 index, u32 *word0, u32 *word1)
 	int i;
 	int j;
 	int ret;
+
+	lockdep_assert_held(&rtl8196e_table_lock);
+
 	if (!word0 || !word1)
 		return -EINVAL;
 
@@ -319,6 +344,8 @@ int rtl8196e_hw_swcore_reset(struct rtl8196e_hw *hw)
 {
 	u32 clk;
 	int ret;
+
+	guard(mutex)(&rtl8196e_table_lock);
 
 #ifdef CONFIG_SOC_RTL8197D
 	/* Realtek RTL8197D SDK FullAndSemiReset(): FULL_RST first, then clock cycle, then MEMCR */
@@ -557,6 +584,8 @@ int rtl8196e_hw_vlan_setup(struct rtl8196e_hw *hw, u32 index, u16 vid, u8 fid,
 	int ret;
 	u32 port;
 
+	guard(mutex)(&rtl8196e_table_lock);
+
 	if (vid == 0 || vid >= 4096)
 		return -EINVAL;
 
@@ -603,6 +632,8 @@ int rtl8196e_hw_netif_setup(struct rtl8196e_hw *hw, u32 index, const u8 *mac, u1
 	u32 word3;
 	u32 port;
 	int ret;
+
+	guard(mutex)(&rtl8196e_table_lock);
 
 	if (!mac || vid == 0 || vid >= 4096 || mtu < 576)
 		return -EINVAL;
@@ -734,6 +765,8 @@ void rtl8196e_hw_l2_setup(struct rtl8196e_hw *hw)
 	u32 qnumcr;
 	u32 port;
 	u32 pcr;
+
+	guard(mutex)(&rtl8196e_table_lock);
 
 	swtcr1 = rtl8196e_readl(SWTCR1);
 	swtcr1 |= ENNATT2LOG | ENFRAGTOACLPT;
@@ -867,6 +900,8 @@ void rtl8196e_hw_l2_trap_enable(struct rtl8196e_hw *hw)
 	u32 ffcr;
 	u32 cscr;
 
+	guard(mutex)(&rtl8196e_table_lock);
+
 	swtcr = rtl8196e_readl(SWTCR0);
 	swtcr &= ~LIMDBC_MASK;
 	swtcr |= LIMDBC_VLAN | NAPTF2CPU;
@@ -891,6 +926,8 @@ int rtl8196e_hw_l2_add_cpu_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid, 
 	u32 word0;
 	u32 word1;
 	u32 member;
+
+	guard(mutex)(&rtl8196e_table_lock);
 
 	if (!mac)
 		return -EINVAL;
@@ -924,7 +961,7 @@ int rtl8196e_hw_l2_add_bcast_entry(struct rtl8196e_hw *hw, u8 fid, u8 way, u32 p
 }
 
 /* Verify the toCPU L2 entry for @mac is readable and matches the expected content. */
-int rtl8196e_hw_l2_check_cpu_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid, u8 way)
+static int rtl8196e_l2_check_cpu_entry(const u8 *mac, u8 fid, u8 way)
 {
 	static const u8 fid_hash[] = { 0x00, 0x0f, 0xf0, 0xff };
 	u32 row;
@@ -966,6 +1003,12 @@ int rtl8196e_hw_l2_check_cpu_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid
 	return -EIO;
 }
 
+int rtl8196e_hw_l2_check_cpu_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid, u8 way)
+{
+	guard(mutex)(&rtl8196e_table_lock);
+	return rtl8196e_l2_check_cpu_entry(mac, fid, way);
+}
+
 /*
  * Drop the static toCPU L2 entry for @mac in FID @fid, way @way (used when an
  * interface MAC changes and the old address hashes to a different row).
@@ -975,7 +1018,9 @@ int rtl8196e_hw_l2_del_cpu_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid, 
 {
 	int ret;
 
-	ret = rtl8196e_hw_l2_check_cpu_entry(hw, mac, fid, way);
+	guard(mutex)(&rtl8196e_table_lock);
+
+	ret = rtl8196e_l2_check_cpu_entry(mac, fid, way);
 	if (ret)
 		return ret == -EIO ? 0 : ret;
 	{
@@ -1056,15 +1101,18 @@ void rtl8196e_hw_disable_irqs(struct rtl8196e_hw *hw)
 
 int rtl8196e_hw_table_write(u32 type, u32 index, const u32 *words, u32 nwords)
 {
+	guard(mutex)(&rtl8196e_table_lock);
 	return rtl8196e_table_write(type, index, words, nwords);
 }
 
-int rtl8196e_hw_table_read(u32 type, u32 index, u32 *words, u32 nwords)
+static int rtl8196e_table_read(u32 type, u32 index, u32 *words, u32 nwords)
 {
 	u32 addr = ASIC_TABLE_BASE + (type << 16) + (index << 5);
 	u32 a[8], b[8];
 	int i, ret;
 	u32 j;
+
+	lockdep_assert_held(&rtl8196e_table_lock);
 
 	if (!words || nwords == 0 || nwords > 8)
 		return -EINVAL;
@@ -1092,10 +1140,18 @@ int rtl8196e_hw_table_read(u32 type, u32 index, u32 *words, u32 nwords)
 	return -EIO;
 }
 
+int rtl8196e_hw_table_read(u32 type, u32 index, u32 *words, u32 nwords)
+{
+	guard(mutex)(&rtl8196e_table_lock);
+	return rtl8196e_table_read(type, index, words, nwords);
+}
+
 int rtl8196e_hw_l2_lookup(const u8 *mac, u8 fid, u32 *row_out, u32 *col_out)
 {
 	static const u8 fid_hash[] = { 0x00, 0x0f, 0xf0, 0xff };
 	u32 row, col, w0, w1, exp0;
+
+	guard(mutex)(&rtl8196e_table_lock);
 
 	if (!mac)
 		return -EINVAL;
@@ -1131,6 +1187,8 @@ int rtl8196e_hw_l2_add_fwd_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid,
 	static const u8 fid_hash[] = { 0x00, 0x0f, 0xf0, 0xff };
 	u32 row, col, target_col = 0, w0, w1, exp0;
 	int ret;
+
+	guard(mutex)(&rtl8196e_table_lock);
 
 	if (!mac)
 		return -EINVAL;
@@ -1177,10 +1235,12 @@ int rtl8196e_hw_netif_set_route(u32 index, bool enable)
 	u32 words[4];
 	int ret;
 
+	guard(mutex)(&rtl8196e_table_lock);
+
 	if (index >= RTL8196E_NETIF_TABLE_SIZE)
 		return -EINVAL;
 
-	ret = rtl8196e_hw_table_read(RTL8196E_TBL_NETIF, index, words, 4);
+	ret = rtl8196e_table_read(RTL8196E_TBL_NETIF, index, words, 4);
 	if (ret)
 		return ret;
 
@@ -1248,6 +1308,8 @@ int rtl8196e_hw_vlan_write(u32 index, u16 vid, u8 fid,
 {
 	u32 word0;
 
+	guard(mutex)(&rtl8196e_table_lock);
+
 	if (index >= RTL8196E_VLAN_TABLE_SIZE || vid == 0 || vid >= 4096)
 		return -EINVAL;
 
@@ -1264,6 +1326,8 @@ EXPORT_SYMBOL_GPL(rtl8196e_hw_vlan_write);
 
 int rtl8196e_hw_vlan_clear(u32 index)
 {
+	guard(mutex)(&rtl8196e_table_lock);
+
 	if (index >= RTL8196E_VLAN_TABLE_SIZE)
 		return -EINVAL;
 	return rtl8196e_vlan_write_entry(index, 0);
@@ -1272,6 +1336,7 @@ EXPORT_SYMBOL_GPL(rtl8196e_hw_vlan_clear);
 
 int rtl8196e_hw_vlan_clear_all(void)
 {
+	guard(mutex)(&rtl8196e_table_lock);
 	return rtl8196e_vlan_clear_table();
 }
 EXPORT_SYMBOL_GPL(rtl8196e_hw_vlan_clear_all);
@@ -1336,6 +1401,8 @@ int rtl8196e_hw_netif_write(u32 index, const u8 *mac, u16 vid,
 	u64 mac48;
 	u32 mac18_0, mac47_19;
 
+	guard(mutex)(&rtl8196e_table_lock);
+
 	if (index >= RTL8196E_NETIF_TABLE_SIZE || !mac ||
 	    vid == 0 || vid >= 4096 || mtu < 576)
 		return -EINVAL;
@@ -1360,6 +1427,8 @@ int rtl8196e_hw_netif_clear(u32 index)
 {
 	u32 words[4] = { 0, 0, 0, 0 };
 
+	guard(mutex)(&rtl8196e_table_lock);
+
 	if (index >= RTL8196E_NETIF_TABLE_SIZE)
 		return -EINVAL;
 	return rtl8196e_table_write(RTL8196E_TBL_NETIF, index, words, 4);
@@ -1368,6 +1437,7 @@ EXPORT_SYMBOL_GPL(rtl8196e_hw_netif_clear);
 
 int rtl8196e_hw_netif_clear_all(void)
 {
+	guard(mutex)(&rtl8196e_table_lock);
 	return rtl8196e_netif_clear_table();
 }
 EXPORT_SYMBOL_GPL(rtl8196e_hw_netif_clear_all);
@@ -1380,6 +1450,8 @@ EXPORT_SYMBOL_GPL(rtl8196e_hw_set_port_netif);
 
 int rtl8196e_hw_l2_read_entry(u32 index, u32 *word0, u32 *word1)
 {
+	guard(mutex)(&rtl8196e_table_lock);
+
 	if (index >= 1024)
 		return -EINVAL;
 	return rtl8196e_l2_read_entry(index, word0, word1);
@@ -1388,6 +1460,8 @@ EXPORT_SYMBOL_GPL(rtl8196e_hw_l2_read_entry);
 
 int rtl8196e_hw_l2_write_entry(u32 index, u32 word0, u32 word1)
 {
+	guard(mutex)(&rtl8196e_table_lock);
+
 	if (index >= 1024)
 		return -EINVAL;
 	return rtl8196e_l2_write_entry(index, word0, word1);
@@ -1402,6 +1476,8 @@ int rtl8196e_hw_l2_add_entry(const u8 *mac, u8 fid, u32 portmask,
 	u32 row, col, w0, w1, exp0, member;
 	int target_col = -1, free_col = -1;
 	int ret;
+
+	guard(mutex)(&rtl8196e_table_lock);
 
 	if (!mac)
 		return -EINVAL;
@@ -1456,6 +1532,8 @@ int rtl8196e_hw_l2_del_entry(const u8 *mac, u8 fid)
 	u32 row, col, w0, w1, exp0;
 	int ret;
 
+	guard(mutex)(&rtl8196e_table_lock);
+
 	if (!mac)
 		return -EINVAL;
 
@@ -1485,6 +1563,8 @@ void rtl8196e_hw_l2_fast_age_port(u32 port)
 		return;
 
 	for (idx = 0; idx < 1024; idx++) {
+		guard(mutex)(&rtl8196e_table_lock);
+
 		if (rtl8196e_l2_read_entry(idx, &w0, &w1))
 			continue;
 		/* Skip empty */
