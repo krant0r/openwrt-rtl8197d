@@ -69,9 +69,11 @@
 			};
 
 			partition@10000 {
+				/* Writable: a converted router has the data of a foreign
+				 * unit here, see 02_network and 11-rtlwifi-h601
+				 */
 				label = "MAC";
 				reg = <0x010000 0x010000>;
-				read-only;
 			};
 
 			partition@20000 {

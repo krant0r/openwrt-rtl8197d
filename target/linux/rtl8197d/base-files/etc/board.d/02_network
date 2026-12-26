@@ -42,6 +42,16 @@ smartbox_base_mac() {
 		return 0
 	fi
 
+	# D-Link flash layout: text at the start of the "MAC" partition. The image
+	# used for the conversion brings the same foreign address to every router.
+	if [ -n "$(find_mtd_part MAC)" ]; then
+		mac="$(mtd_get_mac_text MAC 0)"
+		if smartbox_mac_valid "$mac" && [ "$mac" != "1c:5f:2b:e4:a6:28" ]; then
+			echo "$mac"
+			return 0
+		fi
+	fi
+
 	return 1
 }
 
