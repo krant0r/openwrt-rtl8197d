@@ -5,7 +5,8 @@ AP cannot start there. Some countries do not ask for radar detection, for
 example the rules for RU have none for 5150-5350 and 5650-5850 MHz.
 
 When the user sets a country, drop the mark from the channels which its rules
-leave free. Without a country everything stays as it was.
+leave free. The driver has no radar detection, so do not offer the channels
+which need it. Without a country everything stays as it was.
 
 --- a/drivers/net/wireless/realtek/rtlwifi/regd.c
 +++ b/drivers/net/wireless/realtek/rtlwifi/regd.c
