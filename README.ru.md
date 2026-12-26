@@ -8,8 +8,15 @@
 
 | Устройство | SoC | CPU | RAM / flash | Wi-Fi |
 |---|---|---|---|---|
-| Beeline Smart Box One | Realtek RTL8197DL | Lexra RLX5281, MIPS-I big-endian, soft-float | 64 MiB DDR2 / 16 MiB SPI-NOR | RTL8192EE 2.4 ГГц и RTL8821AE 5 ГГц |
+| Beeline Smart Box One | Realtek RTL8197DL | Lexra RLX5281, MIPS-I big-endian, soft-float | 64 MiB DDR2 / 16 MiB SPI-NOR | RTL8192ER 2.4 ГГц и RTL8812AR-VN 5 ГГц |
 | Beeline Smart Box N300 | Realtek RTL8197D | Lexra RLX5281, MIPS-I big-endian, soft-float | 64 MiB DDR2 / 16 MiB SPI-NOR | RTL8192CE 2.4 ГГц |
+
+**Wi-Fi 5 ГГц: только 802.11a/n, до 40 МГц.** Так устроен сам чип RTL8812AR-VN, в заводской прошивке то же самое. 802.11ac и 80 МГц он не умеет.
+
+- В настройках выбирать `HT20` или `HT40`. Скорость соединения до 300 Мбит/с.
+- `VHT80` не включать: точка видна, но пропадает при подключении первого клиента с 802.11ac.
+- Каналы для точки доступа: 36–48 и 149–165, канал 165 только 20 МГц. Проверен канал 36. Каналы 52–140 требуют поиска радаров, драйвер его не умеет.
+- Телефоны и ноутбуки с 802.11ac и ax подключаются в режиме 802.11n.
 
 У RLX5281 нет инструкций невыровненного доступа `lwl`, `lwr`, `swl` и `swr`, а также нет `rdhwr`. Тулчейн и эмуляция в ядре учитывают это ограничение.
 

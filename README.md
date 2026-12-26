@@ -8,8 +8,15 @@ This repository contains the sources, patches, custom packages and helper script
 
 | Device | SoC | CPU | RAM / flash | Wi-Fi |
 |---|---|---|---|---|
-| Beeline Smart Box One | Realtek RTL8197DL | Lexra RLX5281, MIPS-I big-endian, soft-float | 64 MiB DDR2 / 16 MiB SPI-NOR | RTL8192EE 2.4 GHz and RTL8821AE 5 GHz |
+| Beeline Smart Box One | Realtek RTL8197DL | Lexra RLX5281, MIPS-I big-endian, soft-float | 64 MiB DDR2 / 16 MiB SPI-NOR | RTL8192ER 2.4 GHz and RTL8812AR-VN 5 GHz |
 | Beeline Smart Box N300 | Realtek RTL8197D | Lexra RLX5281, MIPS-I big-endian, soft-float | 64 MiB DDR2 / 16 MiB SPI-NOR | RTL8192CE 2.4 GHz |
+
+**5 GHz Wi-Fi: 802.11a/n only, up to 40 MHz.** This is a limit of the RTL8812AR-VN chip, the stock firmware has it too. There is no 802.11ac and no 80 MHz.
+
+- Use `HT20` or `HT40`. The link rate is up to 300 Mbit/s.
+- Do not set `VHT80`: the access point is visible but goes away when the first 802.11ac client connects.
+- Channels for an access point: 36–48 and 149–165, channel 165 with 20 MHz only. Channel 36 is tested. Channels 52–140 need radar detection, which the driver does not have.
+- 802.11ac and ax phones and laptops connect in 802.11n mode.
 
 RLX5281 does not implement the unaligned load/store instructions `lwl`, `lwr`, `swl` and `swr`, and it has no `rdhwr`. The toolchain and the kernel emulation path are built around that restriction.
 
