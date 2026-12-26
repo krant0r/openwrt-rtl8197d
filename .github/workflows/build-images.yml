@@ -104,24 +104,24 @@ jobs:
         run: bash scripts/check-lexra.sh "$OPENWRT_DIR"
 
       - name: Collect
-        if: always()
         run: |
-          mkdir -p out/images
-          cp "$RUNNER_TEMP/build.diffconfig" out/images/ || true
-          cd "$OPENWRT_DIR/bin/targets/rtl8197d/generic"
-          cp ./*smartbox-one* ./*.manifest sha256sums "$GITHUB_WORKSPACE/out/images/" || true
-          # The D-Link recovery page takes the same image without the 20-byte web UI trailer
-          for f in ./*smartbox-one*factory-dir815ac.bin; do
-            [ -f "$f" ] && head -c -20 "$f" > "$GITHUB_WORKSPACE/out/images/$(basename "$f" .bin)-emergency.bin"
-          done
+          bash scripts/collect-images.sh "$OPENWRT_DIR/bin/targets/rtl8197d/generic" out "${GITHUB_SHA::7}"
+          cp "$RUNNER_TEMP/build.diffconfig" out/dlink/
+          cp "$RUNNER_TEMP/build.diffconfig" out/sercomm/
           df -h "$GITHUB_WORKSPACE"
 
-      - name: Upload images
-        if: always()
+      - name: Upload images for the D-Link bootloader
         uses: actions/upload-artifact@v7
         with:
-          name: smartbox-one-images
-          path: out/images
+          name: smartbox-one-dlink
+          path: out/dlink
+          retention-days: 90
+
+      - name: Upload images for the Sercomm bootloader
+        uses: actions/upload-artifact@v7
+        with:
+          name: smartbox-one-sercomm
+          path: out/sercomm
           retention-days: 90
 
       - name: Upload packages
