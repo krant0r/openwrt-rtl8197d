@@ -75,6 +75,21 @@ struct rtl8196e_mdb_entry {
 	u32 portmask;
 };
 
+/* get_stats64 sources, in the order of rtl8196e_dsa_ctr_off[] */
+enum {
+	CTR_RX_BYTES, CTR_TX_BYTES,
+	CTR_RX_UCAST, CTR_RX_MCAST, CTR_RX_BCAST,
+	CTR_TX_UCAST, CTR_TX_MCAST, CTR_TX_BCAST,
+	CTR_RX_FCS, CTR_RX_SYMBOL, CTR_RX_DROPS, CTR_RX_DISCARDS,
+	CTR_TX_DISCARDS, CTR_TX_COLLISIONS,
+	CTR_COUNT
+};
+
+struct rtl8196e_dsa_ctr {
+	u64 total;
+	u64 last;	/* ASIC value at the previous read */
+};
+
 struct rtl8196e_dsa_priv {
 	struct device *dev;
 	struct dsa_switch *ds;
@@ -117,6 +132,9 @@ struct rtl8196e_dsa_priv {
 	u8 storm_bcast;
 	u8 storm_mcast;
 	u8 storm_percent;
+
+	spinlock_t stats_lock; /* ctr, get_stats64 cannot sleep */
+	struct rtl8196e_dsa_ctr ctr[RTL8196E_NUM_PHY_PORTS][CTR_COUNT];
 
 	bool eee_enabled[RTL8196E_NUM_PHY_PORTS];
 	u8 pause_bits[RTL8196E_NUM_PHY_PORTS];
@@ -1225,10 +1243,61 @@ static u32 rtl8196e_mib_read(u32 port, u32 off)
 /* SDK rtl865xC_returnAsicCounter64(): low + (high << 22). */
 static u64 rtl8196e_mib_read64(u32 port, u32 off)
 {
-	u32 lo = rtl8196e_mib_read(port, off);
 	u32 hi = rtl8196e_mib_read(port, off + 4);
+	u32 lo, prev;
+
+	/* The counter runs on: retry if the high word moved in between. */
+	do {
+		prev = hi;
+		lo = rtl8196e_mib_read(port, off);
+		hi = rtl8196e_mib_read(port, off + 4);
+	} while (hi != prev);
 
 	return (u64)lo + ((u64)hi << 22);
+}
+
+static const u16 rtl8196e_dsa_ctr_off[CTR_COUNT] = {
+	[CTR_RX_BYTES]		= RTL8196E_MIB_IFINOCTETS,
+	[CTR_TX_BYTES]		= RTL8196E_MIB_IFOUTOCTETS,
+	[CTR_RX_UCAST]		= RTL8196E_MIB_IFINUCAST,
+	[CTR_RX_MCAST]		= RTL8196E_MIB_RX_MCAST,
+	[CTR_RX_BCAST]		= RTL8196E_MIB_RX_BCAST,
+	[CTR_TX_UCAST]		= RTL8196E_MIB_IFOUTUCAST,
+	[CTR_TX_MCAST]		= RTL8196E_MIB_TX_MCAST,
+	[CTR_TX_BCAST]		= RTL8196E_MIB_TX_BCAST,
+	[CTR_RX_FCS]		= RTL8196E_MIB_RX_FCS,
+	[CTR_RX_SYMBOL]		= RTL8196E_MIB_RX_SYMBOL,
+	[CTR_RX_DROPS]		= RTL8196E_MIB_RX_DROPS,
+	[CTR_RX_DISCARDS]	= RTL8196E_MIB_RX_DISCARDS,
+	[CTR_TX_DISCARDS]	= RTL8196E_MIB_TX_DISCARDS,
+	[CTR_TX_COLLISIONS]	= RTL8196E_MIB_TX_COLLISIONS,
+};
+
+/*
+ * Extend the ASIC counters to 64 bits. The packet counters are 32 bits wide,
+ * and a switch core reset, which every open of eth0 does, clears them all.
+ * A lower value is a wrap only when it fell from the top quarter of the range
+ * to the bottom one, otherwise the counter restarted from zero.
+ */
+static void rtl8196e_dsa_update_ctr_locked(struct rtl8196e_dsa_priv *priv,
+					   int port)
+{
+	int i;
+
+	for (i = 0; i < CTR_COUNT; i++) {
+		struct rtl8196e_dsa_ctr *c = &priv->ctr[port][i];
+		bool wide = i <= CTR_TX_BYTES;
+		u64 cur = wide ? rtl8196e_mib_read64(port, rtl8196e_dsa_ctr_off[i]) :
+				 rtl8196e_mib_read(port, rtl8196e_dsa_ctr_off[i]);
+
+		if (cur >= c->last)
+			c->total += cur - c->last;
+		else if (!wide && c->last >= 0xc0000000U && cur < 0x40000000U)
+			c->total += (u32)(cur - c->last);
+		else
+			c->total += cur;
+		c->last = cur;
+	}
 }
 
 static void rtl8196e_dsa_apply_mirror_locked(struct rtl8196e_dsa_priv *priv)
@@ -1633,23 +1702,26 @@ static void rtl8196e_dsa_get_ethtool_stats(struct dsa_switch *ds, int port,
 static void rtl8196e_dsa_get_stats64(struct dsa_switch *ds, int port,
 				    struct rtnl_link_stats64 *s)
 {
+	struct rtl8196e_dsa_priv *priv = ds->priv;
+	struct rtl8196e_dsa_ctr *c;
+
 	if (port < 0 || port >= RTL8196E_NUM_PHY_PORTS)
 		return;
-	s->rx_bytes = rtl8196e_mib_read64(port, RTL8196E_MIB_IFINOCTETS);
-	s->tx_bytes = rtl8196e_mib_read64(port, RTL8196E_MIB_IFOUTOCTETS);
-	s->rx_packets = rtl8196e_mib_read(port, RTL8196E_MIB_IFINUCAST) +
-		       rtl8196e_mib_read(port, RTL8196E_MIB_RX_MCAST) +
-		       rtl8196e_mib_read(port, RTL8196E_MIB_RX_BCAST);
-	s->tx_packets = rtl8196e_mib_read(port, RTL8196E_MIB_IFOUTUCAST) +
-		       rtl8196e_mib_read(port, RTL8196E_MIB_TX_MCAST) +
-		       rtl8196e_mib_read(port, RTL8196E_MIB_TX_BCAST);
-	s->multicast = rtl8196e_mib_read(port, RTL8196E_MIB_RX_MCAST);
-	s->rx_errors = rtl8196e_mib_read(port, RTL8196E_MIB_RX_FCS) +
-		      rtl8196e_mib_read(port, RTL8196E_MIB_RX_SYMBOL);
-	s->rx_dropped = rtl8196e_mib_read(port, RTL8196E_MIB_RX_DROPS) +
-		       rtl8196e_mib_read(port, RTL8196E_MIB_RX_DISCARDS);
-	s->tx_dropped = rtl8196e_mib_read(port, RTL8196E_MIB_TX_DISCARDS);
-	s->collisions = rtl8196e_mib_read(port, RTL8196E_MIB_TX_COLLISIONS);
+	c = priv->ctr[port];
+	spin_lock_bh(&priv->stats_lock);
+	rtl8196e_dsa_update_ctr_locked(priv, port);
+	s->rx_bytes = c[CTR_RX_BYTES].total;
+	s->tx_bytes = c[CTR_TX_BYTES].total;
+	s->rx_packets = c[CTR_RX_UCAST].total + c[CTR_RX_MCAST].total +
+			c[CTR_RX_BCAST].total;
+	s->tx_packets = c[CTR_TX_UCAST].total + c[CTR_TX_MCAST].total +
+			c[CTR_TX_BCAST].total;
+	s->multicast = c[CTR_RX_MCAST].total;
+	s->rx_errors = c[CTR_RX_FCS].total + c[CTR_RX_SYMBOL].total;
+	s->rx_dropped = c[CTR_RX_DROPS].total + c[CTR_RX_DISCARDS].total;
+	s->tx_dropped = c[CTR_TX_DISCARDS].total;
+	s->collisions = c[CTR_TX_COLLISIONS].total;
+	spin_unlock_bh(&priv->stats_lock);
 }
 
 static void rtl8196e_dsa_get_pause_stats(struct dsa_switch *ds, int port,
@@ -1716,6 +1788,7 @@ static int rtl8196e_dsa_probe(struct platform_device *pdev)
 	priv->dev = dev;
 	priv->storm_percent = 100;
 	mutex_init(&priv->lock);
+	spin_lock_init(&priv->stats_lock);
 
 	priv->conduit = rtl8196e_dsa_attach(parent, &rtl8196e_dsa_cbs,
 					    priv, &priv->hw);
