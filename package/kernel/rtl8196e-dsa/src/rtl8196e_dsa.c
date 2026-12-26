@@ -220,6 +220,34 @@ static void rtl8196e_dsa_program_host_macs_locked(struct rtl8196e_dsa_priv *priv
 	}
 }
 
+/*
+ * FID for an 802.1Q VLAN of a bridge. Keep the FID of a VLAN that is already
+ * active, or addresses learned in it are lost to a VLAN moving in. A new VLAN
+ * takes the FID used least, so sharing starts only when all three are taken.
+ */
+static u8 rtl8196e_dsa_vlan_fid(struct rtl8196e_dsa_priv *priv, u16 vid,
+				const struct rtl8196e_hw_vlan *plan,
+				unsigned int count)
+{
+	u8 fid, best = 1, users[4] = { 0 };
+	unsigned int i;
+
+	if (!rtl8196e_dsa_vid_to_fid_locked(priv, vid, &fid) && fid)
+		return fid;
+
+	for (i = 0; i < priv->hw_vlan_count; i++)
+		if (priv->hw_vlans[i].vid < RTL8196E_DSA_RSVD_VID_BASE)
+			users[priv->hw_vlans[i].fid]++;
+	for (i = 0; i < count; i++)
+		if (plan[i].vid >= RTL8196E_DSA_RSVD_VID_BASE ||
+		    rtl8196e_dsa_vid_to_fid_locked(priv, plan[i].vid, NULL))
+			users[plan[i].fid]++;
+	for (fid = 2; fid < 4; fid++)
+		if (users[fid] < users[best])
+			best = fid;
+	return best;
+}
+
 /* Forwarding domain of @port: its bridge, or the port itself if standalone. */
 static unsigned int rtl8196e_dsa_domain(struct rtl8196e_dsa_priv *priv, int port)
 {
@@ -231,7 +259,6 @@ static int rtl8196e_dsa_sync_vlans_locked(struct rtl8196e_dsa_priv *priv,
 {
 	struct rtl8196e_hw_vlan plan[RTL8196E_VLAN_TABLE_SIZE];
 	unsigned int count = 0;
-	unsigned int br_vlan_idx = 0;
 	u16 new_pvid[RTL8196E_NUM_PHY_PORTS] = { 0 };
 	bool vlan_aware = false;
 	u32 vcr0;
@@ -352,8 +379,8 @@ static int rtl8196e_dsa_sync_vlans_locked(struct rtl8196e_dsa_priv *priv,
 		vlan_aware = true;
 		plan[count].vid = sv->vid;
 		if (has_bridge_port) {
-			plan[count].fid = 1 + (br_vlan_idx % 3);
-			br_vlan_idx++;
+			plan[count].fid = rtl8196e_dsa_vlan_fid(priv, sv->vid,
+								plan, count);
 		} else {
 			plan[count].fid = 0;
 		}
