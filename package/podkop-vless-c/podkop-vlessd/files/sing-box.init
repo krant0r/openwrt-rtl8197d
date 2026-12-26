@@ -18,7 +18,8 @@ start_service() {
 	procd_set_param command "$PROG" run -c "$conffile"
 	procd_set_param file "$conffile"
 	procd_set_param limits nofile="4096 4096"
-	procd_set_param respawn
+	# dnsmasq sends every query here: never give up restarting (retry 0)
+	procd_set_param respawn 3600 5 0
 	procd_set_param stdout 1
 	procd_set_param stderr 1
 	procd_close_instance
