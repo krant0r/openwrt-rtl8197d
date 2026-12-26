@@ -1,0 +1,159 @@
+rtlwifi: follow the operating mode of a client
+
+A client may reduce its receive bandwidth or its number of streams at any time:
+with a VHT operating mode notification, an HT "notify channel width" frame or
+SM power save. Phones and laptops do this to save power or when Bluetooth is
+active. mac80211 updates link_sta->bandwidth, rx_nss and smps_mode and calls
+link_sta_rc_update(), but the driver looks only at the capabilities from the
+association. The AP keeps sending 40 or 80 MHz or two streams, which the
+client cannot receive, until the client gives up.
+
+Use the current bandwidth for the TX descriptor, and the bandwidth and the
+number of streams for the rate mask in the firmware.
+
+RTL8812AE also told the firmware the bandwidth of the channel instead of the
+one of the client, so an 802.11n client on an 80 MHz AP was handled as 80 MHz.
+The vendor driver uses the smaller one, and one stream if the client asks for
+it (UpdateHalRAMask8812).
+
+A static SM power save client gets one stream. A dynamic one stays as it is.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/base.c
++++ b/drivers/net/wireless/realtek/rtlwifi/base.c
+@@ -652,8 +652,11 @@ static void _rtl_query_shortgi(struct ieee80211_hw *hw,
+ 	} else if (mac->opmode == NL80211_IFTYPE_AP ||
+ 		 mac->opmode == NL80211_IFTYPE_ADHOC ||
+ 		 mac->opmode == NL80211_IFTYPE_MESH_POINT) {
+-		bw_40 = sta->deflink.ht_cap.cap & IEEE80211_HT_CAP_SUP_WIDTH_20_40;
+-		bw_80 = sta->deflink.vht_cap.vht_supported;
++		bw_40 = (sta->deflink.ht_cap.cap &
++			 IEEE80211_HT_CAP_SUP_WIDTH_20_40) &&
++			sta->deflink.bandwidth >= IEEE80211_STA_RX_BW_40;
++		bw_80 = sta->deflink.vht_cap.vht_supported &&
++			sta->deflink.bandwidth >= IEEE80211_STA_RX_BW_80;
+ 	}
+ 
+ 	if (bw_80) {
+@@ -872,7 +875,8 @@ static void _rtl_query_bandwidth_mode(struct ieee80211_hw *hw,
+ 	    mac->opmode == NL80211_IFTYPE_ADHOC ||
+ 	    mac->opmode == NL80211_IFTYPE_MESH_POINT) {
+ 		if (!(sta->deflink.ht_cap.ht_supported) ||
+-		    !(sta->deflink.ht_cap.cap & IEEE80211_HT_CAP_SUP_WIDTH_20_40))
++		    !(sta->deflink.ht_cap.cap & IEEE80211_HT_CAP_SUP_WIDTH_20_40) ||
++		    sta->deflink.bandwidth < IEEE80211_STA_RX_BW_40)
+ 			return;
+ 	} else if (mac->opmode == NL80211_IFTYPE_STATION) {
+ 		if (!mac->bw_40 || !(sta->deflink.ht_cap.ht_supported))
+@@ -891,7 +895,8 @@ static void _rtl_query_bandwidth_mode(struct ieee80211_hw *hw,
+ 		if (mac->opmode == NL80211_IFTYPE_AP ||
+ 		    mac->opmode == NL80211_IFTYPE_ADHOC ||
+ 		    mac->opmode == NL80211_IFTYPE_MESH_POINT) {
+-			if (!(sta->deflink.vht_cap.vht_supported))
++			if (!(sta->deflink.vht_cap.vht_supported) ||
++			    sta->deflink.bandwidth < IEEE80211_STA_RX_BW_80)
+ 				return;
+ 		} else if (mac->opmode == NL80211_IFTYPE_STATION) {
+ 			if (!mac->bw_80 ||
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -2336,8 +2336,11 @@ static void rtl92ee_update_hal_rate_mask(struct ieee80211_hw *hw,
+ 	    mac->opmode == NL80211_IFTYPE_MESH_POINT)
+ 		curtxbw_40mhz = mac->bw_40;
+ 	else if (mac->opmode == NL80211_IFTYPE_AP ||
+-		 mac->opmode == NL80211_IFTYPE_ADHOC)
++		 mac->opmode == NL80211_IFTYPE_ADHOC) {
+ 		macid = sta->aid + 1;
++		if (sta->deflink.bandwidth < IEEE80211_STA_RX_BW_40)
++			curtxbw_40mhz = 0;
++	}
+ 
+ 	ratr_bitmap = sta->deflink.supp_rates[0];
+ 	if (mac->opmode == NL80211_IFTYPE_ADHOC)
+@@ -2345,6 +2348,9 @@ static void rtl92ee_update_hal_rate_mask(struct ieee80211_hw *hw,
+ 
+ 	ratr_bitmap |= (sta->deflink.ht_cap.mcs.rx_mask[1] << 20 |
+ 			sta->deflink.ht_cap.mcs.rx_mask[0] << 12);
++	if (sta->deflink.rx_nss == 1 ||
++	    sta->deflink.smps_mode == IEEE80211_SMPS_STATIC)
++		ratr_bitmap &= 0x000fffff;
+ 
+ 	switch (wirelessmode) {
+ 	case WIRELESS_MODE_B:
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
+@@ -3435,14 +3435,13 @@ static u32 _rtl8821ae_rate_to_bitmap_2ssvht(__le16 vht_rate)
+ 
+ static u32 _rtl8821ae_set_ra_vht_ratr_bitmap(struct ieee80211_hw *hw,
+ 					     enum wireless_mode wirelessmode,
+-					     u32 ratr_bitmap)
++					     u32 ratr_bitmap, u8 bw)
+ {
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+ 	struct rtl_phy *rtlphy = &rtlpriv->phy;
+ 	u32 ret_bitmap = ratr_bitmap;
+ 
+-	if (rtlphy->current_chan_bw == HT_CHANNEL_WIDTH_20_40
+-		|| rtlphy->current_chan_bw == HT_CHANNEL_WIDTH_80)
++	if (bw == HT_CHANNEL_WIDTH_20_40 || bw == HT_CHANNEL_WIDTH_80)
+ 		ret_bitmap = ratr_bitmap;
+ 	else if (wirelessmode == WIRELESS_MODE_AC_5G
+ 		|| wirelessmode == WIRELESS_MODE_AC_24G) {
+@@ -3544,6 +3543,8 @@ static void rtl8821ae_update_hal_rate_mask(struct ieee80211_hw *hw,
+ 	u8 rate_mask[7];
+ 	u8 macid = 0;
+ 	u8 mimo_ps = IEEE80211_SMPS_OFF;
++	u8 bw = rtlphy->current_chan_bw;
++	bool one_ss;
+ 	u8 rf_type;
+ 
+ 	sta_entry = (struct rtl_sta_info *)sta->drv_priv;
+@@ -3555,8 +3556,15 @@ static void rtl8821ae_update_hal_rate_mask(struct ieee80211_hw *hw,
+ 		mac->opmode == NL80211_IFTYPE_MESH_POINT) {
+ 		curtxbw_40mhz = mac->bw_40;
+ 	} else if (mac->opmode == NL80211_IFTYPE_AP ||
+-		mac->opmode == NL80211_IFTYPE_ADHOC)
++		mac->opmode == NL80211_IFTYPE_ADHOC) {
+ 		macid = sta->aid + 1;
++		/* HT_CHANNEL_WIDTH_20, _20_40 and _80 have the same values */
++		bw = min_t(u8, bw, sta->deflink.bandwidth);
++		if (bw == HT_CHANNEL_WIDTH_20)
++			curtxbw_40mhz = 0;
++	}
++	one_ss = sta->deflink.rx_nss == 1 ||
++		 sta->deflink.smps_mode == IEEE80211_SMPS_STATIC;
+ 	if (wirelessmode == WIRELESS_MODE_N_5G ||
+ 	    wirelessmode == WIRELESS_MODE_AC_5G ||
+ 	    wirelessmode == WIRELESS_MODE_A)
+@@ -3577,6 +3585,14 @@ static void rtl8821ae_update_hal_rate_mask(struct ieee80211_hw *hw,
+ 		ratr_bitmap |= _rtl8821ae_rate_to_bitmap_2ssvht(
+ 				sta->deflink.vht_cap.vht_mcs.rx_mcs_map) << 12;
+ 
++	if (one_ss) {
++		if (wirelessmode == WIRELESS_MODE_N_24G ||
++		    wirelessmode == WIRELESS_MODE_N_5G)
++			ratr_bitmap &= 0x000fffff;
++		else
++			ratr_bitmap &= 0x003fffff;
++	}
++
+ 	b_shortgi = _rtl8821ae_get_ra_shortgi(hw, sta, macid);
+ 	rf_type = _rtl8821ae_get_ra_rftype(hw, wirelessmode, ratr_bitmap);
+ 
+@@ -3698,7 +3714,7 @@ static void rtl8821ae_update_hal_rate_mask(struct ieee80211_hw *hw,
+ 	ratr_index = rtl_mrate_idx_to_arfr_id(hw, ratr_index, wirelessmode);
+ 	sta_entry->ratr_index = ratr_index;
+ 	ratr_bitmap = _rtl8821ae_set_ra_vht_ratr_bitmap(hw, wirelessmode,
+-							ratr_bitmap);
++							ratr_bitmap, bw);
+ 
+ 	rtl_dbg(rtlpriv, COMP_RATR, DBG_LOUD,
+ 		"ratr_bitmap :%x\n", ratr_bitmap);
+@@ -3708,7 +3724,7 @@ static void rtl8821ae_update_hal_rate_mask(struct ieee80211_hw *hw,
+ 
+ 	rate_mask[0] = macid;
+ 	rate_mask[1] = ratr_index | (b_shortgi ? 0x80 : 0x00);
+-	rate_mask[2] = rtlphy->current_chan_bw | ((!update_bw) << 3)
++	rate_mask[2] = bw | ((!update_bw) << 3)
+ 			   | _rtl8821ae_get_vht_eni(wirelessmode, ratr_bitmap)
+ 			   | _rtl8821ae_get_ra_ldpc(hw, macid, sta_entry, wirelessmode);
+ 

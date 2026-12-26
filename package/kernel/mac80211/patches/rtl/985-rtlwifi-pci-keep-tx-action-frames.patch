@@ -1,0 +1,30 @@
+rtlwifi: pci: do not lose action frames in the TX interrupt
+
+_rtl_pci_tx_isr() frees the SM power save frames that the driver itself sends
+without reporting a status. It looks only at the action code, which is 1, and
+not at the category. ADDBA responses, SA Query responses, radio measurement
+reports, BSS transition queries and others have the same code.
+
+For a frame sent by hostapd or wpa_supplicant the status never arrives and the
+copy that mac80211 keeps for it (ack_status_frames) is never freed. SA Query
+runs on every reassociation of a client with 802.11w. The queue is not woken
+up on this path either.
+
+Check the category, and the length before reading either of them.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.c
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.c
+@@ -521,7 +521,12 @@ static void _rtl_pci_tx_isr(struct ieee80211_hw *hw, int prio)
+ 		if (ieee80211_is_action(fc)) {
+ 			struct ieee80211_mgmt *action_frame =
+ 				(struct ieee80211_mgmt *)skb->data;
+-			if (action_frame->u.action.u.ht_smps.action ==
++
++			if (skb->len >= offsetofend(struct ieee80211_mgmt,
++					u.action.u.ht_smps.action) &&
++			    action_frame->u.action.category ==
++			    WLAN_CATEGORY_HT &&
++			    action_frame->u.action.u.ht_smps.action ==
+ 			    WLAN_HT_ACTION_SMPS) {
+ 				dev_kfree_skb(skb);
+ 				goto tx_status_ok;

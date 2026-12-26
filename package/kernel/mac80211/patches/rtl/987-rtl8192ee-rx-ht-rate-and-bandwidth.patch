@@ -1,0 +1,36 @@
+rtl8192ee: report the HT rate and bandwidth of received frames
+
+rtl92ee_rx_query_desc() uses status->is_ht and status->rx_is40mhzpacket, but
+nothing sets them for this chip. mac80211 gets every 802.11n frame as a legacy
+frame with rate index 0, and "iw station dump" shows "rx bitrate: 1.0 MBit/s".
+
+Derive HT from the rate, as rtl8821ae does, and take the bandwidth from bits
+4-5 of the fifth RX descriptor word (RX_DW4_BW in the vendor HAL for the 88XX
+family, which includes RTL8192E).
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -352,6 +352,9 @@ bool rtl92ee_rx_query_desc(struct ieee80211_hw *hw,
+ 	status->isampdu = (bool)(get_rx_desc_paggr(pdesc) == 1);
+ 	status->timestamp_low = get_rx_desc_tsfl(pdesc);
+ 	status->is_cck = RTL92EE_RX_HAL_IS_CCK_RATE(status->rate);
++	status->is_ht = status->rate >= DESC_RATEMCS0 &&
++			status->rate <= DESC_RATEMCS15;
++	status->rx_is40mhzpacket = status->is_ht && get_rx_desc_bw(pdesc) == 1;
+ 
+ 	status->macid = get_rx_desc_macid(pdesc);
+ 	if (get_rx_status_desc_pattern_match(pdesc))
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.h
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.h
+@@ -435,6 +435,11 @@ static inline int get_rx_desc_rxmcs(__le32 *__pdesc)
+ 	return le32_get_bits(*(__pdesc + 3), GENMASK(6, 0));
+ }
+ 
++static inline int get_rx_desc_bw(__le32 *__pdesc)
++{
++	return le32_get_bits(*(__pdesc + 4), GENMASK(5, 4));
++}
++
+ static inline int get_rx_status_desc_pattern_match(__le32 *__pdesc)
+ {
+ 	return le32_get_bits(*(__pdesc + 3), BIT(29));
