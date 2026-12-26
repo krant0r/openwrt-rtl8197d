@@ -219,6 +219,25 @@ static struct pci_ops rtl819x_pcie_ops = {
 	.write	 = pci_generic_config_write32,
 };
 
+/*
+ * The PCI core leaves the root port disabled until a driver enables the device
+ * behind it, and that driver talks to the device microseconds later. On port 1
+ * the device can then drop off the bus until the next PERST: all its registers
+ * read 0. So enable the root port here, long before any driver comes.
+ */
+static void rtl819x_pcie_enable_root(struct rtl819x_pcie *pcie,
+				     struct pci_bus *bus)
+{
+	struct pci_dev *root = pci_get_slot(bus, PCI_DEVFN(0, 0));
+
+	if (!root)
+		return;
+	if (pci_enable_device(root))
+		dev_warn(pcie->dev, "cannot enable the root port\n");
+	pci_set_master(root);
+	pci_dev_put(root);
+}
+
 static int rtl819x_pcie_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -278,6 +297,7 @@ static int rtl819x_pcie_probe(struct platform_device *pdev)
 		return ret;
 
 	pcie->rc_bus = bridge->bus->number;
+	rtl819x_pcie_enable_root(pcie, bridge->bus);
 	return 0;
 }
 
