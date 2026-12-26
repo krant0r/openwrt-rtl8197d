@@ -428,6 +428,12 @@ int main(int argc, char **argv) {
             i++;
         } else if (strcmp(argv[i], "--outbound-mark") == 0 && i + 1 < argc) {
             g_cfg.outbound_mark = (uint32_t)strtoul(argv[++i], NULL, 0);
+        } else if ((strcmp(argv[i], "-D") == 0 || strcmp(argv[i], "--directory") == 0) && i + 1 < argc) {
+            i++; /* sing-box option without a meaning here */
+        } else if (strcmp(argv[i], "--disable-color") != 0) {
+            /* Do not start a daemon for "tools", "rule-set" and the like */
+            fprintf(stderr, "podkop-vlessd: unsupported command or option: %s\n", argv[i]);
+            return 1;
         }
     }
 
