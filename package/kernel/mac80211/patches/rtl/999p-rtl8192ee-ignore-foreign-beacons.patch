@@ -1,0 +1,23 @@
+rtlwifi: rtl8192ee: no beacon error for the beacons of others
+
+Next to other access points the chip reported a beacon error for every beacon, 50
+in 5 s on the router, and the driver then took back the beacon that was ready.
+The vendor driver sets bit 6 of REG_BCN_CTRL for an AP. With it: 0 in 5 s.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -1550,9 +1550,14 @@ static int _rtl92ee_set_media_status(struct ieee80211_hw *hw,
+ 	if (mode == MSR_NOLINK || mode == MSR_INFRA) {
+ 		_rtl92ee_stop_tx_beacon(hw);
+ 		_rtl92ee_enable_bcn_sub_func(hw);
++		_rtl92ee_set_bcn_ctrl_reg(hw, 0, BIT(6));
+ 	} else if (mode == MSR_ADHOC || mode == MSR_AP) {
+ 		_rtl92ee_resume_tx_beacon(hw);
+ 		_rtl92ee_disable_bcn_sub_func(hw);
++		/* Do not take the beacons of other access points for an
++		 * error of our own.
++		 */
++		_rtl92ee_set_bcn_ctrl_reg(hw, mode == MSR_AP ? BIT(6) : 0, 0);
+ 	} else {
+ 		rtl_dbg(rtlpriv, COMP_ERR, DBG_WARNING,
+ 			"Set HW_VAR_MEDIA_STATUS: No such media status(%x).\n",
