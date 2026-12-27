@@ -1,0 +1,29 @@
+rtlwifi: rtl8821ae: do not hide that the firmware did not start
+
+rtl8821ae_download_fw() returned 0 even when the firmware did not become ready,
+so the interface came up and did not work. Return the error, as the other
+drivers do. Wait 150 ms for the start instead of 30 ms, like RTL8192EE, so that
+a slow start does not become an error.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/fw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/fw.c
+@@ -187,7 +187,7 @@ int rtl8821ae_download_fw(struct ieee80211_hw *hw, bool buse_wake_on_wlan_fw)
+ 			"Firmware is ready to run!\n");
+ 	}
+ 
+-	return 0;
++	return err;
+ }
+ 
+ #if (USE_SPECIFIC_FW_TO_SUPPORT_WOWLAN == 1)
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/fw.h
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/fw.h
+@@ -9,7 +9,7 @@
+ #define FW_8821AE_START_ADDRESS			0x1000
+ #define FW_8821AE_END_ADDRESS			0x5FFF
+ #define FW_8821AE_PAGE_SIZE				4096
+-#define FW_8821AE_POLLING_DELAY			5
++#define FW_8821AE_POLLING_DELAY			25
+ #define FW_8821AE_POLLING_TIMEOUT_COUNT	6000
+ 
+ #define IS_FW_HEADER_EXIST_8812(_pfwhdr)	\
