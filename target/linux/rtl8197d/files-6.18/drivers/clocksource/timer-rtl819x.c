@@ -130,14 +130,19 @@ static int __init rtl819x_clocksource_init(unsigned long freq)
 }
 
 #ifndef RTL819X_USE_TC0_DNT
-/* CTRL readback only proves the bus register. COUNT0 proves TC0 started. */
+/*
+ * CTRL readback only proves the bus register. COUNT0 proves TC0 started.
+ * On RTL8197D every other read returns an old count: a TC0 that did not start
+ * reads 0, 0x600, 0, 0x600. Only two counts in a row that are not zero prove it.
+ */
 static bool rtl819x_tc0_started(void)
 {
 	u32 start = tc_r32(REALTEK_TC_REG_COUNT1), now;
 	unsigned int spins;
 
 	for (spins = 0; spins < PROTECTED_SPIN_CAP; spins++) {
-		if (tc_r32(REALTEK_TC_REG_COUNT0) ||
+		if ((tc_r32(REALTEK_TC_REG_COUNT0) &&
+		     tc_r32(REALTEK_TC_REG_COUNT0)) ||
 		    (tc_r32(REALTEK_TC_REG_IR) & REALTEK_TC_IR_TC0_PENDING))
 			return true;
 		now = tc_r32(REALTEK_TC_REG_COUNT1);
