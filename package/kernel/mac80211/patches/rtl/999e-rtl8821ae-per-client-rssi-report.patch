@@ -1,0 +1,31 @@
+rtlwifi: rtl8821ae: report the signal of each client to the firmware
+
+The rate control in the firmware needs the signal of every client. In AP mode
+the driver only sent one report, for MAC ID 0, with the value that belongs to
+the station mode. The RTL8192EE driver sends a report per client.
+
+Send the smoothed signal of each client with its MAC ID.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/dm.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/dm.c
+@@ -524,6 +524,20 @@ static void rtl8821ae_dm_check_rssi_monitor(struct ieee80211_hw *hw)
+ 	    mac->opmode == NL80211_IFTYPE_MESH_POINT) {
+ 		spin_lock_bh(&rtlpriv->locks.entry_list_lock);
+ 		list_for_each_entry(drv_priv, &rtlpriv->entry_list, list) {
++			struct ieee80211_sta *sta =
++				container_of((void *)drv_priv,
++					     struct ieee80211_sta, drv_priv);
++			long pwdb = drv_priv->rssi_stat.undec_sm_pwdb;
++
++			/* negative until the first frame arrives */
++			if (rtlpriv->dm.useramask && pwdb >= 0) {
++				u8 h2c[4] = { sta->aid + 1, 0x20, (u8)pwdb, 0 };
++
++				rtl8821ae_fill_h2c_cmd(hw, H2C_RSSI_21AE_REPORT,
++						       rtlhal->hw_type ==
++						       HARDWARE_TYPE_RTL8812AE ?
++						       4 : 3, h2c);
++			}
+ 			if (drv_priv->rssi_stat.undec_sm_pwdb <
+ 					tmp_entry_min_pwdb)
+ 				tmp_entry_min_pwdb =
