@@ -1,0 +1,20 @@
+rtlwifi: rtl8821ae: stop the DMA of RTL8812AE before power off
+
+The flow that stops the DMA and waits for the transmitter was only used for
+RTL8821AE, RTL8812AE lost its power with the DMA running. The vendor driver uses
+it for both.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
+@@ -1811,6 +1811,11 @@ static void _rtl8821ae_poweroff_adapter(struct ieee80211_hw *hw)
+ 		rtl_hal_pwrseqcmdparsing(rtlpriv,
+ 			PWR_CUT_ALL_MSK, PWR_FAB_ALL_MSK,
+ 			PWR_INTF_PCI_MSK, RTL8821A_NIC_LPS_ENTER_FLOW);
++	} else {
++		/* Stop the DMA before the power goes, the same flow */
++		rtl_hal_pwrseqcmdparsing(rtlpriv,
++			PWR_CUT_ALL_MSK, PWR_FAB_ALL_MSK,
++			PWR_INTF_PCI_MSK, RTL8812_NIC_LPS_ENTER_FLOW);
+ 	}
+ 	/* 2. 0x1F[7:0] = 0 */
+ 	/* turn off RF */
