@@ -1,0 +1,263 @@
+rtlwifi: detect a transmitter that hangs
+
+Both chips can stop to send while they still receive and give interrupts. Nothing
+noticed that. Look every two seconds whether frames wait and none was sent. After
+6 s with a DMA error, or 60 s without one as in the vendor driver, report a hang
+in the file tx_stuck of the PCI device. A restart of the interface then resets
+the DMA first and clears the descriptors: a beacon that was still marked as ready
+could hang the chip again.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/base.c
++++ b/drivers/net/wireless/realtek/rtlwifi/base.c
+@@ -2287,6 +2287,9 @@ label_lps_done:
+ 	/* <6> scan list */
+ 	rtl_scan_list_expire(hw);
+ 
++	if (rtlpriv->intf_ops->check_tx_hang)
++		rtlpriv->intf_ops->check_tx_hang(hw);
++
+ 	/* <7> check ack queue */
+ 	rtl_free_entries_from_ack_queue(hw, true);
+ }
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.c
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.c
+@@ -486,6 +486,7 @@ static void _rtl_pci_tx_isr(struct ieee80211_hw *hw, int prio,
+ 		if (!rtlpriv->cfg->ops->is_tx_desc_closed(hw, prio, ring->idx))
+ 			return;
+ 		ring->idx = (ring->idx + 1) % ring->entries;
++		rtlpci->tx_done++;
+ 
+ 		skb = __skb_dequeue(&ring->queue);
+ 		dma_unmap_single(&rtlpci->pdev->dev,
+@@ -1682,6 +1683,12 @@ int rtl_pci_reset_trx_ring(struct ieee80211_hw *hw)
+ 			if (rtlpriv->use_new_trx_flow) {
+ 				rtlpci->tx_ring[i].cur_tx_rp = 0;
+ 				rtlpci->tx_ring[i].cur_tx_wp = 0;
++				/* A beacon still marked as ready would hang
++				 * the chip again right after its restart.
++				 */
++				memset(ring->buffer_desc, 0,
++				       sizeof(*ring->buffer_desc) *
++				       ring->entries);
+ 			} else {
+ 				rtl_pci_reclaim_tx_desc(hw, ring);
+ 			}
+@@ -1901,11 +1908,109 @@ static void rtl_pci_flush(struct ieee80211_hw *hw, u32 queues, bool drop)
+ 
+ 		/* we just wait 1s for all queues */
+ 		if (rtlpriv->psc.rfpwr_state == ERFOFF ||
+-		    is_hal_stop(rtlhal) || i >= 200)
++		    is_hal_stop(rtlhal) || pcipriv->dev.tx_hang || i >= 200)
+ 			return;
+ 	}
+ }
+ 
++#define RTL_TXDMA_STATUS	0x0210	/* the same on all chips here */
++#define RTL_TX_STALL_ERR	3	/* checks of 2 s, with a DMA error */
++#define RTL_TX_STALL		30	/* without one, 60 s as in the vendor driver */
++
++/* Frames wait, and in all queues together none was given back for a while.
++ * Progress of any queue proves that the chip is alive: a busy channel or a
++ * client that does not answer only slows one of them down.
++ */
++static void rtl_pci_check_tx_hang(struct ieee80211_hw *hw)
++{
++	static const u8 queues[] = {
++		MGNT_QUEUE, BK_QUEUE, BE_QUEUE, VI_QUEUE, VO_QUEUE
++	};
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	struct rtl_pci *rtlpci = rtl_pcidev(rtl_pcipriv(hw));
++	bool pending = false, missed = false;
++	unsigned long flags;
++	u32 err;
++	int i;
++
++	if (rtlpci->tx_hang)
++		return;
++	if (rtl_mac(rtlpriv)->act_scanning || !rtlpci->irq_enabled ||
++	    rtlpriv->psc.rfpwr_state != ERFON ||
++	    rtlpriv->psc.fw_current_inpsmode)
++		return;
++
++	err = rtl_read_dword(rtlpriv, RTL_TXDMA_STATUS);
++	/* Off the bus or switched off: wifi-recover looks at the PCI ID */
++	if (err == 0xffffffff || err == 0xeaeaeaea)
++		return;
++	if (err) {
++		if (err & ~rtlpci->tx_dma_err)
++			pr_warn("%s: TX DMA error 0x%08x\n",
++				pci_name(rtlpci->pdev), err);
++		rtlpci->tx_dma_err |= err;
++		/* write 1 to clear, as the vendor driver does on the 92E */
++		if (rtlpriv->use_new_trx_flow)
++			rtl_write_dword(rtlpriv, RTL_TXDMA_STATUS, err);
++	}
++
++	spin_lock_irqsave(&rtlpriv->locks.irq_th_lock, flags);
++	for (i = 0; i < ARRAY_SIZE(queues); i++) {
++		struct rtl8192_tx_ring *ring = &rtlpci->tx_ring[queues[i]];
++
++		if (!skb_queue_len(&ring->queue))
++			continue;
++		pending = true;
++		if (rtlpriv->cfg->ops->is_tx_desc_closed(hw, queues[i],
++							 ring->idx))
++			missed = true;
++	}
++	/* A client that finds no way in switches the chip off between two
++	 * tries, with empty rings. So only a frame that was sent starts anew.
++	 */
++	if (rtlpci->tx_done != rtlpci->tx_done_last) {
++		rtlpci->tx_done_last = rtlpci->tx_done;
++		rtlpci->tx_stalled = 0;
++		if (!err)
++			rtlpci->tx_dma_err = 0;
++	} else if (!missed && (pending || err)) {
++		rtlpci->tx_stalled++;
++	}
++	if (missed)
++		rtlpci->polling = true;
++	spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
++
++	/* Sent, but the interrupt was lost: only look at the rings */
++	if (missed) {
++		local_bh_disable();
++		napi_schedule(&rtlpci->napi);
++		local_bh_enable();
++		return;
++	}
++
++	if (rtlpci->tx_stalled <
++	    (rtlpci->tx_dma_err ? RTL_TX_STALL_ERR : RTL_TX_STALL))
++		return;
++
++	rtlpci->tx_hang = true;
++	rtlpci->tx_hangs++;
++	pr_err("%s: transmitter hangs, TX DMA error 0x%08x\n",
++	       pci_name(rtlpci->pdev), rtlpci->tx_dma_err);
++}
++
++/* "<seconds, 0 if it works> <TX DMA errors> <hangs since boot>", for wifi-recover */
++static ssize_t tx_stuck_show(struct device *dev, struct device_attribute *attr,
++			    char *buf)
++{
++	struct ieee80211_hw *hw = dev_get_drvdata(dev);
++	struct rtl_pci *rtlpci = rtl_pcidev(rtl_pcipriv(hw));
++
++	return sysfs_emit(buf, "%u 0x%08x %u\n",
++			  rtlpci->tx_hang ? rtlpci->tx_stalled * 2 : 0,
++			  rtlpci->tx_dma_err, rtlpci->tx_hangs);
++}
++static DEVICE_ATTR_RO(tx_stuck);
++
+ static void rtl_pci_deinit(struct ieee80211_hw *hw)
+ {
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+@@ -1996,6 +2101,10 @@ static int rtl_pci_start(struct ieee80211_hw *hw)
+ 
+ 	RT_CLEAR_PS_LEVEL(ppsc, RT_RF_OFF_LEVL_HALT_NIC);
+ 
++	rtlpci->tx_dma_err = 0;
++	rtlpci->tx_stalled = 0;
++	rtlpci->tx_hang = false;
++
+ 	rtlpci->up_first_time = false;
+ 
+ 	rtl_dbg(rtlpriv, COMP_INIT, DBG_DMESG, "%s OK\n", __func__);
+@@ -2490,6 +2599,9 @@ int rtl_pci_probe(struct pci_dev *pdev,
+ 	}
+ 	rtlpci->irq_alloc = 1;
+ 
++	if (device_create_file(&pdev->dev, &dev_attr_tx_stuck))
++		dev_warn(&pdev->dev, "no tx_stuck file\n");
++
+ 	set_bit(RTL_STATUS_INTERFACE_START, &rtlpriv->status);
+ 	return 0;
+ 
+@@ -2528,6 +2640,8 @@ void rtl_pci_disconnect(struct pci_dev *pdev)
+ 	wait_for_completion(&rtlpriv->firmware_loading_complete);
+ 	clear_bit(RTL_STATUS_INTERFACE_START, &rtlpriv->status);
+ 
++	device_remove_file(&pdev->dev, &dev_attr_tx_stuck);
++
+ 	/* remove form debug */
+ 	rtl_debug_remove_one(hw);
+ 
+@@ -2617,6 +2731,7 @@ const struct rtl_intf_ops rtl_pci_ops = {
+ 	.adapter_tx = rtl_pci_tx,
+ 	.flush = rtl_pci_flush,
+ 	.reset_trx_ring = rtl_pci_reset_trx_ring,
++	.check_tx_hang = rtl_pci_check_tx_hang,
+ 	.waitq_insert = rtl_pci_tx_chk_waitq_insert,
+ 
+ 	.disable_aspm = rtl_pci_disable_aspm,
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.h
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.h
+@@ -168,6 +168,14 @@ struct rtl_pci {
+ 	bool being_init_adapter;
+ 	bool init_ready;
+ 
++	/* TX hang detection, see rtl_pci_check_tx_hang() */
++	u32 tx_done;		/* frames the chip has given back */
++	u32 tx_done_last;
++	u32 tx_dma_err;		/* errors since the last given back frame */
++	u8 tx_stalled;		/* checks in a row without progress */
++	bool tx_hang;		/* cleared by the next successful start */
++	u32 tx_hangs;
++
+ 	/*Tx */
+ 	struct rtl8192_tx_ring tx_ring[RTL_PCI_MAX_TX_QUEUE_COUNT];
+ 	int txringcount[RTL_PCI_MAX_TX_QUEUE_COUNT];
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -1239,6 +1239,8 @@ static void _rtl8192ee_reset_pcie_interface_dma(struct rtl_priv *rtlpriv,
+ 	backup_pcie_dma_pause = rtl_read_byte(rtlpriv, REG_PCIE_CTRL_REG + 1);
+ 	if (backup_pcie_dma_pause != 0xFF)
+ 		rtl_write_byte(rtlpriv, REG_PCIE_CTRL_REG + 1, 0xFF);
++	/* let transfers on the bus end, as the vendor driver does */
++	mdelay(5);
+ 
+ 	if (mac_power_on) {
+ 		/* 3. reset TRX function
+@@ -1760,6 +1762,12 @@ void rtl92ee_card_disable(struct ieee80211_hw *hw)
+ 	    ppsc->rfoff_reason > RF_CHANGE_BY_PS)
+ 		rtlpriv->cfg->ops->led_control(hw, LED_CTL_POWER_OFF);
+ 
++	/* The power off sequence waits for the transmitter to finish, and is
++	 * cut short if it never does. Stop and reset the DMA first.
++	 */
++	if (rtl_pcidev(rtl_pcipriv(hw))->tx_hang)
++		_rtl8192ee_reset_pcie_interface_dma(rtlpriv, true);
++
+ 	_rtl92ee_poweroff_adapter(hw);
+ 
+ 	/* after power off we should do iqk again */
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
+@@ -1282,6 +1282,7 @@ static bool _rtl8821ae_reset_pcie_interface_dma(struct ieee80211_hw *hw,
+ 	backup_pcie_dma_pause = rtl_read_byte(rtlpriv, REG_PCIE_CTRL_REG + 1);
+ 	if (backup_pcie_dma_pause != 0xFF)
+ 		rtl_write_byte(rtlpriv, REG_PCIE_CTRL_REG + 1, 0xFF);
++	mdelay(5);
+ 
+ 	if (mac_power_on) {
+ 		/* 3. reset TRX function */
+@@ -2335,6 +2336,8 @@ void rtl8821ae_card_disable(struct ieee80211_hw *hw)
+ 		mac->link_state = MAC80211_NOLINK;
+ 		opmode = NL80211_IFTYPE_UNSPECIFIED;
+ 		_rtl8821ae_set_media_status(hw, opmode);
++		if (rtl_pcidev(rtl_pcipriv(hw))->tx_hang)
++			_rtl8821ae_reset_pcie_interface_dma(hw, true, false);
+ 		_rtl8821ae_poweroff_adapter(hw);
+ 	} else {
+ 		rtl_dbg(rtlpriv, COMP_INIT, DBG_DMESG, "Wowlan Supported.\n");
+--- a/drivers/net/wireless/realtek/rtlwifi/wifi.h
++++ b/drivers/net/wireless/realtek/rtlwifi/wifi.h
+@@ -2314,6 +2314,7 @@ struct rtl_intf_ops {
+ 			  struct rtl_tcb_desc *ptcb_desc);
+ 	void (*flush)(struct ieee80211_hw *hw, u32 queues, bool drop);
+ 	int (*reset_trx_ring)(struct ieee80211_hw *hw);
++	void (*check_tx_hang)(struct ieee80211_hw *hw);
+ 	bool (*waitq_insert)(struct ieee80211_hw *hw,
+ 			     struct ieee80211_sta *sta,
+ 			     struct sk_buff *skb);
