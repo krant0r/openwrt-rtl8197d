@@ -1,0 +1,31 @@
+rtlwifi: rtl8192ee: own transmit buffer pages for management frames
+
+The management queue shared 8 pages of the chip with the high queue, which now
+carries the group frames of an AP. Under load these could hold up management
+frames. Give the management queue 4 pages of its own, as the vendor driver does.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -682,7 +682,9 @@ static bool _rtl92ee_llt_table_init(struct ieee80211_hw *hw)
+ 
+ 	txpktbuf_bndy = 0xF7;
+ 
+-	rtl_write_dword(rtlpriv, REG_RQPN, 0x80E60808);
++	/* 4 pages only for the management queue, see REG_TRXDMA_CTRL */
++	rtl_write_dword(rtlpriv, REG_RQPN_NPQ, 0x00040000);
++	rtl_write_dword(rtlpriv, REG_RQPN, 0x80E20808);
+ 
+ 	rtl_write_byte(rtlpriv, REG_TRXFF_BNDY, txpktbuf_bndy);
+ 	rtl_write_word(rtlpriv, REG_TRXFF_BNDY + 2, 0x3d00 - 1);
+@@ -822,7 +824,10 @@ static bool _rtl92ee_init_mac(struct ieee80211_hw *hw)
+ 
+ 	wordtmp = rtl_read_word(rtlpriv, REG_TRXDMA_CTRL);
+ 	wordtmp &= 0xf;
+-	wordtmp |= 0xF5B1;
++	/* The management queue has its own pages, so that the group frames in
++	 * the high queue cannot hold it up.
++	 */
++	wordtmp |= 0xC5B1;
+ 	rtl_write_word(rtlpriv, REG_TRXDMA_CTRL, wordtmp);
+ 	/* Reported Tx status from HW for rate adaptive.*/
+ 	rtl_write_byte(rtlpriv, REG_FWHW_TXQ_CTRL + 1, 0x1F);
