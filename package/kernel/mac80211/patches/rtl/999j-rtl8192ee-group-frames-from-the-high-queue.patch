@@ -1,0 +1,61 @@
+rtlwifi: rtl8192ee: send the group frames of an AP from the high queue
+
+Clients of an access point on RTL8192EE got no broadcast and multicast frames
+at all: ARP requests to them were not answered. Unicast frames in the same
+queue arrived. The vendor driver always sends group frames of an AP from the
+high queue. Do the same, and let the chip send this queue at once instead of
+only after a DTIM beacon, because the driver does not announce such frames.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.c
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.c
+@@ -52,6 +52,17 @@ static u8 _rtl_mac_to_hwqueue(struct ieee80211_hw *hw, struct sk_buff *skb)
+ 		    is_broadcast_ether_addr(hdr->addr1))
+ 			return HIGH_QUEUE;
+ 	}
++	if (rtlhal->hw_type == HARDWARE_TYPE_RTL8192EE) {
++		struct ieee80211_vif *vif = IEEE80211_SKB_CB(skb)->control.vif;
++
++		/* The chip does not send group frames of an AP from the
++		 * queues of the access categories.
++		 */
++		hdr = rtl_get_hdr(skb);
++		if (vif && vif->type == NL80211_IFTYPE_AP &&
++		    is_multicast_ether_addr(hdr->addr1))
++			return HIGH_QUEUE;
++	}
+ 
+ 	return ac_to_hwq[queue_index];
+ }
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -989,6 +989,9 @@ static void _rtl92ee_hw_configure(struct ieee80211_hw *hw)
+ 	rtl_write_byte(rtlpriv, REG_ATIMWND, 0x2);
+ 	rtl_write_byte(rtlpriv, REG_BCN_MAX_ERR, 0xff);
+ 
++	/* Send the frames of the high queue at once, not after a beacon */
++	rtl_write_byte(rtlpriv, REG_HIQ_NO_LMT_EN, 0xff);
++
+ 	rtlpci->reg_bcn_ctrl_val = 0x1d;
+ 	rtl_write_byte(rtlpriv, REG_BCN_CTRL, rtlpci->reg_bcn_ctrl_val);
+ 
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/reg.h
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/reg.h
+@@ -295,6 +295,7 @@
+ #define REG_TIMER0				0x0584
+ #define REG_TIMER1				0x0588
+ #define REG_BCN_PREDL_ITV			0x058F
++#define REG_HIQ_NO_LMT_EN			0x05A7
+ #define REG_ACMHWCTRL				0x05C0
+ 
+ /*-----------------------------------------------------
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -21,6 +21,8 @@ static u8 _rtl92ee_map_hwqueue_to_fwqueue(struct sk_buff *skb, u8 hw_queue)
+ 		return QSLT_BEACON;
+ 	if (ieee80211_is_mgmt(fc) || ieee80211_is_ctl(fc))
+ 		return QSLT_MGNT;
++	if (hw_queue == HIGH_QUEUE)
++		return QSLT_HIGH;
+ 
+ 	return skb->priority;
+ }
