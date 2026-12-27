@@ -140,7 +140,7 @@ sysupgrade -n /tmp/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_s
 
 Drop `-n` to keep the current configuration. Use the N300 sysupgrade image on N300.
 
-The package feed is `https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/`.
+Images built by `.github/workflows/build-images.yml` install packages from GitHub Pages of the same fork, `https://<owner>.github.io/<repository>/<commit>/`. Every build has its own directory (`scripts/publish-feed.sh`), and its indexes are signed with the key in the `APK_PRIVATE_KEY` secret, whose public part is `public-key.pem`.
 
 ## GitHub Actions
 

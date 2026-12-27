@@ -22,5 +22,7 @@ done < <(find "$openwrt/bin/targets" "$openwrt/bin/packages" -name '*.apk')
 
 files=("$out"/*.apk)
 [ ${#files[@]} -gt 0 ] || { echo "no extra packages"; exit 0; }
-"$apk" mkndx --allow-untrusted --output "$out/packages.adb" "${files[@]}"
+sign=()
+[ ! -s "$openwrt/private-key.pem" ] || sign=(--sign "$openwrt/private-key.pem")
+"$apk" mkndx --allow-untrusted "${sign[@]}" --output "$out/packages.adb" "${files[@]}"
 ls -l "$out"

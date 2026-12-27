@@ -20,6 +20,8 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    outputs:
+      signed: ${{ steps.key.outputs.signed }}
     env:
       OPENWRT_DIR: ${{ github.workspace }}/openwrt
     steps:
@@ -51,20 +53,36 @@ jobs:
           git -C "$OPENWRT_DIR" remote add origin https://github.com/openwrt/openwrt.git
           bash scripts/setup-openwrt.sh "$OPENWRT_DIR"
 
+      - name: Package signing key
+        id: key
+        env:
+          APK_PRIVATE_KEY: ${{ secrets.APK_PRIVATE_KEY }}
+        run: |
+          # With the same key in every build a router also accepts packages of a later one.
+          # Without the secret OpenWrt makes a key for this build only, and nothing is published.
+          if [ -z "$APK_PRIVATE_KEY" ]; then
+            echo "::warning::no APK_PRIVATE_KEY secret, the packages will not be published"
+            exit 0
+          fi
+          (umask 077; printf '%s\n' "$APK_PRIVATE_KEY" > "$OPENWRT_DIR/private-key.pem")
+          openssl ec -in "$OPENWRT_DIR/private-key.pem" -pubout -out "$OPENWRT_DIR/public-key.pem"
+          cmp "$OPENWRT_DIR/public-key.pem" public-key.pem || { echo "::error::APK_PRIVATE_KEY does not match public-key.pem"; exit 1; }
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
       - name: Configure
         run: |
-          # The build makes its own key pair, so keep the author's key separately:
-          # without it apk rejects the author's package feed.
-          install -Dm644 public-key.pem "$OPENWRT_DIR/files/etc/apk/keys/rtl8197d-feed.pem"
           # The Smart Box One has no RTL8192CE and RTL8192DE, their modules only take memory
           grep -vE '^CONFIG_PACKAGE_[^=]+=m$|smartbox-n300|kmod-rtl8192[cd]|rtl8192[cd]e-firmware' configs/smartbox-images.config > "$OPENWRT_DIR/.config"
           cat configs/github-build.packages >> "$OPENWRT_DIR/.config"
+          # The image installs packages from the directory of its own build, see scripts/publish-feed.sh
+          echo "CONFIG_VERSION_REPO=\"https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/${GITHUB_SHA::7}\"" >> "$OPENWRT_DIR/.config"
           make -C "$OPENWRT_DIR" defconfig
           cd "$OPENWRT_DIR"
           missing=0
           while read -r line; do
             grep -qxF "$line" .config || { echo "::error::not accepted by defconfig: $line"; missing=1; }
           done < <(grep '^CONFIG_' "$GITHUB_WORKSPACE/configs/github-build.packages")
+          grep '^CONFIG_VERSION_REPO=' .config
           ./scripts/diffconfig.sh > "$RUNNER_TEMP/build.diffconfig"
           exit "$missing"
 
@@ -142,3 +160,23 @@ jobs:
             openwrt/bin/packages
             openwrt/bin/targets/rtl8197d/generic/packages
           retention-days: 30
+
+  publish:
+    needs: build
+    if: needs.build.outputs.signed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: feed
+
+      - name: Publish the packages on GitHub Pages
+        env:
+          FEED_REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        run: bash scripts/publish-feed.sh feed "${GITHUB_SHA::7}"
