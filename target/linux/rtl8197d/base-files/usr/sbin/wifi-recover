@@ -1,17 +1,35 @@
 #!/bin/sh
-# Restart a Wi-Fi radio whose chip hangs.
+# Bring Wi-Fi back when a chip hangs.
 #
-# An access point that runs gets beacon interrupts all the time, some 20 a
-# second. If the counter stands still, the chip hangs. If its PCI ID does not
-# read back, it has left the bus. In both cases the link is reset
-# (reset_link of pci-rtl819x), and the radio is started again.
+# What is checked, for every radio:
+# - The chip answers on the PCIe bus.
+# - An access point gets beacon interrupts all the time, some 20 a second. If
+#   the counter stands still, the chip hangs.
+# - The driver reports frames that the chip does not send (tx_stuck).
+# - A client that is not connected scans all the time. If it never hears a
+#   single network, the receiver is deaf.
+# - A client that has been connected before hears its network, but does not get
+#   in, or it is connected and the gateway does not answer any more.
+# - The Wi-Fi stack of the kernel answers at all.
 #
-# A client that is not connected scans all the time. If it never hears a single
-# network, the receiver is deaf, and the radio is started again as well.
+# First the radio is stopped and started. The link of a chip that is silent is
+# reset as well (reset_link of pci-rtl819x). If that does not help, the router
+# reboots, at most MAX_REBOOTS times in a row: a second reset of the link can
+# make the chip leave the bus.
 
 PERIOD=20	# seconds between two checks
-MISSES=3	# checks in a row without interrupts before a restart
+MISSES=3	# bad checks in a row before a restart: chip
+NET_TIME=300	# seconds without a working connection of a client before it
+GW_ROUNDS=3	# ask the gateway only in every third check
 RETRY=600	# seconds until the next restart of the same radio
+HEALTHY=3600	# seconds without a fault until everything is forgotten
+MAX_REBOOTS=3
+GATEWAY="the gateway does not answer"
+STATE=/etc/wifi-recover.reboots	# written only before a reboot
+
+say() {
+	logger -t wifi-recover -p daemon.err "$1"
+}
 
 uptime_s() {
 	local up rest
@@ -36,16 +54,8 @@ radio_up() { # <pci device directory>
 	return 1
 }
 
-client_deaf() { # <pci device directory>
-	local net client=
-	for net in "$1"/net/*; do
-		[ -e "$net" ] || continue
-		net="${net##*/}"
-		iw dev "$net" info | grep -q "type managed" || continue
-		client=1
-		iw dev "$net" scan dump | grep -q "^BSS" && return 1
-	done
-	[ -n "$client" ]
+client_deaf() { # <network device of a client>
+	[ -n "$1" ] && ! iw dev "$1" scan dump | grep -q "^BSS"
 }
 
 on_bus() { # <pci device directory>
@@ -58,55 +68,219 @@ radio_of() { # <pci address>
 	uci -q show wireless | sed -n "s|^wireless\.\([^.]*\)\.path='.*/$1'\$|\1|p" | head -n 1
 }
 
-restart() { # <pci device directory> <reason>
-	local addr="${1##*/}" host radio
+# Sets client to the network device of a client on this radio. The type of a
+# device does not change, so ask only once for each.
+find_client() { # <pci device directory>
+	local dir net id type
+	client=
+	for dir in "$1"/net/*; do
+		[ -e "$dir/ifindex" ] || continue
+		read -r id < "$dir/ifindex"
+		net="${dir##*/}"
+		eval "type=\$type_$id"
+		if [ -z "$type" ]; then
+			type=other
+			iw dev "$net" info | grep -q "type managed" && type=client
+			eval "type_$id=$type"
+		fi
+		[ "$type" = client ] && client="$net" && return
+	done
+}
+
+client_up() {
+	local state
+	[ -n "$client" ] || return 1
+	read -r state < "/sys/class/net/$client/operstate"
+	[ "$state" = up ]
+}
+
+client_ssid() { # <radio>
+	local s
+	for s in $(uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)\.device='$1'\$/\1/p"); do
+		[ "$(uci -q get "wireless.$s.mode")" = sta ] || continue
+		[ "$(uci -q get "wireless.$s.disabled")" = 1 ] && continue
+		uci -q get "wireless.$s.ssid"
+		return
+	done
+}
+
+gateway_silent() { # <network device>
+	local gw
+	gw="$(ip -4 route show default dev "$1" | sed -n 's/.* via \([0-9.]*\).*/\1/p;s/^default via \([0-9.]*\).*/\1/p' | head -n 1)"
+	[ -n "$gw" ] || return 1
+	ping -c 1 -W 2 -I "$1" "$gw" > /dev/null 2>&1 && return 1
+	# A gateway may ignore ping, but it has to answer ARP
+	ip -4 neigh show "$gw" dev "$1" | grep -q -E 'FAILED|INCOMPLETE'
+}
+
+# Sets reason for a client that does not work, needs client
+client_fault() { # <pci address> <has been connected>
+	local ssid
+	if client_up; then
+		[ $((round % GW_ROUNDS)) -eq 0 ] || return 1
+		gateway_silent "$client" || return 0
+		net_reason="$GATEWAY"
+	elif [ "$2" = 1 ]; then
+		ssid="$(client_ssid "$(radio_of "$1")")"
+		[ -n "$ssid" ] && iw dev "$client" scan dump | sed -n 's/^\tSSID: //p' |
+			grep -qxF -- "$ssid" &&
+			net_reason="the client does not get into its network"
+	fi
+	return 0
+}
+
+reboot_router() { # <reason>
+	local n=0
+	[ -f "$STATE" ] && read -r n < "$STATE"
+	if [ "${n:-0}" -ge "$MAX_REBOOTS" ]; then
+		say "$1. $n reboots did not help, no further one"
+		return 1
+	fi
+	say "$1, rebooting the router"
+	echo $((${n:-0} + 1)) > "$STATE"
+	sync
+	reboot
+	# The normal way can wait for the hung driver
+	sleep 60
+	echo b > /proc/sysrq-trigger
+}
+
+wait_down() { # <pci device directory>
+	local n=0
+	# The driver first tries to send what is left, up to 4 s per interface
+	while radio_up "$1" && [ "$n" -lt 30 ]; do
+		sleep 1
+		n=$((n + 1))
+	done
+	sleep 2
+}
+
+restart() { # <pci device directory> <reason> [link]
+	local addr="${1##*/}" host radio guard
 	radio="$(radio_of "$addr")"
-	host="$(readlink -f "$1")"
-	host="${host%%.pcie/*}.pcie"
-	[ -n "$radio" ] && [ -e "$host/reset_link" ] || return 1
+	[ -n "$radio" ] || return 1
 	[ "$(uci -q get "wireless.$radio.disabled")" = 1 ] && return 1
 
-	logger -t wifi-recover -p daemon.err "$radio ($addr): $2, restarting the chip"
+	# A hung driver could keep this script waiting for ever
+	(sleep 300; reboot_router "$radio: the restart does not finish") &
+	guard=$!
+
+	say "$radio ($addr): $2, restarting the ${3:-radio}"
 	wifi down "$radio"
-	sleep 5
-	if ! echo 1 > "$host/reset_link"; then
-		logger -t wifi-recover -p daemon.err "$radio: the chip does not come back"
+	wait_down "$1"
+	if [ -n "$3" ]; then
+		host="$(readlink -f "$1")"
+		host="${host%%.pcie/*}.pcie"
+		if [ -e "$host/reset_link" ] && ! echo 1 > "$host/reset_link"; then
+			kill "$guard"
+			reboot_router "$radio: the chip does not come back"
+			return
+		fi
 	fi
 	wifi up "$radio"
+	kill "$guard"
 }
 
 check() { # <pci device directory>
-	local dev="$1" key count last misses next now reason= irq
+	local dev="$1" key count last misses net_misses next resets fault_at was now
+	local reason= link= net_reason= net_since irq radio client stuck=0 dma=
 	[ -d "$dev/ieee80211" ] || return
 	key="$(echo "${dev##*/}" | tr -c 'a-z0-9\n' _)"
 	eval "last=\$last_$key misses=\${misses_$key:-0} next=\${next_$key:-0}"
+	eval "net_misses=\${net_misses_$key:-0} resets=\${resets_$key:-0}"
+	eval "fault_at=\${fault_at_$key:-0} was=\${was_$key:-0} net_since=\${net_since_$key:-0}"
 
 	read -r irq < "$dev/irq"
 	count="$(irq_count "$irq")"
+	find_client "$dev"
+	[ -e "$dev/tx_stuck" ] && read -r stuck dma < "$dev/tx_stuck"
+	now="$(uptime_s)"
+
 	if ! on_bus "$dev"; then
 		reason="not on the PCIe bus"
+		link=chip
+	elif [ "${stuck:-0}" -gt 0 ]; then
+		reason="does not send for $stuck s ($dma)"
 	elif radio_up "$dev" && [ "$count" = "$last" ]; then
 		misses=$((misses + 1))
+		link=chip
 		[ "$misses" -ge "$MISSES" ] && reason="no interrupts for $((misses * PERIOD)) s"
-	elif ! radio_up "$dev" && client_deaf "$dev"; then
+	elif ! radio_up "$dev" && client_deaf "$client"; then
 		misses=$((misses + 1))
+		link=chip
 		[ "$misses" -ge "$MISSES" ] && reason="no networks heard for $((misses * PERIOD)) s"
 	else
 		misses=0
 	fi
 
-	now="$(uptime_s)"
+	if [ -z "$reason" ] && [ -n "$client" ]; then
+		client_up && was=1
+		if client_fault "${dev##*/}" "$was"; then
+			if [ -n "$net_reason" ]; then
+				[ "$net_misses" -eq 0 ] && net_since="$now"
+				net_misses=$((net_misses + 1))
+				[ $((now - net_since)) -ge "$NET_TIME" ] && reason="$net_reason"
+			else
+				net_misses=0
+			fi
+		fi
+	fi
+
 	if [ -n "$reason" ] && [ "$now" -ge "$next" ]; then
-		restart "$dev" "$reason"
+		radio="$(radio_of "${dev##*/}")"
+		case "$reason" in
+		"$GATEWAY"*)
+			# Most likely a fault of the other side, never reboot
+			restart "$dev" "$reason"
+			;;
+		*)
+			if [ "$resets" -ge 1 ]; then
+				reboot_router "$radio: $reason after a restart"
+			else
+				restart "$dev" "$reason" $link
+			fi
+			resets=$((resets + 1))
+			;;
+		esac
 		next=$(($(uptime_s) + RETRY))
+		fault_at="$(uptime_s)"
 		misses=0
+		net_misses=0
 		count=
+	elif [ -z "$reason" ] && [ $((now - fault_at)) -ge "$HEALTHY" ]; then
+		resets=0
 	fi
 	eval "last_$key=\$count misses_$key=\$misses next_$key=\$next"
+	eval "net_misses_$key=\$net_misses resets_$key=\$resets"
+	eval "fault_at_$key=\$fault_at was_$key=\$was net_since_$key=\$net_since"
+	[ "$resets" -eq 0 ] || faulty=1
 }
 
+# A hung driver keeps every caller waiting, this script too. So another process
+# asks first.
+stack_answers() {
+	local n=0 busy=/tmp/wifi-recover.busy
+	: > "$busy"
+	(iw dev > /dev/null 2>&1; rm -f "$busy") &
+	while sleep 1; [ -e "$busy" ]; do
+		n=$((n + 1))
+		[ "$n" -gt 180 ] && return 1
+	done
+	wait $!
+	return 0
+}
+
+round=0
 while sleep "$PERIOD"; do
+	round=$((round + 1))
+	if ! stack_answers; then
+		reboot_router "Wi-Fi does not answer for 180 s"
+		sleep "$RETRY"
+		continue
+	fi
+	faulty=
 	for dev in /sys/bus/pci/devices/*; do
 		check "$dev"
 	done
+	[ -f "$STATE" ] && [ -z "$faulty" ] && [ "$(uptime_s)" -ge "$HEALTHY" ] && rm -f "$STATE"
 done
