@@ -23,7 +23,7 @@ sent. Both chips of the router report this for every beacon.
  	if (rtlpriv->psc.swctrl_lps) {
 --- a/drivers/net/wireless/realtek/rtlwifi/pci.c
 +++ b/drivers/net/wireless/realtek/rtlwifi/pci.c
-@@ -955,6 +955,8 @@ static irqreturn_t _rtl_pci_interrupt(int irq, void *dev_id)
+@@ -956,6 +956,8 @@ static irqreturn_t _rtl_pci_interrupt(int irq, void *dev_id)
  	if (intvec.inta & rtlpriv->cfg->maps[RTL_IMR_TBDOK]) {
  		rtl_dbg(rtlpriv, COMP_INTR, DBG_TRACE,
  			"beacon ok interrupt!\n");
@@ -32,7 +32,7 @@ sent. Both chips of the router report this for every beacon.
  		if (rtlpriv->use_new_trx_flow &&
  		    rtlpci->tx_ring[BEACON_QUEUE].buffer_desc) {
  			rtlpci->tx_ring[BEACON_QUEUE].buffer_desc[0].dword[0] &=
-@@ -1186,6 +1188,35 @@ static void _rtl_pci_prepare_bcn_tasklet(struct tasklet_struct *t)
+@@ -1187,6 +1189,39 @@ static void _rtl_pci_prepare_bcn_tasklet(struct tasklet_struct *t)
  	spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
  }
  
@@ -56,8 +56,12 @@ sent. Both chips of the router report this for every beacon.
 +
 +	rcu_read_lock();
 +	vif = READ_ONCE(mac->vif);
-+	if (vif && vif->type == NL80211_IFTYPE_AP && mac->beacon_enabled) {
++	if (vif && mac->beacon_enabled &&
++	    (vif->type == NL80211_IFTYPE_AP ||
++	     vif->type == NL80211_IFTYPE_MESH_POINT)) {
 +		while ((skb = ieee80211_get_buffered_bc(hw, vif))) {
++			/* can be an interface of a VLAN */
++			IEEE80211_SKB_CB(skb)->control.vif = vif;
 +			memset(&tcb_desc, 0, sizeof(tcb_desc));
 +			rtlpriv->intf_ops->adapter_tx(hw, NULL, skb, &tcb_desc);
 +		}
@@ -68,7 +72,7 @@ sent. Both chips of the router report this for every beacon.
  static void _rtl_pci_init_trx_var(struct ieee80211_hw *hw)
  {
  	struct rtl_pci *rtlpci = rtl_pcidev(rtl_pcipriv(hw));
-@@ -1277,6 +1308,7 @@ static void _rtl_pci_init_struct(struct ieee80211_hw *hw,
+@@ -1278,6 +1313,7 @@ static void _rtl_pci_init_struct(struct ieee80211_hw *hw,
  	tasklet_setup(&rtlpriv->works.irq_tasklet, _rtl_pci_irq_tasklet);
  	tasklet_setup(&rtlpriv->works.irq_prepare_bcn_tasklet,
  		     _rtl_pci_prepare_bcn_tasklet);
@@ -76,7 +80,7 @@ sent. Both chips of the router report this for every beacon.
  	INIT_WORK(&rtlpriv->works.lps_change_work,
  		  rtl_lps_change_work_callback);
  }
-@@ -1871,6 +1903,7 @@ static void rtl_pci_deinit(struct ieee80211_hw *hw)
+@@ -1876,6 +1912,7 @@ static void rtl_pci_deinit(struct ieee80211_hw *hw)
  	struct rtl_pci *rtlpci = rtl_pcidev(rtl_pcipriv(hw));
  
  	synchronize_irq(rtlpci->pdev->irq);

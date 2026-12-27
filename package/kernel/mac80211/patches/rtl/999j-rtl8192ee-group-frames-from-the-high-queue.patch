@@ -8,7 +8,7 @@ only after a DTIM beacon, because the driver does not announce such frames.
 
 --- a/drivers/net/wireless/realtek/rtlwifi/pci.c
 +++ b/drivers/net/wireless/realtek/rtlwifi/pci.c
-@@ -52,6 +52,17 @@ static u8 _rtl_mac_to_hwqueue(struct ieee80211_hw *hw, struct sk_buff *skb)
+@@ -52,6 +52,18 @@ static u8 _rtl_mac_to_hwqueue(struct ieee80211_hw *hw, struct sk_buff *skb)
  		    is_broadcast_ether_addr(hdr->addr1))
  			return HIGH_QUEUE;
  	}
@@ -19,14 +19,24 @@ only after a DTIM beacon, because the driver does not announce such frames.
 +		 * queues of the access categories.
 +		 */
 +		hdr = rtl_get_hdr(skb);
-+		if (vif && vif->type == NL80211_IFTYPE_AP &&
++		if (vif && (vif->type == NL80211_IFTYPE_AP ||
++			    vif->type == NL80211_IFTYPE_MESH_POINT) &&
 +		    is_multicast_ether_addr(hdr->addr1))
 +			return HIGH_QUEUE;
 +	}
  
  	return ac_to_hwq[queue_index];
  }
-@@ -1777,7 +1788,9 @@ static int rtl_pci_tx(struct ieee80211_hw *hw,
+@@ -544,7 +556,7 @@ static void _rtl_pci_tx_isr(struct ieee80211_hw *hw, int prio,
+ 			rtl_tx_ackqueue(hw, skb);
+ 		}
+ 
+-		if (ieee80211_queue_stopped(hw, qmap) &&
++		if (prio != HIGH_QUEUE && ieee80211_queue_stopped(hw, qmap) &&
+ 		    (ring->entries - skb_queue_len(&ring->queue)) >=
+ 		    (rtlpriv->use_new_trx_flow ? 96 : 16)) {
+ 			ieee80211_wake_queue(hw, qmap);
+@@ -1777,7 +1789,9 @@ static int rtl_pci_tx(struct ieee80211_hw *hw,
  	     (rtlpriv->cfg->ops->get_available_desc &&
  	      rtlpriv->cfg->ops->get_available_desc(hw, hw_queue) <=
  	      (rtlpriv->use_new_trx_flow ? 32 : 0)))) {
@@ -37,6 +47,26 @@ only after a DTIM beacon, because the driver does not announce such frames.
  		spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
  		ieee80211_free_txskb(hw, skb);
  		return 0;
+@@ -1803,7 +1817,7 @@ static int rtl_pci_tx(struct ieee80211_hw *hw,
+ 
+ 	if ((ring->entries - skb_queue_len(&ring->queue)) <
+ 	    (rtlpriv->use_new_trx_flow ? 64 : 8) &&
+-	    hw_queue != BEACON_QUEUE) {
++	    hw_queue != BEACON_QUEUE && hw_queue != HIGH_QUEUE) {
+ 		ieee80211_stop_queue(hw, skb_get_queue_mapping(skb));
+ 	}
+ 
+@@ -1827,6 +1841,10 @@ static void rtl_pci_flush(struct ieee80211_hw *hw, u32 queues, bool drop)
+ 	if (mac->skip_scan)
+ 		return;
+ 
++	/* mac80211 does not know the queue of the group frames */
++	if (queues)
++		queues |= BIT(HIGH_QUEUE);
++
+ 	for (queue_id = RTL_PCI_MAX_TX_QUEUE_COUNT - 1; queue_id >= 0;) {
+ 		u32 queue_len;
+ 
 --- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
 +++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
 @@ -989,6 +989,9 @@ static void _rtl92ee_hw_configure(struct ieee80211_hw *hw)
@@ -51,7 +81,7 @@ only after a DTIM beacon, because the driver does not announce such frames.
  
 --- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/reg.h
 +++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/reg.h
-@@ -295,6 +295,7 @@
+@@ -296,6 +296,7 @@
  #define REG_TIMER0				0x0584
  #define REG_TIMER1				0x0588
  #define REG_BCN_PREDL_ITV			0x058F

@@ -6,7 +6,7 @@ mac80211 has chosen, every client can receive it.
 
 --- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
 +++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
-@@ -738,6 +738,20 @@ void rtl92ee_tx_fill_desc(struct ieee80211_hw *hw,
+@@ -728,6 +728,20 @@ void rtl92ee_tx_fill_desc(struct ieee80211_hw *hw,
  			if (rtlpriv->ra.is_special_data) {
  				ptcb_desc->use_driver_rate = true;
  				set_tx_desc_tx_rate(pdesc, DESC_RATE11M);

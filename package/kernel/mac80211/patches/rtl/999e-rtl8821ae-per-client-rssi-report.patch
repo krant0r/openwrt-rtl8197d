@@ -17,8 +17,8 @@ Send the smoothed signal of each client with its MAC ID.
 +					     struct ieee80211_sta, drv_priv);
 +			long pwdb = drv_priv->rssi_stat.undec_sm_pwdb;
 +
-+			/* negative until the first frame arrives */
-+			if (rtlpriv->dm.useramask && pwdb >= 0) {
++			/* 0 until the first frame arrives */
++			if (rtlpriv->dm.useramask && pwdb > 0) {
 +				u8 h2c[4] = { sta->aid + 1, 0x20, (u8)pwdb, 0 };
 +
 +				rtl8821ae_fill_h2c_cmd(hw, H2C_RSSI_21AE_REPORT,
@@ -29,3 +29,14 @@ Send the smoothed signal of each client with its MAC ID.
  			if (drv_priv->rssi_stat.undec_sm_pwdb <
  					tmp_entry_min_pwdb)
  				tmp_entry_min_pwdb =
+--- a/drivers/net/wireless/realtek/rtlwifi/stats.c
++++ b/drivers/net/wireless/realtek/rtlwifi/stats.c
+@@ -167,7 +167,7 @@ static void rtl_process_pwdb(struct ieee80211_hw *hw, struct rtl_stats *pstatus)
+ 		undec_sm_pwdb = rtlpriv->dm.undec_sm_pwdb;
+ 	}
+ 
+-	if (undec_sm_pwdb < 0)
++	if (undec_sm_pwdb <= 0)
+ 		undec_sm_pwdb = pstatus->rx_pwdb_all;
+ 	if (pstatus->rx_pwdb_all > (u32) undec_sm_pwdb) {
+ 		undec_sm_pwdb = (((undec_sm_pwdb) *

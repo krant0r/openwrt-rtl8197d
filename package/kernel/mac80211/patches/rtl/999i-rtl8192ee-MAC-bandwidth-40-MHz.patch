@@ -14,7 +14,7 @@ and RTL8192EU (rtl8xxxu) set it with every change of the channel.
  
  	rtl_dbg(rtlpriv, COMP_SCAN, DBG_TRACE,
  		"Switch to %s bandwidth\n",
-@@ -1668,6 +1669,10 @@ void rtl92ee_phy_set_bw_mode_callback(struct ieee80211_hw *hw)
+@@ -1668,6 +1669,14 @@ void rtl92ee_phy_set_bw_mode_callback(struct ieee80211_hw *hw)
  
  	reg_bw_opmode = rtl_read_byte(rtlpriv, REG_BWOPMODE);
  	reg_prsr_rsc = rtl_read_byte(rtlpriv, REG_RRSR + 2);
@@ -22,12 +22,24 @@ and RTL8192EU (rtl8xxxu) set it with every change of the channel.
 +	if (rtlphy->current_chan_bw == HT_CHANNEL_WIDTH_20_40)
 +		trx_bw |= BIT(7);
 +	rtl_write_word(rtlpriv, REG_TRXPTCL_CTL, trx_bw);
++	/* The half of the channel for frames of 20 MHz: 1 upper, 2 lower */
++	rtl_write_byte(rtlpriv, REG_DATA_SC,
++		       rtlphy->current_chan_bw != HT_CHANNEL_WIDTH_20_40 ? 0 :
++		       mac->cur_40_prime_sc == PRIME_CHNL_OFFSET_UPPER ? 1 : 2);
  
  	switch (rtlphy->current_chan_bw) {
  	case HT_CHANNEL_WIDTH_20:
 --- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/reg.h
 +++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/reg.h
-@@ -327,6 +327,7 @@
+@@ -240,6 +240,7 @@
+ #define REG_NDPA_OPT_CTRL			0x045F
+ #define REG_FAST_EDCA_CTRL			0x0460
+ #define REG_RD_RESP_PKT_TH			0x0463
++#define REG_DATA_SC				0x0483
+ #define REG_POWER_STAGE1			0x04B4
+ #define REG_POWER_STAGE2			0x04B8
+ #define REG_AMPDU_BURST_MODE			0x04BC
+@@ -327,6 +328,7 @@
  #define	REG_NAV_UPPER				0x0652
  
  /* Security*/
@@ -35,3 +47,33 @@ and RTL8192EU (rtl8xxxu) set it with every change of the channel.
  #define REG_CAMCMD				0x0670
  #define REG_CAMWRITE				0x0674
  #define REG_CAMREAD				0x0678
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -676,18 +676,8 @@ void rtl92ee_tx_fill_desc(struct ieee80211_hw *hw,
+ 	bool lastseg = ((hdr->frame_control &
+ 			   cpu_to_le16(IEEE80211_FCTL_MOREFRAGS)) == 0);
+ 	dma_addr_t mapping;
+-	u8 bw_40 = 0;
+ 	__le32 *pdesc = (__le32 *)pdesc8;
+ 
+-	if (mac->opmode == NL80211_IFTYPE_STATION) {
+-		bw_40 = mac->bw_40;
+-	} else if (mac->opmode == NL80211_IFTYPE_AP ||
+-		   mac->opmode == NL80211_IFTYPE_ADHOC ||
+-		   mac->opmode == NL80211_IFTYPE_MESH_POINT) {
+-		if (sta)
+-			bw_40 = sta->deflink.ht_cap.cap &
+-				IEEE80211_HT_CAP_SUP_WIDTH_20_40;
+-	}
+ 	seq_number = (le16_to_cpu(hdr->seq_ctrl) & IEEE80211_SCTL_SEQ) >> 4;
+ 	rtl_get_tcb_desc(hw, info, sta, skb, ptcb_desc);
+ 	/* reserve 8 byte for AMPDU early mode */
+@@ -763,7 +753,7 @@ void rtl92ee_tx_fill_desc(struct ieee80211_hw *hw,
+ 		if (ptcb_desc->tx_enable_sw_calc_duration)
+ 			set_tx_desc_nav_use_hdr(pdesc, 1);
+ 
+-		if (bw_40) {
++		if (rtlpriv->phy.current_chan_bw == HT_CHANNEL_WIDTH_20_40) {
+ 			if (ptcb_desc->packet_bw == HT_CHANNEL_WIDTH_20_40) {
+ 				set_tx_desc_data_bw(pdesc, 1);
+ 				set_tx_desc_tx_sub_carrier(pdesc, 0);
