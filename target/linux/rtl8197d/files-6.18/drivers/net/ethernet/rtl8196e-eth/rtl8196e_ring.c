@@ -120,6 +120,12 @@ static __always_inline struct net_device *rtl8196e_rx_dev(struct rtl8196e_ring *
 #endif
 }
 
+/*
+ * Headroom on top of NET_SKB_PAD, so that a packet forwarded to Wi-Fi has room
+ * for its header (LL_RESERVED_SPACE() is up to 112 bytes) and is not copied.
+ */
+#define RTL8196E_RX_HEADROOM	64
+
 /* Address of the pkthdr living in pool slot @idx. */
 static __always_inline struct rtl_pktHdr *rtl8196e_ph(struct rtl8196e_ring *ring,
 						      unsigned int idx)
@@ -351,15 +357,11 @@ struct rtl8196e_ring *rtl8196e_ring_create(unsigned int tx_cnt,
 		mb->m_len = 0;
 		mb->m_extsize = buf_size;
 
-		/* Match napi_alloc_skb() layout exactly: NET_SKB_PAD + NET_IP_ALIGN
-		 * headroom and buf_size tailroom. netdev_alloc_skb_ip_align()
-		 * already reserves both internally; an additional skb_reserve()
-		 * would offset skb->data past the rearm-path layout and leave
-		 * the trailing cache lines outside the wback span below.
-		 */
-		skb = netdev_alloc_skb_ip_align(NULL, buf_size);
+		/* Same layout as in the RX poll. */
+		skb = netdev_alloc_skb_ip_align(NULL, buf_size + RTL8196E_RX_HEADROOM);
 		if (!skb)
 			goto err;
+		skb_reserve(skb, RTL8196E_RX_HEADROOM);
 
 		mb->m_data = skb->data;
 		mb->m_extbuf = skb->data;
@@ -370,8 +372,7 @@ struct rtl8196e_ring *rtl8196e_ring_create(unsigned int tx_cnt,
 		ring->rx_pkthdr_ring[i] = (u32)ph | RTL8196E_DESC_SWCORE_OWNED;
 		ring->rx_mbuf_ring[i] = (u32)mb | RTL8196E_DESC_SWCORE_OWNED;
 
-		dma_cache_wback_inv((unsigned long)skb->head,
-				    NET_SKB_PAD + NET_IP_ALIGN + buf_size);
+		dma_cache_wback_inv((unsigned long)skb->data, buf_size);
 		dma_cache_wback_inv((unsigned long)ph, sizeof(*ph));
 		dma_cache_wback_inv((unsigned long)mb, sizeof(*mb));
 	}
@@ -773,11 +774,12 @@ int rtl8196e_ring_rx_poll(struct rtl8196e_ring *ring, int budget,
 		dma_cache_inv((unsigned long)skb->data, len);
 
 		/* Allocate a fresh SKB for the descriptor (NAPI-optimized) */
-		new_skb = napi_alloc_skb(napi, ring->buf_size);
+		new_skb = napi_alloc_skb(napi, ring->buf_size + RTL8196E_RX_HEADROOM);
 		if (unlikely(!new_skb)) {
 			ring->diag.rx_alloc_fail++;
 			goto rearm_drop;
 		}
+		skb_reserve(new_skb, RTL8196E_RX_HEADROOM);
 
 		/* Set length on received SKB and hand to stack */
 		skb_put(skb, len);
@@ -867,8 +869,8 @@ rearm:
 		 * the same wback-then-wmb-then-handover-then-wmb sequence.
 		 */
 		if (likely(rxb && rxb->skb))
-			dma_cache_wback_inv((unsigned long)rxb->skb->head,
-					    NET_SKB_PAD + NET_IP_ALIGN + ring->buf_size);
+			dma_cache_wback_inv((unsigned long)rxb->skb->data,
+					    ring->buf_size);
 		dma_cache_wback_inv((unsigned long)ph, sizeof(*ph));
 		dma_cache_wback_inv((unsigned long)mb, sizeof(*mb));
 		wmb();
@@ -1117,8 +1119,7 @@ void rtl8196e_ring_rx_reset(struct rtl8196e_ring *ring)
 		ring->rx_pkthdr_ring[i] = (u32)ph | RTL8196E_DESC_SWCORE_OWNED;
 		ring->rx_mbuf_ring[i] = (u32)mb | RTL8196E_DESC_SWCORE_OWNED;
 
-		dma_cache_wback_inv((unsigned long)skb->head,
-				    NET_SKB_PAD + NET_IP_ALIGN + ring->buf_size);
+		dma_cache_wback_inv((unsigned long)skb->data, ring->buf_size);
 		dma_cache_wback_inv((unsigned long)ph, sizeof(*ph));
 		dma_cache_wback_inv((unsigned long)mb, sizeof(*mb));
 	}
