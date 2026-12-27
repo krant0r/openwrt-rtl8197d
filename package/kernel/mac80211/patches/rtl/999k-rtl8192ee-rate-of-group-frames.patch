@@ -1,0 +1,29 @@
+rtlwifi: rtl8192ee: send group frames at the rate of mac80211
+
+The driver left the rate of all data frames to the firmware. The firmware adapts
+the rate to a client, there is none for a group. Use the basic rate that
+mac80211 has chosen, every client can receive it.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -738,6 +738,20 @@ void rtl92ee_tx_fill_desc(struct ieee80211_hw *hw,
+ 			if (rtlpriv->ra.is_special_data) {
+ 				ptcb_desc->use_driver_rate = true;
+ 				set_tx_desc_tx_rate(pdesc, DESC_RATE11M);
++			} else if (is_multicast_ether_addr(hdr->addr1) &&
++				   !(info->control.rates[0].flags &
++				     IEEE80211_TX_RC_MCS)) {
++				struct ieee80211_rate *rate =
++					ieee80211_get_tx_rate(hw, info);
++
++				/* The firmware has no rate for a group, use
++				 * the basic rate that mac80211 has chosen.
++				 */
++				ptcb_desc->use_driver_rate = true;
++				ptcb_desc->disable_ratefallback = 1;
++				if (rate)
++					set_tx_desc_tx_rate(pdesc,
++							    rate->hw_value);
+ 			} else {
+ 				ptcb_desc->use_driver_rate = false;
+ 			}
