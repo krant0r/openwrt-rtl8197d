@@ -1,0 +1,62 @@
+hostapd: ucode: keep the AP running when its settings change next to a client
+
+On a radio that is shared with a client every AP is generated with
+start_disabled=1: it starts when the client has found its channel. A new
+password, SSID or any other setting restarts the AP with the same line, but the
+client is connected already and nothing starts the AP again. It stays silent
+until the radio is restarted, and the log fills with
+"handle_probe_req: send failed".
+
+Clear start_disabled for an AP that sends beacons, and for one that is added
+next to it. An AP that waits for the client keeps it.
+
+Backport of these OpenWrt commits by Felix Fietkau:
+  a6969351a7bf hostapd: clear start_disabled when adding a BSS to an enabled iface
+  e7cf46369be4 hostapd: ucode: clear start_disabled when reloading a started BSS
+  df70de353d96 hostapd: ucode: keep start_disabled of a BSS that does not beacon
+
+--- a/src/ap/ucode.c
++++ b/src/ap/ucode.c
+@@ -256,7 +256,7 @@ uc_hostapd_bss_set_config(uc_vm_t *vm, size_t nargs)
+ 	uc_value_t *files_only = uc_fn_arg(2);
+ 	unsigned int i, idx = 0;
+ 	int ret = -1;
+-	bool started;
++	bool started, beaconing;
+ 
+ 	if (!hapd || ucv_type(file) != UC_STRING)
+ 		goto out;
+@@ -289,8 +289,17 @@ uc_hostapd_bss_set_config(uc_vm_t *vm, size_t nargs)
+ 	}
+ 
+ 	started = hapd->started;
++	beaconing = started && hapd->beacon_set_done;
+ 	__uc_hostapd_bss_stop(hapd);
+ 
++	/*
++	 * start_disabled is only meaningful for the initial apsta bring-up. When
++	 * re-applying config to a beaconing BSS, clear it so the restart keeps
++	 * beaconing instead of silently going quiet.
++	 */
++	if (beaconing)
++		conf->bss[idx]->start_disabled = 0;
++
+ 	old_bss = hapd->conf;
+ 	for (i = 0; i < iface->conf->num_bss; i++)
+ 		if (iface->conf->bss[i] == hapd->conf)
+@@ -451,9 +460,12 @@ uc_hostapd_iface_add_bss(uc_vm_t *vm, size_t nargs)
+ 	    interfaces->ctrl_iface_init(hapd) < 0)
+ 		goto free_hapd;
+ 
+-	if (iface->state == HAPD_IFACE_ENABLED &&
+-	    hostapd_setup_bss(hapd, -1, true))
+-		goto deinit_ctrl;
++	if (iface->state == HAPD_IFACE_ENABLED) {
++		if (iface->bss[0]->beacon_set_done)
++			hapd->conf->start_disabled = 0;
++		if (hostapd_setup_bss(hapd, -1, true))
++			goto deinit_ctrl;
++	}
+ 
+ 	iface->bss = os_realloc_array(iface->bss, iface->num_bss + 1,
+ 				      sizeof(*iface->bss));
