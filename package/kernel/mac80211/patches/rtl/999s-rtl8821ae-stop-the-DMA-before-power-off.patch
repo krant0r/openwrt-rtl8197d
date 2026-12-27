@@ -18,3 +18,12 @@ it for both.
  	}
  	/* 2. 0x1F[7:0] = 0 */
  	/* turn off RF */
+@@ -1992,6 +1997,8 @@ int rtl8821ae_hw_init(struct ieee80211_hw *hw)
+ 
+ 	/* Release Tx/Rx PCIE DMA if*/
+ 	rtl_write_byte(rtlpriv, REG_PCIE_CTRL_REG + 1, 0);
++	/* Paused by the power off flow */
++	rtl_write_byte(rtlpriv, REG_TXPAUSE, 0);
+ 
+ 	rtl8821ae_dm_init(hw);
+ 	rtl8821ae_macid_initialize_mediastatus(hw);
