@@ -109,6 +109,7 @@ jobs:
           bash scripts/collect-images.sh "$OPENWRT_DIR/bin/targets/rtl8197d/generic" out "${GITHUB_SHA::7}"
           cp "$RUNNER_TEMP/build.diffconfig" out/dlink/
           cp "$RUNNER_TEMP/build.diffconfig" out/sercomm/
+          bash scripts/extra-packages.sh "$OPENWRT_DIR" out/packages
           df -h "$GITHUB_WORKSPACE"
 
       - name: Upload images for the D-Link bootloader
@@ -123,6 +124,13 @@ jobs:
         with:
           name: smartbox-one-sercomm
           path: out/sercomm
+          retention-days: 90
+
+      - name: Upload packages that are not in the image
+        uses: actions/upload-artifact@v7
+        with:
+          name: smartbox-one-packages
+          path: out/packages
           retention-days: 90
 
       - name: Upload packages
