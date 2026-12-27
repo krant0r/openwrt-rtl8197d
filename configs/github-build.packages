@@ -48,6 +48,19 @@ CONFIG_PACKAGE_kmod-usb-serial-option=m
 CONFIG_PACKAGE_kmod-usb-serial-wwan=m
 CONFIG_PACKAGE_kmod-usb-wdm=m
 
+# As packages: AmneziaWG as a kernel module with a page in LuCI, and a proxy that needs neither
+# a module nor an interface.
+CONFIG_PACKAGE_kmod-amneziawg=m
+CONFIG_PACKAGE_amneziawg-tools=m
+CONFIG_PACKAGE_luci-proto-amneziawg=m
+CONFIG_PACKAGE_wireproxy-awg=m
+
+# As packages: Podkop with its small VLESS client. Nothing of it is in the image.
+CONFIG_PACKAGE_podkop=m
+CONFIG_PACKAGE_podkop-vlessd=m
+CONFIG_PACKAGE_luci-app-podkop=m
+CONFIG_PACKAGE_luci-i18n-podkop-ru=m
+
 # A page that is missing in memory costs unpacking of a whole block, so with 64 MiB
 # of RAM smaller blocks make the boot faster. The image grows by a few percent.
 CONFIG_TARGET_SQUASHFS_BLOCK_SIZE=64
