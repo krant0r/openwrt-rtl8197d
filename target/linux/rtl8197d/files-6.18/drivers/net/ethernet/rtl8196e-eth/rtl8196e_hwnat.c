@@ -10,6 +10,7 @@
  *   - NEXT_HOP     (WAN next-hop L2 MAC + egress NetIf + ExtIP index; one only)
  *   - L3_ROUTING   (LAN /24 ARP routes + default 0.0.0.0/0 NAPT route)
  *   - ARP          (LAN peer IP -> L2 table row/col)
+ *   - PPPOE        (session ID of the WAN; one only)
  *   - L4_TCP_UDP   (1024-entry 4-way Enhanced Hash1 unidirectional NAPT entries)
  *
  * Only NAPT flows between one internal and one external VLAN are offloaded.
@@ -48,6 +49,7 @@
 #define RTL_ROUTE_TABLE_SIZE	8
 #define RTL_ARP_TABLE_SIZE	512
 #define RTL_NAPT_TABLE_SIZE	1024
+#define RTL_PPPOE_TABLE_SIZE	8
 #define RTL_HASH_FOR_VERI	2
 
 /* L3 Routing table process codes (RTL865xC) */
@@ -90,6 +92,7 @@ struct rtl_netif_slot {
 	u16 vid;
 	u16 mtu;
 	u8 mac[ETH_ALEN];
+	bool pppoe;
 };
 
 struct rtl_extip_slot {
@@ -102,11 +105,14 @@ struct rtl_extip_slot {
  * The next hop of all outbound NAPT flows. The NAPT entry has no next hop
  * field: the switch takes it from the route that matches the destination,
  * and that is always the default route. So there can be only one at a time.
+ * Its PPPoE session, if any, is entry 0 of the PPPoE table.
  */
 struct rtl_nexthop {
 	u32 refcnt;	/* 0: free */
 	u8 mac[ETH_ALEN];
 	u8 ext_ip_idx;
+	bool pppoe;
+	u16 pppoe_sid;
 	u32 l2_row;
 	u32 l2_col;
 };
@@ -249,7 +255,7 @@ static int rtl_asic_write_extip(u32 idx, bool valid, u32 ext_ip)
 }
 
 static int rtl_asic_write_nexthop(u32 idx, bool valid, u32 l2_row, u32 l2_col,
-				  u8 dst_netif, u8 ext_ip_idx)
+				  u8 dst_netif, u8 ext_ip_idx, bool pppoe)
 {
 	u32 words[1] = { 0 };
 	u32 nh;
@@ -262,10 +268,19 @@ static int rtl_asic_write_nexthop(u32 idx, bool valid, u32 l2_row, u32 l2_col,
 		/* BE word0: reserv0[31:21], nextHop[20:11], PPPoEIdx[10:8], dstVid[7:5], IPIdx[4:1], type[0] */
 		words[0] = (nh << 11) |
 			   (((u32)dst_netif & 0x7) << 5) |
-			   (((u32)ext_ip_idx & 0xf) << 1);
+			   (((u32)ext_ip_idx & 0xf) << 1) |
+			   pppoe;
 	}
 
 	return rtl8196e_hw_table_write(RTL8196E_TBL_NEXTHOP, idx, words, 1);
+}
+
+static int rtl_asic_write_pppoe(u32 idx, u16 sid)
+{
+	/* BE word0: reserv0[31:19], ageTime[18:16], sessionID[15:0] */
+	u32 words[1] = { sid ? (7U << 16) | sid : 0 };
+
+	return rtl8196e_hw_table_write(RTL8196E_TBL_PPPOE, idx, words, 1);
 }
 
 static int rtl_asic_write_arp(u32 idx, bool valid, u32 l2_row, u32 l2_col, u8 aging)
@@ -372,6 +387,8 @@ static void rtl_asic_clear_all_tables(void)
 		rtl8196e_hw_table_write(RTL8196E_TBL_EXT_IP, i, zero, 3);
 	for (i = 0; i < RTL_NEXTHOP_TABLE_SIZE; i++)
 		rtl8196e_hw_table_write(RTL8196E_TBL_NEXTHOP, i, zero, 1);
+	for (i = 0; i < RTL_PPPOE_TABLE_SIZE; i++)
+		rtl8196e_hw_table_write(RTL8196E_TBL_PPPOE, i, zero, 1);
 	for (i = 0; i < RTL_ROUTE_TABLE_SIZE; i++)
 		rtl8196e_hw_table_write(RTL8196E_TBL_L3_ROUTE, i, zero, 2);
 	for (i = 0; i < RTL_ARP_TABLE_SIZE; i++)
@@ -411,7 +428,7 @@ static int rtl_resolve_l2(struct rtl8196e_hwnat *hwnat, const u8 *mac,
 
 /* Returns -EOPNOTSUPP while another VLAN has the role, see the top comment. */
 static int rtl_netif_get(struct rtl8196e_hwnat *hwnat, enum rtl_netif_role role,
-			 u16 vid, const u8 *mac, u16 mtu)
+			 u16 vid, const u8 *mac, u16 mtu, bool pppoe)
 {
 	struct rtl_netif_slot *slot = &hwnat->netifs[role];
 	int ret;
@@ -432,6 +449,7 @@ static int rtl_netif_get(struct rtl8196e_hwnat *hwnat, enum rtl_netif_role role,
 	slot->refcnt = 1;
 	slot->vid = vid;
 	slot->mtu = mtu;
+	slot->pppoe = pppoe;
 	ether_addr_copy(slot->mac, mac);
 	return 0;
 }
@@ -504,11 +522,13 @@ static void rtl_extip_put(struct rtl8196e_hwnat *hwnat, int idx)
 /* The default route needs at least two next hops, so write the same one twice. */
 static int rtl_nh_write(const struct rtl_nexthop *nh)
 {
-	int i, ret = 0;
+	int i, ret;
 
+	ret = rtl_asic_write_pppoe(0, nh->pppoe_sid);
 	for (i = 0; i < RTL_NEXTHOP_NUM && !ret; i++)
 		ret = rtl_asic_write_nexthop(i, true, nh->l2_row, nh->l2_col,
-					     RTL_NETIF_EXT, nh->ext_ip_idx);
+					     RTL_NETIF_EXT, nh->ext_ip_idx,
+					     nh->pppoe);
 	return ret;
 }
 
@@ -519,7 +539,8 @@ static void rtl_nh_clear(void)
 	/* The route goes first, it must never point to a cleared next hop. */
 	rtl_asic_write_default_route(false);
 	for (i = 0; i < RTL_NEXTHOP_NUM; i++)
-		rtl_asic_write_nexthop(i, false, 0, 0, 0, 0);
+		rtl_asic_write_nexthop(i, false, 0, 0, 0, 0, false);
+	rtl_asic_write_pppoe(0, 0);
 }
 
 /*
@@ -527,17 +548,21 @@ static void rtl_nh_clear(void)
  * to a host in the WAN subnet. That flow stays in software.
  */
 static int rtl_nh_get(struct rtl8196e_hwnat *hwnat, const u8 *mac,
-		      u8 ext_ip_idx, u32 l2_row, u32 l2_col)
+		      u8 ext_ip_idx, bool pppoe, u16 pppoe_sid,
+		      u32 l2_row, u32 l2_col)
 {
 	struct rtl_nexthop *nh = &hwnat->nh, new = {
 		.refcnt = nh->refcnt + 1,
 		.ext_ip_idx = ext_ip_idx,
+		.pppoe = pppoe,
+		.pppoe_sid = pppoe_sid,
 		.l2_row = l2_row,
 		.l2_col = l2_col,
 	};
 	int ret;
 
 	if (nh->refcnt && (nh->ext_ip_idx != ext_ip_idx ||
+			   nh->pppoe != pppoe || nh->pppoe_sid != pppoe_sid ||
 			   !ether_addr_equal(nh->mac, mac)))
 		return -EOPNOTSUPP;
 
@@ -847,14 +872,22 @@ static bool rtl_mangle_eth_mac(u8 *mac, u32 offset, u32 val, u32 mask)
 }
 
 /*
- * The external address must belong to an Ethernet interface. On a PPPoE WAN it
- * belongs to ppp0: the switch cannot decapsulate the inbound packets here, and
- * the rule for that direction does not mention PPPoE.
+ * The external address belongs to an Ethernet interface or, on a PPPoE WAN, to
+ * a PPP one. The rule for inbound packets does not mention PPPoE, so the type
+ * of the interface tells. Other PPP links do not get here: their packets have
+ * no switch port as the ingress interface.
  */
-static bool rtl_ext_ip_is_ethernet(struct net_device *in_dev, u32 ext_ip)
+static int rtl_ext_ip_type(struct net_device *in_dev, u32 ext_ip, bool *pppoe,
+			   u16 *ppp_mtu)
 {
 	struct net_device *dev = ip_dev_find(dev_net(in_dev), htonl(ext_ip));
-	bool ret = dev && dev->type == ARPHRD_ETHER;
+	int ret = 0;
+
+	*pppoe = dev && dev->type == ARPHRD_PPP;
+	if (*pppoe)
+		*ppp_mtu = min(dev->mtu, ETH_DATA_LEN);
+	else if (!dev || dev->type != ARPHRD_ETHER)
+		ret = -EOPNOTSUPP;
 
 	dev_put(dev);
 	return ret;
@@ -878,7 +911,8 @@ static int rtl_flow_add(struct rtl8196e_hwnat *hwnat,
 	u8 dst_mac[ETH_ALEN] = { 0 };
 	bool has_snat = false, has_dnat = false, has_dmac = false, is_tcp;
 	bool has_vlan_push = false;
-	u16 push_vid = 0;
+	bool pppoe, has_pppoe_push = false;
+	u16 push_vid = 0, pppoe_sid = 0, ppp_mtu = 0;
 	u16 in_vid = 0, out_vid = 0;
 	u8 in_port = 0, out_port = 0, out_fid = 0;
 	u16 in_pvid = 0, out_pvid = 0;
@@ -1012,7 +1046,13 @@ static int rtl_flow_add(struct rtl8196e_hwnat *hwnat,
 			has_vlan_push = true;
 			push_vid = act->vlan.vid;
 			break;
-		default:	/* PPPoE, tunnels */
+		case FLOW_ACTION_PPPOE_PUSH:
+			if (!dsa_mode || !act->pppoe.sid)
+				return -EOPNOTSUPP;
+			has_pppoe_push = true;
+			pppoe_sid = act->pppoe.sid;
+			break;
+		default:	/* tunnels */
 			return -EOPNOTSUPP;
 		}
 	}
@@ -1022,6 +1062,26 @@ static int rtl_flow_add(struct rtl8196e_hwnat *hwnat,
 		return -EOPNOTSUPP;
 	in_netif = has_snat ? RTL_NETIF_INT : RTL_NETIF_EXT;
 	out_netif = has_snat ? RTL_NETIF_EXT : RTL_NETIF_INT;
+
+	if (has_snat) {
+		if (!nat_src_ip)
+			nat_src_ip = src_ip;
+		if (!nat_src_port)
+			nat_src_port = src_port;
+	}
+	if (has_dnat) {
+		if (!nat_dst_ip)
+			nat_dst_ip = dst_ip;
+		if (!nat_dst_port)
+			nat_dst_port = dst_port;
+	}
+
+	ret = rtl_ext_ip_type(in_dev, has_snat ? nat_src_ip : dst_ip, &pppoe,
+			      &ppp_mtu);
+	if (ret)
+		return ret;
+	if (has_pppoe_push != (pppoe && has_snat) || (pppoe && !dsa_mode))
+		return -EOPNOTSUPP;
 
 	if (dsa_mode) {
 		if (hwnat->dsa_cbs.resolve_port(hwnat->dsa_priv,
@@ -1040,8 +1100,23 @@ static int rtl_flow_add(struct rtl8196e_hwnat *hwnat,
 		    hwnat->dsa_cbs.get_router_mac(hwnat->dsa_priv, out_port, out_vid,
 						  out_mac, &out_mtu))
 			return -EOPNOTSUPP;
-		/* All flows share the two entries, so start over. */
-		if (rtl_netif_outdated(&hwnat->netifs[in_netif], in_vid,
+		if (pppoe) {
+			if (has_snat)
+				out_mtu = min(out_mtu, ppp_mtu);
+			else
+				in_mtu = min(in_mtu, ppp_mtu);
+		}
+		/* The WAN has one MTU: that of PPPoE or that of Ethernet. */
+		if (hwnat->netifs[RTL_NETIF_EXT].refcnt &&
+		    hwnat->netifs[RTL_NETIF_EXT].pppoe != pppoe)
+			return -EOPNOTSUPP;
+		/*
+		 * All flows share the two entries and the PPPoE session, so
+		 * start over. A new session ID means that the old one is gone.
+		 */
+		if ((has_pppoe_push && hwnat->nh.refcnt &&
+		     hwnat->nh.pppoe_sid != pppoe_sid) ||
+		    rtl_netif_outdated(&hwnat->netifs[in_netif], in_vid,
 				       in_mac, in_mtu) ||
 		    rtl_netif_outdated(&hwnat->netifs[out_netif], out_vid,
 				       out_mac, out_mtu))
@@ -1051,22 +1126,6 @@ static int rtl_flow_add(struct rtl8196e_hwnat *hwnat,
 		    rtl_dev_to_netif(hwnat, out_dev) != out_netif)
 			return -EOPNOTSUPP;
 	}
-
-	if (has_snat) {
-		if (!nat_src_ip)
-			nat_src_ip = src_ip;
-		if (!nat_src_port)
-			nat_src_port = src_port;
-	}
-	if (has_dnat) {
-		if (!nat_dst_ip)
-			nat_dst_ip = dst_ip;
-		if (!nat_dst_port)
-			nat_dst_port = dst_port;
-	}
-
-	if (!rtl_ext_ip_is_ethernet(in_dev, has_snat ? nat_src_ip : dst_ip))
-		return -EOPNOTSUPP;
 
 	if (dsa_mode) {
 		ret = rtl_resolve_l2_port(hwnat, dst_mac, out_fid,
@@ -1121,10 +1180,12 @@ static int rtl_flow_add(struct rtl8196e_hwnat *hwnat,
 	flow->last_used = jiffies;
 
 	if (dsa_mode) {
-		ret = rtl_netif_get(hwnat, in_netif, in_vid, in_mac, in_mtu);
+		ret = rtl_netif_get(hwnat, in_netif, in_vid, in_mac, in_mtu,
+				    in_netif == RTL_NETIF_EXT && pppoe);
 		if (ret)
 			goto err_flow;
-		ret = rtl_netif_get(hwnat, out_netif, out_vid, out_mac, out_mtu);
+		ret = rtl_netif_get(hwnat, out_netif, out_vid, out_mac, out_mtu,
+				    out_netif == RTL_NETIF_EXT && pppoe);
 		if (ret) {
 			rtl_netif_put(hwnat, in_netif);
 			goto err_flow;
@@ -1153,7 +1214,8 @@ static int rtl_flow_add(struct rtl8196e_hwnat *hwnat,
 		}
 		flow->extip_idx = ipidx;
 
-		ret = rtl_nh_get(hwnat, dst_mac, ipidx, l2_row, l2_col);
+		ret = rtl_nh_get(hwnat, dst_mac, ipidx, pppoe, pppoe_sid,
+				 l2_row, l2_col);
 		if (ret)
 			goto err_flow;
 		flow->has_nh = true;
@@ -1473,6 +1535,11 @@ static int rtl_hwnat_proc_show(struct seq_file *m, void *v)
 		seq_printf(m, "  [%d] default via %pM ref=%u asic=(0x%08x,0x%08x)\n",
 			   RTL_DEFAULT_ROUTE, hwnat->nh.mac, hwnat->nh.refcnt,
 			   words[0], words[1]);
+		if (hwnat->nh.pppoe) {
+			rtl8196e_hw_table_read(RTL8196E_TBL_PPPOE, 0, words, 1);
+			seq_printf(m, "  PPPoE session %u asic=0x%08x\n",
+				   hwnat->nh.pppoe_sid, words[0]);
+		}
 	}
 
 	seq_puts(m, "\nActive ExtIP entries:\n");

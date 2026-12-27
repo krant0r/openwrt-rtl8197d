@@ -1287,7 +1287,8 @@ void rtl8196e_hw_hwnat_enable(struct rtl8196e_hw *hw, bool enable)
 		swtcr1 &= ~EnNAP8651B;
 		swtcr1 |= L4EnHash1 | EnL4WayH;
 		teacr &= ~L4AgingDisable;
-		alecr |= TTL_1Enable;
+		teacr |= PPPoEAgingDisable;
+		alecr |= TTL_1Enable | EN_PPPOE;
 		/* ICMP, UDP, TCP long/medium/short: a hit reloads the entry age */
 		rtl8196e_writel((NAPT_AGE_RELOAD << 24) | (NAPT_AGE_RELOAD << 18) |
 				(NAPT_AGE_RELOAD << 12) | (NAPT_AGE_RELOAD << 6) |
@@ -1305,7 +1306,7 @@ void rtl8196e_hw_hwnat_enable(struct rtl8196e_hw *hw, bool enable)
 		cscr &= ~(EnL3ChkCal | EnL4ChkCal);
 		swtcr1 &= ~(L4EnHash1 | EnNAP8651B | EnL4WayH);
 		teacr |= L4AgingDisable;
-		alecr &= ~TTL_1Enable;
+		alecr &= ~(TTL_1Enable | EN_PPPOE);
 	}
 
 	rtl8196e_writel(alecr, ALECR);

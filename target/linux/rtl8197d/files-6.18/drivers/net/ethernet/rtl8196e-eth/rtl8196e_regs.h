@@ -240,6 +240,12 @@ static inline u32 rtl8196e_readl(u32 reg)
 #define ALLOW_L3_CHKSUM_ERR L3ChkSErrAllow
 #define ALLOW_L4_CHKSUM_ERR L4ChkSErrAllow
 
+/* ALECR bits */
+#define EN_PPPOE            (1 << 18)	/* add and remove the PPPoE header when routing */
+
+/* TEACR bits */
+#define PPPoEAgingDisable   (1 << 2)
+
 /* SWTCR1 bits */
 #define EnL4WayH      (1 << 9)
 #define ENNATT2LOG    (1 << 10)
@@ -258,6 +264,7 @@ static inline u32 rtl8196e_readl(u32 reg)
 #define RTL8196E_TBL_EXT_IP   5
 #define RTL8196E_TBL_VLAN     6
 #define RTL8196E_TBL_L4_NAPT  9
+#define RTL8196E_TBL_PPPOE    11
 #define RTL8196E_TBL_NEXTHOP  13
 
 #define RTL8196E_NETIF_TABLE_SIZE 8
