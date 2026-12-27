@@ -1,0 +1,37 @@
+rtlwifi: rtl8192ee: transmit on 40 MHz channels correctly
+
+The field with the bandwidth of a frame is in dword 5 of the descriptor, as on
+the other chips. The driver wrote it to dword 4, into the middle of the rate:
+frames were sent with 20 MHz and with a wrong initial rate. The half of the
+channel for a frame of 20 MHz was also the wrong one: 1 is the upper half and
+2 the lower one. With a channel of 20 MHz nothing changes.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -767,11 +767,13 @@ void rtl92ee_tx_fill_desc(struct ieee80211_hw *hw,
+ 		if (bw_40) {
+ 			if (ptcb_desc->packet_bw == HT_CHANNEL_WIDTH_20_40) {
+ 				set_tx_desc_data_bw(pdesc, 1);
+-				set_tx_desc_tx_sub_carrier(pdesc, 3);
++				set_tx_desc_tx_sub_carrier(pdesc, 0);
+ 			} else {
+ 				set_tx_desc_data_bw(pdesc, 0);
++				/* 1 is the upper half, 2 the lower one */
+ 				set_tx_desc_tx_sub_carrier(pdesc,
+-							   mac->cur_40_prime_sc);
++					mac->cur_40_prime_sc ==
++					PRIME_CHNL_OFFSET_UPPER ? 1 : 2);
+ 			}
+ 		} else {
+ 			set_tx_desc_data_bw(pdesc, 0);
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.h
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.h
+@@ -168,7 +168,7 @@ static inline void set_tx_desc_tx_sub_carrier(__le32 *__pdesc, u32 __val)
+ 
+ static inline void set_tx_desc_data_bw(__le32 *__pdesc, u32 __val)
+ {
+-	le32p_replace_bits((__pdesc + 4), __val, GENMASK(6, 5));
++	le32p_replace_bits((__pdesc + 5), __val, GENMASK(6, 5));
+ }
+ 
+ static inline void set_tx_desc_rts_short(__le32 *__pdesc, u32 __val)
