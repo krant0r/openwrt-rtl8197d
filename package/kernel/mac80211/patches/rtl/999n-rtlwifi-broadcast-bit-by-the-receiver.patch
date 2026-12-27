@@ -1,0 +1,35 @@
+rtlwifi: rtl8192ee, rtl8821ae: broadcast bit only for frames to a group
+
+The drivers looked at the destination of a frame, not at its receiver. A client
+sends broadcasts, such as ARP and DHCP requests, to its AP as unicast frames.
+They were marked as broadcast, which the chip sends once and without an
+acknowledgment. The vendor driver looks at the receiver.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -848,10 +848,8 @@ void rtl92ee_tx_fill_desc(struct ieee80211_hw *hw,
+ 	}
+ 
+ 	set_tx_desc_more_frag(pdesc, (lastseg ? 0 : 1));
+-	if (is_multicast_ether_addr(ieee80211_get_DA(hdr)) ||
+-	    is_broadcast_ether_addr(ieee80211_get_DA(hdr))) {
++	if (is_multicast_ether_addr(hdr->addr1))
+ 		set_tx_desc_bmc(pdesc, 1);
+-	}
+ 	set_tx_desc_own(pdesc, 1);
+ 	dma_wmb();
+ 	rtl_dbg(rtlpriv, COMP_SEND, DBG_TRACE, "\n");
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/trx.c
+@@ -822,10 +822,8 @@ void rtl8821ae_tx_fill_desc(struct ieee80211_hw *hw,
+ 		set_tx_desc_hwseq_sel(pdesc, 0);
+ 	}
+ 	set_tx_desc_more_frag(pdesc, (lastseg ? 0 : 1));
+-	if (is_multicast_ether_addr(ieee80211_get_DA(hdr)) ||
+-	    is_broadcast_ether_addr(ieee80211_get_DA(hdr))) {
++	if (is_multicast_ether_addr(hdr->addr1))
+ 		set_tx_desc_bmc(pdesc, 1);
+-	}
+ 
+ 	rtl8821ae_dm_set_tx_ant_by_tx_info(hw, pdesc8, ptcb_desc->mac_id);
+ 	rtl_dbg(rtlpriv, COMP_SEND, DBG_TRACE, "\n");
