@@ -1,0 +1,18 @@
+rtlwifi: rtl8821ae: ADC mask of RTL8812AE as in the vendor driver
+
+The vendor driver sets bit 10 of 0x800 to avoid a hanging transmitter while the
+energy detection is off, which it always is in this driver.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/phy.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/phy.c
+@@ -307,6 +307,10 @@ bool rtl8821ae_phy_bb_config(struct ieee80211_hw *hw)
+ 		crystal_cap = rtlefuse->crystalcap & 0x3F;
+ 		rtl_set_bbreg(hw, REG_MAC_PHY_CTRL, 0x7FF80000,
+ 			      (crystal_cap | (crystal_cap << 6)));
++		/* The vendor driver sets this against a hanging transmitter
++		 * while the energy detection (EDCCA) is off, as it is here.
++		 */
++		rtl_set_bbreg(hw, 0x800, BIT(10), 1);
+ 	} else {
+ 		crystal_cap = rtlefuse->crystalcap & 0x3F;
+ 		rtl_set_bbreg(hw, REG_MAC_PHY_CTRL, 0xFFF000,
