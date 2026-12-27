@@ -1,0 +1,96 @@
+rtlwifi: keep group frames for sleeping clients of an AP
+
+The driver sent broadcast and multicast frames at once, also while clients were
+asleep, so these clients lost them. Let mac80211 keep the frames and announce
+them in the DTIM beacon. Send them when the chip reports that the beacon is
+sent. Both chips of the router report this for every beacon.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/base.c
++++ b/drivers/net/wireless/realtek/rtlwifi/base.c
+@@ -395,6 +395,13 @@ static void _rtl_init_mac80211(struct ieee80211_hw *hw)
+ 	ieee80211_hw_set(hw, REPORTS_TX_ACK_STATUS);
+ 	ieee80211_hw_set(hw, SUPPORTS_AMSDU_IN_AMPDU);
+ 	ieee80211_hw_set(hw, SUPPORT_FAST_XMIT);
++	/* These chips report every beacon that was sent, see
++	 * _rtl_pci_group_tasklet().
++	 */
++	if (rtlhal->hw_type == HARDWARE_TYPE_RTL8192EE ||
++	    rtlhal->hw_type == HARDWARE_TYPE_RTL8821AE ||
++	    rtlhal->hw_type == HARDWARE_TYPE_RTL8812AE)
++		ieee80211_hw_set(hw, HOST_BROADCAST_PS_BUFFERING);
+ 
+ 	/* swlps or hwlps has been set in diff chip in init_sw_vars */
+ 	if (rtlpriv->psc.swctrl_lps) {
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.c
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.c
+@@ -955,6 +955,8 @@ static irqreturn_t _rtl_pci_interrupt(int irq, void *dev_id)
+ 	if (intvec.inta & rtlpriv->cfg->maps[RTL_IMR_TBDOK]) {
+ 		rtl_dbg(rtlpriv, COMP_INTR, DBG_TRACE,
+ 			"beacon ok interrupt!\n");
++		if (ieee80211_hw_check(hw, HOST_BROADCAST_PS_BUFFERING))
++			tasklet_schedule(&rtlpriv->works.irq_group_tasklet);
+ 		if (rtlpriv->use_new_trx_flow &&
+ 		    rtlpci->tx_ring[BEACON_QUEUE].buffer_desc) {
+ 			rtlpci->tx_ring[BEACON_QUEUE].buffer_desc[0].dword[0] &=
+@@ -1186,6 +1188,35 @@ static void _rtl_pci_prepare_bcn_tasklet(struct tasklet_struct *t)
+ 	spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
+ }
+ 
++/* Sleeping clients wake up for a DTIM beacon and stay awake for the group frames
++ * that it announces. mac80211 keeps these frames until then, send them right
++ * after the beacon.
++ */
++static void _rtl_pci_group_tasklet(struct tasklet_struct *t)
++{
++	struct rtl_priv *rtlpriv = from_tasklet(rtlpriv, t,
++						works.irq_group_tasklet);
++	struct ieee80211_hw *hw = rtlpriv->hw;
++	struct rtl_mac *mac = rtl_mac(rtlpriv);
++	struct rtl_tcb_desc tcb_desc;
++	struct ieee80211_vif *vif;
++	struct sk_buff *skb;
++
++	if (is_hal_stop(rtl_hal(rtlpriv)) ||
++	    rtl_psc(rtlpriv)->rfpwr_state != ERFON)
++		return;
++
++	rcu_read_lock();
++	vif = READ_ONCE(mac->vif);
++	if (vif && vif->type == NL80211_IFTYPE_AP && mac->beacon_enabled) {
++		while ((skb = ieee80211_get_buffered_bc(hw, vif))) {
++			memset(&tcb_desc, 0, sizeof(tcb_desc));
++			rtlpriv->intf_ops->adapter_tx(hw, NULL, skb, &tcb_desc);
++		}
++	}
++	rcu_read_unlock();
++}
++
+ static void _rtl_pci_init_trx_var(struct ieee80211_hw *hw)
+ {
+ 	struct rtl_pci *rtlpci = rtl_pcidev(rtl_pcipriv(hw));
+@@ -1277,6 +1308,7 @@ static void _rtl_pci_init_struct(struct ieee80211_hw *hw,
+ 	tasklet_setup(&rtlpriv->works.irq_tasklet, _rtl_pci_irq_tasklet);
+ 	tasklet_setup(&rtlpriv->works.irq_prepare_bcn_tasklet,
+ 		     _rtl_pci_prepare_bcn_tasklet);
++	tasklet_setup(&rtlpriv->works.irq_group_tasklet, _rtl_pci_group_tasklet);
+ 	INIT_WORK(&rtlpriv->works.lps_change_work,
+ 		  rtl_lps_change_work_callback);
+ }
+@@ -1871,6 +1903,7 @@ static void rtl_pci_deinit(struct ieee80211_hw *hw)
+ 	struct rtl_pci *rtlpci = rtl_pcidev(rtl_pcipriv(hw));
+ 
+ 	synchronize_irq(rtlpci->pdev->irq);
++	tasklet_kill(&rtlpriv->works.irq_group_tasklet);
+ 	napi_disable(&rtlpci->napi);
+ 	netif_napi_del(&rtlpci->napi);
+ 	free_netdev(rtlpci->napi_dev);
+--- a/drivers/net/wireless/realtek/rtlwifi/wifi.h
++++ b/drivers/net/wireless/realtek/rtlwifi/wifi.h
+@@ -2444,6 +2444,7 @@ struct rtl_works {
+ 	/*task */
+ 	struct tasklet_struct irq_tasklet;
+ 	struct tasklet_struct irq_prepare_bcn_tasklet;
++	struct tasklet_struct irq_group_tasklet;
+ 
+ 	/*work queue */
+ 	struct workqueue_struct *rtl_wq;
