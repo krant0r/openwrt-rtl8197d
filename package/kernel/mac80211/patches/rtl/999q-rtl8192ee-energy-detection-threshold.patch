@@ -1,0 +1,28 @@
+rtlwifi: rtl8192ee: energy detection threshold of the vendor driver
+
+With a high gain the threshold was set to a fixed low value, at which the chip
+stays silent for every weak noise. Let it follow the gain, as the vendor driver
+does. Next to a strong AP the speed is the same with both.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/dm.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/dm.c
+@@ -528,11 +528,14 @@ static void rtl92ee_dm_dynamic_edcca(struct ieee80211_hw *hw)
+ 	reg_c58 = rtl_get_bbreg(hw, ROFDM0_XBAGCCORE1, MASKBYTE0);
+ 
+ 	if (reg_c50 > 0x28 && reg_c58 > 0x28) {
+-		if (!rtlpriv->rtlhal.pre_edcca_enable) {
+-			rtl_write_byte(rtlpriv, ROFDM0_ECCATHRESHOLD, 0x03);
+-			rtl_write_byte(rtlpriv, ROFDM0_ECCATHRESHOLD + 2, 0x00);
+-			rtlpriv->rtlhal.pre_edcca_enable = true;
+-		}
++		/* The threshold follows the gain, as in the vendor driver. A
++		 * fixed low one keeps the chip silent for every weak noise.
++		 */
++		s8 l2h = 20 + 0x32 - max(reg_c50, reg_c58);
++
++		rtl_write_byte(rtlpriv, ROFDM0_ECCATHRESHOLD, l2h);
++		rtl_write_byte(rtlpriv, ROFDM0_ECCATHRESHOLD + 2, l2h - 8);
++		rtlpriv->rtlhal.pre_edcca_enable = true;
+ 	} else if (reg_c50 < 0x25 && reg_c58 < 0x25) {
+ 		if (rtlpriv->rtlhal.pre_edcca_enable) {
+ 			rtl_write_byte(rtlpriv, ROFDM0_ECCATHRESHOLD, 0x7f);
