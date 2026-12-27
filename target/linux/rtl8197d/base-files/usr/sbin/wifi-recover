@@ -14,8 +14,8 @@
 #
 # First the radio is stopped and started. The link of a chip that is silent is
 # reset as well (reset_link of pci-rtl819x). If that does not help, the router
-# reboots, at most MAX_REBOOTS times in a row: a second reset of the link can
-# make the chip leave the bus.
+# reboots, at most MAX_REBOOTS times in a row, once if the cause may be outside:
+# a second reset of the link can make the chip leave the bus.
 
 PERIOD=20	# seconds between two checks
 MISSES=3	# bad checks in a row before a restart: chip
@@ -129,20 +129,36 @@ client_fault() { # <pci address> <has been connected>
 	return 0
 }
 
-reboot_router() { # <reason>
+reboot_router() { # <reason> [limit]
 	local n=0
 	[ -f "$STATE" ] && read -r n < "$STATE"
-	if [ "${n:-0}" -ge "$MAX_REBOOTS" ]; then
+	if [ "${n:-0}" -ge "${2:-$MAX_REBOOTS}" ]; then
 		say "$1. $n reboots did not help, no further one"
 		return 1
 	fi
-	say "$1, rebooting the router"
-	echo $((${n:-0} + 1)) > "$STATE"
+	n=$((${n:-0} + 1))
+	echo "$n" 2>/dev/null > "$STATE"
 	sync
+	# Without the counter the router could reboot for ever
+	if [ "$(cat "$STATE" 2>/dev/null)" != "$n" ]; then
+		say "$1. $STATE cannot be written, no reboot"
+		return 1
+	fi
+	say "$1, rebooting the router"
 	reboot
 	# The normal way can wait for the hung driver
 	sleep 60
 	echo b > /proc/sysrq-trigger
+}
+
+# A radio that is switched off in the settings has nothing to repair
+wanted() { # <radio>
+	local s
+	[ -n "$1" ] && [ "$(uci -q get "wireless.$1.disabled")" != 1 ] || return 1
+	for s in $(uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)\.device='$1'\$/\1/p"); do
+		[ "$(uci -q get "wireless.$s.disabled")" = 1 ] || return 0
+	done
+	return 1
 }
 
 wait_down() { # <pci device directory>
@@ -162,7 +178,7 @@ restart() { # <pci device directory> <reason> [link]
 	[ "$(uci -q get "wireless.$radio.disabled")" = 1 ] && return 1
 
 	# A hung driver could keep this script waiting for ever
-	(sleep 300; reboot_router "$radio: the restart does not finish") &
+	(sleep 300; [ -d "/proc/$$" ] && reboot_router "$radio: the restart does not finish") &
 	guard=$!
 
 	say "$radio ($addr): $2, restarting the ${3:-radio}"
@@ -173,7 +189,8 @@ restart() { # <pci device directory> <reason> [link]
 		host="${host%%.pcie/*}.pcie"
 		if [ -e "$host/reset_link" ] && ! echo 1 > "$host/reset_link"; then
 			kill "$guard"
-			reboot_router "$radio: the chip does not come back"
+			reboot_router "$radio: the chip does not come back" ||
+				wifi up "$radio"
 			return
 		fi
 	fi
@@ -183,7 +200,7 @@ restart() { # <pci device directory> <reason> [link]
 
 check() { # <pci device directory>
 	local dev="$1" key count last misses net_misses next resets fault_at was now
-	local reason= link= net_reason= net_since irq radio client stuck=0 dma=
+	local reason= link= net_reason= net_since irq radio client stuck=0 dma= cfg limit
 	[ -d "$dev/ieee80211" ] || return
 	key="$(echo "${dev##*/}" | tr -c 'a-z0-9\n' _)"
 	eval "last=\$last_$key misses=\${misses_$key:-0} next=\${next_$key:-0}"
@@ -191,7 +208,8 @@ check() { # <pci device directory>
 	eval "fault_at=\${fault_at_$key:-0} was=\${was_$key:-0} net_since=\${net_since_$key:-0}"
 
 	read -r irq < "$dev/irq"
-	count="$(irq_count "$irq")"
+	# Under full load the driver works without interrupts
+	count="$(irq_count "$irq") $(cat "$dev"/net/*/statistics/rx_packets 2>/dev/null | tr '\n' ' ')"
 	find_client "$dev"
 	[ -e "$dev/tx_stuck" ] && read -r stuck dma < "$dev/tx_stuck"
 	now="$(uptime_s)"
@@ -213,6 +231,9 @@ check() { # <pci device directory>
 		misses=0
 	fi
 
+	# New settings can be wrong, so start to learn again
+	cfg="$(uci -q show wireless | md5sum)"
+	eval "[ \"\$cfg\" = \"\$cfg_$key\" ] || was=0; cfg_$key=\$cfg"
 	if [ -z "$reason" ] && [ -n "$client" ]; then
 		client_up && was=1
 		if client_fault "${dev##*/}" "$was"; then
@@ -226,8 +247,12 @@ check() { # <pci device directory>
 		fi
 	fi
 
-	if [ -n "$reason" ] && [ "$now" -ge "$next" ]; then
+	radio=
+	if [ -n "$reason" ]; then
 		radio="$(radio_of "${dev##*/}")"
+		wanted "$radio" || reason=
+	fi
+	if [ -n "$reason" ] && [ "$now" -ge "$next" ]; then
 		case "$reason" in
 		"$GATEWAY"*)
 			# Most likely a fault of the other side, never reboot
@@ -235,7 +260,12 @@ check() { # <pci device directory>
 			;;
 		*)
 			if [ "$resets" -ge 1 ]; then
-				reboot_router "$radio: $reason after a restart"
+				# The cause may be outside of the router
+				case "$reason" in
+				"no networks"*|"the client does not"*) limit=1 ;;
+				*) limit=$MAX_REBOOTS ;;
+				esac
+				reboot_router "$radio: $reason after a restart" "$limit"
 			else
 				restart "$dev" "$reason" $link
 			fi
