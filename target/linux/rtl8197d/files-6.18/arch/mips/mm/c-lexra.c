@@ -38,6 +38,8 @@ void lexra_cache_init(void);
 #define CCTL_ICACHE_FLUSH		0x2	/* Invalidate I-cache */
 #define CCTL_DCACHE_WBACK		0x100	/* Write-back D-cache */
 #define CCTL_DCACHE_FLUSH		0x200	/* Write-back and invalidate D-cache */
+#define CCTL_IMEM_FILL			0x10	/* Load I-MEM from its window in RAM */
+#define CCTL_IMEM_OFF			0x20	/* Fetch the window from RAM again */
 
 /*
  * CACHE instruction opcodes for RLX
@@ -163,6 +165,42 @@ static noinline void rlx_flush_dcache_range(unsigned long start, unsigned long e
  * Flush I-cache range
  * RLX4181 does NOT have ICACHE_OP, so we must use CCTL to flush entire I-cache
  */
+#ifdef CONFIG_RTL8197D_IMEM
+extern char __iram[], __iram_tail[];
+
+/*
+ * I-MEM holds a copy of the code taken at boot. Take it again when that code
+ * changes, or a static key switched later would have no effect there.
+ */
+static void rlx_refill_imem(void)
+{
+	unsigned long flags;
+
+	local_irq_save(flags);
+	__asm__ __volatile__(
+		".set	push\n"
+		".set	noreorder\n"
+		"mtc0	$0, $20\n"
+		"nop\n"
+		"nop\n"
+		"mtc0	%0, $20\n"
+		"nop\n"
+		"nop\n"
+		"mtc0	$0, $20\n"
+		"nop\n"
+		"nop\n"
+		"mtc0	%1, $20\n"
+		"nop\n"
+		"nop\n"
+		"mtc0	$0, $20\n"
+		"nop\n"
+		"nop\n"
+		".set	pop\n"
+		: : "r" (CCTL_IMEM_OFF), "r" (CCTL_IMEM_FILL) : "memory");
+	local_irq_restore(flags);
+}
+#endif
+
 static void rlx_flush_icache_range(unsigned long start, unsigned long end)
 {
 	/*
@@ -175,6 +213,10 @@ static void rlx_flush_icache_range(unsigned long start, unsigned long end)
 		return;
 	rlx_flush_dcache_range(start, end);
 	CCTL_OP(CCTL_ICACHE_FLUSH);
+#ifdef CONFIG_RTL8197D_IMEM
+	if (start < (unsigned long)__iram_tail && end > (unsigned long)__iram)
+		rlx_refill_imem();
+#endif
 }
 
 /*

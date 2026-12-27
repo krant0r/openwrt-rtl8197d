@@ -99,6 +99,17 @@ config RTL8196E_IMEM
 
 	  If unsure, say Y.
 
+config RTL8197D_IMEM
+	bool "Keep hot kernel functions in the on-chip I-MEM"
+	depends on SOC_RTL8197D
+	default y
+	help
+	  Link the functions listed in imem-rtl8197d.lds.h next to each other
+	  and map them at boot to the 16 KB on-chip instruction memory. They
+	  never miss the I-cache then.
+
+	  If unsure, say Y.
+
 # CONFIG_RTL8196E_IMEM_POC_DRAM was removed in v3.4.2: the v3.4.0 IRAM
 # PoC measured -4 % UDP TX when ring metadata was placed in DMEM, so no
 # code carries __dram_poc annotations and the option became dead config.

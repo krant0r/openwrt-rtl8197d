@@ -42,7 +42,7 @@
 
 #include <asm/mach-realtek/realtek_mem.h>
 
-#ifdef CONFIG_RTL8196E_IMEM
+#if defined(CONFIG_RTL8196E_IMEM) || defined(CONFIG_RTL8197D_IMEM)
 extern void _imem_dmem_init(void);
 #endif
 
@@ -185,7 +185,7 @@ void __init plat_mem_setup(void)
 {
 	void *dtb = NULL;
 
-#ifdef CONFIG_RTL8196E_IMEM
+#if defined(CONFIG_RTL8196E_IMEM) || defined(CONFIG_RTL8197D_IMEM)
 	/*
 	 * Initialise on-chip I-MEM and D-MEM.
 	 *
