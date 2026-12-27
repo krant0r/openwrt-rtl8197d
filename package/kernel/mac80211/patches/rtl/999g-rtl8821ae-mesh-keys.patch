@@ -1,0 +1,30 @@
+rtlwifi: rtl8821ae: give every mesh peer its own key entry
+
+Only an AP looked for a free entry. All mesh peers shared the one for the
+pairwise key of a station, so a second peer replaced the key of the first one.
+Treat a mesh point like an AP, as RTL8192EE does.
+
+Not tested with a mesh network.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
+@@ -3963,7 +3963,8 @@ void rtl8821ae_set_key(struct ieee80211_hw *hw, u32 key_index,
+ 				macaddr = cam_const_broad;
+ 				entry_id = key_index;
+ 			} else {
+-				if (mac->opmode == NL80211_IFTYPE_AP) {
++				if (mac->opmode == NL80211_IFTYPE_AP ||
++				    mac->opmode == NL80211_IFTYPE_MESH_POINT) {
+ 					entry_id = rtl_cam_get_free_entry(hw, p_macaddr);
+ 					if (entry_id >=  TOTAL_CAM_ENTRY) {
+ 						pr_err("an not find free hwsecurity cam entry\n");
+@@ -3982,7 +3983,8 @@ void rtl8821ae_set_key(struct ieee80211_hw *hw, u32 key_index,
+ 			rtl_dbg(rtlpriv, COMP_SEC, DBG_DMESG,
+ 				"delete one entry, entry_id is %d\n",
+ 				entry_id);
+-			if (mac->opmode == NL80211_IFTYPE_AP)
++			if (mac->opmode == NL80211_IFTYPE_AP ||
++			    mac->opmode == NL80211_IFTYPE_MESH_POINT)
+ 				rtl_cam_del_entry(hw, p_macaddr);
+ 			rtl_cam_delete_one_entry(hw, p_macaddr, entry_id);
+ 		} else {
