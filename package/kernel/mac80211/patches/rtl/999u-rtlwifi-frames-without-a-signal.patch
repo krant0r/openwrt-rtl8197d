@@ -1,0 +1,34 @@
+rtlwifi: rtl8192ee, rtl8821ae: do not report a signal that was not measured
+
+Only the first frame of an aggregate comes with the signal. The others were
+reported with 10 dBm or with the signal of the frame before, possibly of another
+client. "iw station dump" showed an average of +68 dBm.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -430,6 +430,11 @@ bool rtl92ee_rx_query_desc(struct ieee80211_hw *hw,
+ 						   p_drvinfo);
+ 	}
+ 	rx_status->signal = status->recvsignalpower + 10;
++	/* Only the first frame of an aggregate comes with the signal */
++	if (phystatus)
++		rx_status->flag &= ~RX_FLAG_NO_SIGNAL_VAL;
++	else
++		rx_status->flag |= RX_FLAG_NO_SIGNAL_VAL;
+ 	if (status->packet_report_type == TX_REPORT2) {
+ 		status->macid_valid_entry[0] =
+ 			get_rx_rpt2_desc_macid_valid_1(pdesc);
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/trx.c
+@@ -545,6 +545,11 @@ bool rtl8821ae_rx_query_desc(struct ieee80211_hw *hw,
+ 		translate_rx_signal_stuff(hw, skb, status, pdesc, p_drvinfo);
+ 	}
+ 	rx_status->signal = status->recvsignalpower + 10;
++	/* Only the first frame of an aggregate comes with the signal */
++	if (phystatus)
++		rx_status->flag &= ~RX_FLAG_NO_SIGNAL_VAL;
++	else
++		rx_status->flag |= RX_FLAG_NO_SIGNAL_VAL;
+ 	if (status->packet_report_type == TX_REPORT2) {
+ 		status->macid_valid_entry[0] =
+ 		  get_rx_rpt2_desc_macid_valid_1(pdesc);
