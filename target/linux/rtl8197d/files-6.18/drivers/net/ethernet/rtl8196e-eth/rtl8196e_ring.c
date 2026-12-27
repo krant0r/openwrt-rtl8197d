@@ -128,15 +128,14 @@ static __always_inline struct rtl_pktHdr *rtl8196e_ph(struct rtl8196e_ring *ring
 }
 
 /*
- * RX checksum policy. Only unfragmented IPv4 UDP has been characterized on
+ * RX checksum policy. Unfragmented IPv4 UDP and TCP have been characterized on
  * this switch: CSUM_IP_OK and CSUM_TCPUDP_OK together mean that both checksums
  * were verified. Everything else stays CHECKSUM_NONE until its descriptor-bit
- * semantics have been measured with deliberately corrupted traffic. This
- * deliberately trades TCP throughput for the kernel's checksum-integrity
- * contract instead of trusting an unverified hardware indication.
+ * semantics have been measured with deliberately corrupted traffic.
  *
  * @skb->data points at the IP header here because eth_type_trans() pulled the
  * Ethernet header. VLAN-encapsulated traffic therefore takes the safe default.
+ * The type comes from the frame: with DSA skb->protocol is ETH_P_XDSA.
  */
 static __always_inline void rtl8196e_rx_set_csum(struct net_device *dev,
 						 struct sk_buff *skb, u16 ph_flags)
@@ -145,14 +144,15 @@ static __always_inline void rtl8196e_rx_set_csum(struct net_device *dev,
 
 	skb->ip_summed = CHECKSUM_NONE;
 	if (unlikely(!(dev->features & NETIF_F_RXCSUM)) ||
-	    skb->protocol != htons(ETH_P_IP) ||
+	    eth_hdr(skb)->h_proto != htons(ETH_P_IP) ||
 	    skb->len < sizeof(struct iphdr))
 		return;
 
 	iph = (const struct iphdr *)skb->data;
 	if (iph->version != 4 || iph->ihl < 5 ||
 	    skb->len < (unsigned int)iph->ihl * 4 ||
-	    iph->protocol != IPPROTO_UDP || ip_is_fragment(iph))
+	    (iph->protocol != IPPROTO_UDP && iph->protocol != IPPROTO_TCP) ||
+	    ip_is_fragment(iph))
 		return;
 
 	if ((ph_flags & (CSUM_IP_OK | CSUM_TCPUDP_OK)) ==
@@ -801,7 +801,7 @@ int rtl8196e_ring_rx_poll(struct rtl8196e_ring *ring, int budget,
 				__vlan_hwaccel_put_tag(skb, htons(ETH_P_8021Q),
 						       ph->ph_vlanId);
 		}
-		/* Trust hardware checksums only for characterized IPv4 UDP. */
+		/* Trust hardware checksums only for characterized IPv4 UDP and TCP. */
 		rtl8196e_rx_set_csum(dev, skb, ph->ph_flags);
 		if (unlikely(ring->rx_debug_once == 0)) {
 			ring->rx_debug_once = 1;
