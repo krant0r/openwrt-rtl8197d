@@ -1,0 +1,26 @@
+rtlwifi: rtl8192ee: encrypt the group frames of an AP in software
+
+Next to a client the chip is told not to look for a key for group frames, so that
+it does not decrypt those of the client with the wrong one (SCR_NOSKMC). It then
+finds no key for the group frames of the AP either and does not send them. With
+the bit cleared by hand a laptop got 36 of 36 broadcast frames, before 0. The bit
+is needed, so let mac80211 encrypt these few frames.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/core.c
++++ b/drivers/net/wireless/realtek/rtlwifi/core.c
+@@ -2006,6 +2006,15 @@ static int rtl_op_set_key(struct ieee80211_hw *hw, enum set_key_cmd cmd,
+ 	    rtlpriv->sec.sw_client_group_key &&
+ 	    !(key->flags & IEEE80211_KEY_FLAG_PAIRWISE))
+ 		return cmd == SET_KEY ? -EOPNOTSUPP : 0;
++	/* With SCR_NOSKMC, see enable_hw_security_config(), the chip finds no
++	 * key for the group frames of the AP either and does not send them.
++	 */
++	if (vif->type == NL80211_IFTYPE_AP &&
++	    rtlpriv->cfg->ops->set_client_port &&
++	    !(key->flags & IEEE80211_KEY_FLAG_PAIRWISE) &&
++	    (key->cipher == WLAN_CIPHER_SUITE_CCMP ||
++	     key->cipher == WLAN_CIPHER_SUITE_TKIP))
++		return cmd == SET_KEY ? -EOPNOTSUPP : 0;
+ 	if (rtlpriv->mac80211.client.vif &&
+ 	    (key->cipher == WLAN_CIPHER_SUITE_WEP40 ||
+ 	     key->cipher == WLAN_CIPHER_SUITE_WEP104))
