@@ -1,0 +1,18 @@
+rtlwifi: rtl8192ee: do not read a register for every CCK frame
+
+The bit is read once after the tables are loaded and does not change. The
+driver read it again over PCIe for every received CCK frame. RTL8821AE uses the
+stored value too.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -58,8 +58,7 @@ static void _rtl92ee_query_rxphystatus(struct ieee80211_hw *hw,
+ 		 * (2)PWDB, Average PWDB calculated by
+ 		 * hardware (for rate adaptive)
+ 		 */
+-		cck_highpwr = (u8)rtl_get_bbreg(hw, RFPGA0_XA_HSSIPARAMETER2,
+-						 BIT(9));
++		cck_highpwr = (u8)rtlpriv->phy.cck_high_power;
+ 
+ 		lan_idx = ((cck_agc_rpt & 0xE0) >> 5);
+ 		vga_idx = (cck_agc_rpt & 0x1f);
