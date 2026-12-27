@@ -26,6 +26,17 @@ only after a DTIM beacon, because the driver does not announce such frames.
  
  	return ac_to_hwq[queue_index];
  }
+@@ -1777,7 +1788,9 @@ static int rtl_pci_tx(struct ieee80211_hw *hw,
+ 	     (rtlpriv->cfg->ops->get_available_desc &&
+ 	      rtlpriv->cfg->ops->get_available_desc(hw, hw_queue) <=
+ 	      (rtlpriv->use_new_trx_flow ? 32 : 0)))) {
+-		ieee80211_stop_queue(hw, skb_get_queue_mapping(skb));
++		/* Group frames must not stop the queue of the unicast frames */
++		if (hw_queue != HIGH_QUEUE)
++			ieee80211_stop_queue(hw, skb_get_queue_mapping(skb));
+ 		spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
+ 		ieee80211_free_txskb(hw, skb);
+ 		return 0;
 --- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
 +++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
 @@ -989,6 +989,9 @@ static void _rtl92ee_hw_configure(struct ieee80211_hw *hw)
