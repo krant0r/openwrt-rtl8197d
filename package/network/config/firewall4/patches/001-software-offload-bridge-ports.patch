@@ -1,16 +1,17 @@
-fw4: list the ports of a bridge for software flow offloading
+fw4: list the ports of a bridge for flow offloading
 
 The 6.18 kernel offloads a connection only if the port behind the bridge is a
-device of the flowtable. The list had br-lan, but not its ports, so nothing was
-offloaded and every packet searched the route again in vain.
+device of the flowtable. For software offloading the list had br-lan, but not
+its ports, so nothing was offloaded and every packet searched the route again
+in vain. Add the ports. The main branch of OpenWrt has the same change (fw4:
+list lower devices for software flow offloading).
 
-Add the ports. A Wi-Fi interface often comes up after the firewall, so list
-these by prefix, which needs Linux 6.17. The main branch of OpenWrt has the
-same change (fw4: list lower devices for software flow offloading).
+A Wi-Fi interface often comes up after the firewall, and the list of either
+mode then misses it. List these by prefix, which needs Linux 6.17.
 
 --- a/root/usr/share/ucode/fw4.uc
 +++ b/root/usr/share/ucode/fw4.uc
-@@ -546,10 +546,20 @@
+@@ -546,15 +546,23 @@
  		if (!devices) {
  			devices = [];
  
@@ -20,15 +21,21 @@ same change (fw4: list lower devices for software flow offloading).
 +			bus?.disconnect();
 +
 +			// Linux 6.18 offloads a flow only if the bridge port is listed.
-+			// A Wi-Fi interface can appear later, so list these by prefix.
  			for (let zone in this.zones())
  				for (let device in zone.related_physdevs)
  					if (fs.access(`/sys/class/net/${device}`))
 -						push(devices, device);
+-
+-			devices = sort(uniq(devices));
 +						push(devices, device, ...resolve_lower_devices(devstatus, device));
-+
-+			devices = filter(devices, device => !match(device, /^phy[0-9]/));
-+			push(devices, "phy*");
- 
- 			devices = sort(uniq(devices));
  		}
+ 
+-		return devices;
++		// A Wi-Fi interface can appear later, so list these by prefix.
++		devices = filter(devices, device => !match(device, /^phy[0-9]/));
++		push(devices, "phy*");
++
++		return sort(uniq(devices));
+ 	},
+ 
+ 	check_set_types: function() {
