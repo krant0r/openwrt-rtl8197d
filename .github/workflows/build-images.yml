@@ -5,7 +5,7 @@ name: build-images
 
 on:
   push:
-    branches: [ci/github-build]
+    branches: [ci/github-build, ci/imem]
     paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 

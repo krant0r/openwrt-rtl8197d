@@ -1,9 +1,25 @@
 --- a/arch/mips/kernel/vmlinux.lds.S
 +++ b/arch/mips/kernel/vmlinux.lds.S
-@@ -84,6 +84,34 @@
+@@ -62,6 +62,14 @@
+ 	_text = .;	/* Text and read-only data */
+ 	.text : {
+ 		HEAD_TEXT
++#ifdef CONFIG_RTL8197D_IMEM
++		/* Loaded to the on-chip I-MEM at boot by _imem_dmem_init() */
++		. = ALIGN(16384);
++		__iram = .;
++#include "../realtek/imem-rtl8197d.lds.h"
++		__iram_tail = .;
++		. = ALIGN(16384);
++#endif
+ 		TEXT_TEXT
+ 		SCHED_TEXT
+ 		LOCK_TEXT
+@@ -83,6 +91,42 @@
+ 		KEEP(*(__dbe_table))
  		__stop___dbe_table = .;
  	}
- 
++
 +#ifdef CONFIG_RTL8196E_IMEM
 +	/*
 +	 * On-chip I-MEM (instruction SRAM): 16 KB.
@@ -32,6 +48,13 @@
 +	__dram_end = .;
 +#endif
 +
++#ifdef CONFIG_RTL8197D_IMEM
++	__dram_start = .;		/* D-MEM is not used */
++	__dram_end = .;
++	ASSERT((__iram & 0x3fff) == 0, "I-MEM window is not aligned to 16 KB")
++	ASSERT(__iram_tail > __iram, "I-MEM window is empty")
++	ASSERT(__iram_tail - __iram <= 0x4000, "I-MEM functions exceed 16 KB")
++#endif
+ 
  	_sdata = .;			/* Start of data section */
  	RO_DATA(4096)
- 
