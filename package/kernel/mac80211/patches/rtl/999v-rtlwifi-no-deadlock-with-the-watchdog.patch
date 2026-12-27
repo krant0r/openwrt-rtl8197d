@@ -1,0 +1,19 @@
+rtlwifi: no deadlock between the watchdog and rtl_op_stop()
+
+The watchdog waited for conf_mutex, while rtl_op_stop() holds it and waits for
+the end of the watchdog. Both could wait for ever, with every Wi-Fi command
+behind them. Skip one check if the lock is taken.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/base.c
++++ b/drivers/net/wireless/realtek/rtlwifi/base.c
+@@ -2091,7 +2091,9 @@ static void rtl_client_check_beacons(struct ieee80211_hw *hw)
+ 	struct rtl_mac *mac = rtl_mac(rtlpriv);
+ 	struct rtl_client *client = &mac->client;
+ 
+-	mutex_lock(&rtlpriv->locks.conf_mutex);
++	/* rtl_op_stop() holds the lock while it waits for the end of this work */
++	if (!mutex_trylock(&rtlpriv->locks.conf_mutex))
++		return;
+ 	if (!client->vif || !client->linked || mac->act_scanning ||
+ 	    client->bcn_rx_inperiod) {
+ 		client->lost_periods = 0;
