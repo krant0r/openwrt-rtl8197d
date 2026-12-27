@@ -34,6 +34,7 @@
 #include <linux/list.h>
 #include <linux/mutex.h>
 #include <linux/netdevice.h>
+#include <linux/notifier.h>
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
 #include <linux/slab.h>
@@ -98,6 +99,7 @@ struct rtl_netif_slot {
 
 struct rtl_extip_slot {
 	bool used;
+	bool wan_ip;	/* one reference is held by rtl_wan_ips_get() */
 	u32 refcnt;
 	u32 ext_ip;	/* host byte order (same as BE on MIPS) */
 };
@@ -160,6 +162,7 @@ struct rtl8196e_hwnat {
 	struct mutex lock;
 	bool hw_enabled;
 	int bind_count;
+	struct notifier_block inetaddr_nb;
 
 	struct list_head flows;
 	struct list_head block_cb_list;
@@ -520,6 +523,66 @@ static void rtl_extip_put(struct rtl8196e_hwnat *hwnat, int idx)
 	}
 }
 
+/*
+ * A packet from the WAN goes to the CPU only if its destination is in the
+ * EXT_INT_IP table. Any other one matches the default route and is lost. So
+ * while flows are offloaded, the table must hold all addresses of the WAN, not
+ * only the one the flows use: with PPPoE they are on different interfaces.
+ */
+static int rtl_wan_ips_get(struct rtl8196e_hwnat *hwnat, struct net *net,
+			   int wan_ifindex)
+{
+	u32 ips[RTL_EXTIP_TABLE_SIZE];
+	const struct in_ifaddr *ifa;
+	struct in_device *in_dev;
+	struct net_device *wan_dev, *dev;
+	int i, idx, n = 0;
+
+	rcu_read_lock();
+	wan_dev = dev_get_by_index_rcu(net, wan_ifindex);
+	for_each_netdev_rcu(net, dev) {
+		if (!wan_dev)
+			break;
+		if (dev != wan_dev && !netdev_has_upper_dev_all_rcu(wan_dev, dev))
+			continue;
+		in_dev = __in_dev_get_rcu(dev);
+		if (!in_dev)
+			continue;
+		in_dev_for_each_ifa_rcu(ifa, in_dev) {
+			if (n == RTL_EXTIP_TABLE_SIZE) {
+				rcu_read_unlock();
+				return -ENOSPC;
+			}
+			ips[n++] = ntohl(ifa->ifa_local);
+		}
+	}
+	rcu_read_unlock();
+	if (!wan_dev)
+		return -ENODEV;
+
+	for (i = 0; i < n; i++) {
+		idx = rtl_extip_get(hwnat, ips[i]);
+		if (idx < 0)
+			return idx;
+		if (hwnat->extips[idx].wan_ip)
+			hwnat->extips[idx].refcnt--;	/* same address twice */
+		hwnat->extips[idx].wan_ip = true;
+	}
+	return 0;
+}
+
+static void rtl_wan_ips_put(struct rtl8196e_hwnat *hwnat)
+{
+	int i;
+
+	for (i = 0; i < RTL_EXTIP_TABLE_SIZE; i++) {
+		if (!hwnat->extips[i].wan_ip)
+			continue;
+		hwnat->extips[i].wan_ip = false;
+		rtl_extip_put(hwnat, i);
+	}
+}
+
 /* The default route needs at least two next hops, so write the same one twice. */
 static int rtl_nh_write(const struct rtl_nexthop *nh)
 {
@@ -797,6 +860,8 @@ static void rtl_flow_release(struct rtl8196e_hwnat *hwnat,
 	if (flow->has_netifs) {
 		rtl_netif_put(hwnat, flow->in_netif);
 		rtl_netif_put(hwnat, flow->out_netif);
+		if (!hwnat->netifs[RTL_NETIF_EXT].refcnt)
+			rtl_wan_ips_put(hwnat);
 	}
 	kfree(flow);
 }
@@ -926,6 +991,7 @@ static int rtl_flow_add(struct rtl8196e_hwnat *hwnat,
 	bool dsa_mode = hwnat->dsa_active;
 	u64 allowed_keys;
 	u32 l2_row = 0, l2_col = 0, l2_ports;
+	int in_ifindex = 0;
 	int i, ret;
 
 	if (!tc_can_offload(in_dev))
@@ -939,6 +1005,7 @@ static int rtl_flow_add(struct rtl8196e_hwnat *hwnat,
 		flow_rule_match_meta(rule, &meta);
 		if (!meta.mask->ingress_ifindex)
 			return -EOPNOTSUPP;
+		in_ifindex = meta.key->ingress_ifindex;
 		if (!hwnat->dsa_cbs.resolve_port ||
 		    hwnat->dsa_cbs.resolve_port(hwnat->dsa_priv,
 						meta.key->ingress_ifindex,
@@ -1195,6 +1262,12 @@ static int rtl_flow_add(struct rtl8196e_hwnat *hwnat,
 			goto err_flow;
 		}
 		flow->has_netifs = true;
+		if (hwnat->netifs[RTL_NETIF_EXT].refcnt == 1) {
+			ret = rtl_wan_ips_get(hwnat, dev_net(in_dev), has_snat ?
+					      out_dev->ifindex : in_ifindex);
+			if (ret)
+				goto err_flow;
+		}
 	}
 
 	if (has_snat) {
@@ -1634,6 +1707,20 @@ void rtl8196e_hwnat_l2_unlock(struct rtl8196e_hwnat *hwnat)
 		mutex_unlock(&hwnat->lock);
 }
 
+/* The addresses of the WAN may have changed, see rtl_wan_ips_get(). */
+static int rtl_inetaddr_event(struct notifier_block *nb, unsigned long event,
+			      void *ptr)
+{
+	struct rtl8196e_hwnat *hwnat = container_of(nb, struct rtl8196e_hwnat,
+						    inetaddr_nb);
+
+	mutex_lock(&hwnat->lock);
+	if (hwnat->netifs[RTL_NETIF_EXT].refcnt)
+		rtl_flush_flows_locked(hwnat);
+	mutex_unlock(&hwnat->lock);
+	return NOTIFY_DONE;
+}
+
 struct rtl8196e_hwnat *rtl8196e_hwnat_init(const struct rtl8196e_hwnat_ctx *ctx)
 {
 	struct rtl8196e_hwnat *hwnat;
@@ -1648,6 +1735,8 @@ struct rtl8196e_hwnat *rtl8196e_hwnat_init(const struct rtl8196e_hwnat_ctx *ctx)
 	INIT_LIST_HEAD(&hwnat->block_cb_list);
 	hwnat->proc_entry = proc_create_single_data("rtl8196e_hwnat", 0444, NULL,
 						    rtl_hwnat_proc_show, hwnat);
+	hwnat->inetaddr_nb.notifier_call = rtl_inetaddr_event;
+	register_inetaddr_notifier(&hwnat->inetaddr_nb);
 	return hwnat;
 }
 
@@ -1656,6 +1745,7 @@ void rtl8196e_hwnat_exit(struct rtl8196e_hwnat *hwnat)
 	if (!hwnat)
 		return;
 
+	unregister_inetaddr_notifier(&hwnat->inetaddr_nb);
 	if (hwnat->proc_entry)
 		proc_remove(hwnat->proc_entry);
 
