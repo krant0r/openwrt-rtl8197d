@@ -1,0 +1,34 @@
+rtlwifi: 16 attempts per frame for an access point
+
+The limit was 7, that of the factory firmware is 16. Clients at the edge lose
+fewer frames.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/core.c
++++ b/drivers/net/wireless/realtek/rtlwifi/core.c
+@@ -378,7 +378,7 @@ static int rtl_op_add_interface(struct ieee80211_hw *hw,
+ 		rtlpriv->cfg->ops->set_hw_reg(hw, HW_VAR_BASIC_RATE,
+ 				(u8 *)(&mac->basic_rates));
+ 
+-		retry_limit = 0x07;
++		retry_limit = 0x10;
+ 		break;
+ 	case NL80211_IFTYPE_P2P_GO:
+ 		mac->p2p = P2P_ROLE_GO;
+@@ -396,7 +396,7 @@ static int rtl_op_add_interface(struct ieee80211_hw *hw,
+ 		rtlpriv->cfg->ops->set_hw_reg(hw, HW_VAR_BASIC_RATE,
+ 					      (u8 *)(&mac->basic_rates));
+ 
+-		retry_limit = 0x07;
++		retry_limit = 0x10;
+ 		break;
+ 	case NL80211_IFTYPE_MESH_POINT:
+ 		rtl_dbg(rtlpriv, COMP_MAC80211, DBG_LOUD,
+@@ -411,7 +411,7 @@ static int rtl_op_add_interface(struct ieee80211_hw *hw,
+ 		rtlpriv->cfg->ops->set_hw_reg(hw, HW_VAR_BASIC_RATE,
+ 				(u8 *)(&mac->basic_rates));
+ 
+-		retry_limit = 0x07;
++		retry_limit = 0x10;
+ 		break;
+ 	default:
+ 		pr_err("operation mode %d is not supported!\n",
