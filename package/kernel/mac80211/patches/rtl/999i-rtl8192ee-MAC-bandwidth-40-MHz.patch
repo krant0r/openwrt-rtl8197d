@@ -1,0 +1,37 @@
+rtlwifi: rtl8192ee: set the bandwidth of the MAC for 40 MHz
+
+REG_TRXPTCL_CTL holds the bandwidth for transmission. The driver never set it,
+so the MAC stayed at 20 MHz on a channel of 40 MHz. The drivers for RTL8821AE
+and RTL8192EU (rtl8xxxu) set it with every change of the channel.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/phy.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/phy.c
+@@ -1655,6 +1655,7 @@ void rtl92ee_phy_set_bw_mode_callback(struct ieee80211_hw *hw)
+ 	struct rtl_mac *mac = rtl_mac(rtl_priv(hw));
+ 	u8 reg_bw_opmode;
+ 	u8 reg_prsr_rsc;
++	u16 trx_bw;
+ 
+ 	rtl_dbg(rtlpriv, COMP_SCAN, DBG_TRACE,
+ 		"Switch to %s bandwidth\n",
+@@ -1668,6 +1669,10 @@ void rtl92ee_phy_set_bw_mode_callback(struct ieee80211_hw *hw)
+ 
+ 	reg_bw_opmode = rtl_read_byte(rtlpriv, REG_BWOPMODE);
+ 	reg_prsr_rsc = rtl_read_byte(rtlpriv, REG_RRSR + 2);
++	trx_bw = rtl_read_word(rtlpriv, REG_TRXPTCL_CTL) & ~(BIT(7) | BIT(8));
++	if (rtlphy->current_chan_bw == HT_CHANNEL_WIDTH_20_40)
++		trx_bw |= BIT(7);
++	rtl_write_word(rtlpriv, REG_TRXPTCL_CTL, trx_bw);
+ 
+ 	switch (rtlphy->current_chan_bw) {
+ 	case HT_CHANNEL_WIDTH_20:
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/reg.h
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/reg.h
+@@ -327,6 +327,7 @@
+ #define	REG_NAV_UPPER				0x0652
+ 
+ /* Security*/
++#define REG_TRXPTCL_CTL				0x0668
+ #define REG_CAMCMD				0x0670
+ #define REG_CAMWRITE				0x0674
+ #define REG_CAMREAD				0x0678
