@@ -28,8 +28,8 @@ cp -r "$OLDPWD/$src/packages" "$OLDPWD/$src/targets" "$id/"
 date -u +%s > "$id/built"
 
 # Released images whose directory has another name than the tagged commit
-released="860d44f 0482efc"
-tagged=$(git ls-remote --tags "$url" | cut -c1-7; printf '%s\n' $released)
+released=$'860d44f\n0482efc'
+tagged=$(git ls-remote --tags "$url" | cut -c1-7; echo "$released")
 n=0
 while read -r _ dir; do
 	n=$((n + 1))
