@@ -53,6 +53,7 @@ State of the builds of this fork, [release 0.0.5](https://github.com/krant0r/ope
 | ✅ | Repeater on 2.4 GHz | client and access point at the same time | the other network sets the channel; while it is missing, the own 2.4 GHz access point is off |
 | ✅ | Repeater on 5 GHz | client and access point at the same time, up to 6.2 MB/s through a phone | the other network sets the channel; while it is missing, the own 5 GHz access point is off |
 | ✅ | Recovery after a Wi-Fi failure | `wifi-recover` restarts the radio, the router only as a last resort |  |
+| 🧪 | Wi-Fi calibration repeated when the chip warms up | 2.4 and 5 GHz, comes in the release after 0.0.5; tested under load on 2.4 GHz | on 5 GHz tested with a lowered threshold only; the gain in speed is not measured |
 | 🧪 | Sleeping phones | frames for all clients are kept until they wake up | not tested with a real sleeping phone |
 | ❌ | Radar detection (DFS) |  | the driver has none |
 |  | **VPN** |  |  |
