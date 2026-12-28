@@ -61,10 +61,12 @@ State of the builds of this fork, [release 0.0.5](https://github.com/krant0r/ope
 |  | **VPN** |  |  |
 | ✅ | AmneziaWG | package, 9–10 Mbit/s for a laptop | the CPU limits the speed |
 | 🧪 | `wireproxy-awg`, Podkop | packages |  |
-| ✅ | WireGuard | package, 1.8 MB/s down and 1.5 MB/s up | limited by the CPU; reboot after installing the package |
-| ✅ | L2TP, PPTP | packages, 1.5 and 1.3 MB/s down, 2.5 and 1.7 MB/s up | L2TP tested without encryption, IPsec not tested; PPTP encryption (MPPE) was broken long ago; reboot after installing L2TP |
-| ✅ | OpenVPN | package, 0.4-0.5 MB/s | slow: the CPU does all the encryption, no kernel offload (DCO); ChaCha20 is faster than AES; tested from the command line, not through LuCI |
-| ✅ | SSTP | package, 0.2-0.3 MB/s | **the server certificate is not verified**, a fake server goes unnoticed; the slowest one; takes about 2 MB (OpenSSL); LuCI shows no address although the tunnel works; reboot after installing |
+| ✅ | WireGuard | package; 1.8 MB/s down, 1.5 MB/s up, CPU 96% | reboot after installing the package |
+| ✅ | L2TP | package; 1.5 MB/s down, 2.5 MB/s up, CPU 99% | tested without encryption, IPsec not tested; reboot after installing |
+| ✅ | PPTP | package; 1.3 MB/s down, 1.7 MB/s up, CPU 91% | its encryption (MPPE) was broken long ago |
+| ✅ | OpenVPN | package; ChaCha20: 0.45 MB/s down, 0.53 MB/s up, CPU 98%; AES-128: 0.36 MB/s both ways, 99% | the CPU does all the encryption, no kernel offload (DCO); tested from the command line, not through LuCI |
+| ✅ | SSTP | package; 0.2 MB/s down, 0.3 MB/s up, CPU 99% | **the server certificate is not verified**, a fake server goes unnoticed; takes about 2 MB (OpenSSL); LuCI shows no address although the tunnel works; reboot after installing |
+|  | How these five VPNs were measured | one at a time; without VPN on the same link: 2.0 MB/s down, 2.2 MB/s up, CPU 74% | internet over 2.4 GHz Wi-Fi, which also limited the speed; not measured over a cable |
 |  | **USB** |  |  |
 | ✅ | USB drive | ext4, reads 18 MB/s, writes 13 MB/s |  |
 | 🧪 | USB modems and printers | packages with LuCI pages | not tested with real devices |
