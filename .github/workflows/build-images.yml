@@ -155,7 +155,7 @@ jobs:
           make -C "$OPENWRT_DIR" tools/install -j"$(nproc)" || make -C "$OPENWRT_DIR" tools/install -j1 V=s
           make -C "$OPENWRT_DIR" toolchain/install -j"$(nproc)" || make -C "$OPENWRT_DIR" toolchain/install -j1 V=s
           # "make" writes this stamp only in the next step, but the cache is saved before it
-          touch "$OPENWRT_DIR"/staging_dir/toolchain-*/stamp/.toolchain_compile
+          for d in "$OPENWRT_DIR"/staging_dir/toolchain-*/; do touch "${d}stamp/.toolchain_compile"; done
           du -sh "$OPENWRT_DIR"/staging_dir/*
 
       # Before the images, so that a broken package does not cost the toolchain
