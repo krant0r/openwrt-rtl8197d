@@ -25,15 +25,16 @@ Nothing is limited until it is enabled.
 
 ## Measured
 
-Laptop → router → WAN through hardware NAT. The limit was written into the register of the switch directly, before the driver could do it.
+Laptop → router → WAN through hardware NAT.
 
-| Limit | Upload | Ping during the upload |
-|---|---|---|
-| none | 95.2 Mbit/s | 12–39 ms |
-| 20 Mbit/s | 19.7 Mbit/s | 7–9 ms, CPU load 8 % |
-| 5 Mbit/s | 5.0 Mbit/s | 26–33 ms |
+| Limit | Upload | Ping during the upload | CPU |
+|---|---|---|---|
+| none | 97.1 Mbit/s | 8–91 ms | 17 % |
+| 30 Mbit/s | 29.3 Mbit/s | not measured | not measured |
+| 20 Mbit/s | 19.7 Mbit/s | 8–9 ms | 19 % |
+| 5 Mbit/s | 5.0 Mbit/s | 25–35 ms | 8 % |
 
-The download stayed at 94.5 Mbit/s.
+The download stayed at 94.7 Mbit/s. The limit is there again after a lost link, a restart of the network and a reboot. A wrong value sets no limit and writes a line into the system log.
 
 ## Limit or SQM
 

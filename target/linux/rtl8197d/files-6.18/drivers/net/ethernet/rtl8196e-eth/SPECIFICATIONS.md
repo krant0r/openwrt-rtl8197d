@@ -157,14 +157,14 @@ The four `.c` files build into `rtl8196e_eth.o` (`Makefile` in this directory).
      (nominal / drop / bad-length — ETHDRV-002): reset ph/mb fields,
      install the fresh SKB's `data`, flush buffer + descriptors,
      `wmb()`, flip both ring entries to SWCORE_OWNED (preserving WRAP).
-- RX checksum is safe by default (`rtl8196e_rx_set_csum`): only an
-  unfragmented IPv4 UDP datagram with both `CSUM_IP_OK` and
-  `CSUM_TCPUDP_OK` is marked `CHECKSUM_UNNECESSARY`. TCP, IPv6, VLAN,
-  fragmented and malformed traffic stays `CHECKSUM_NONE` until its hardware
-  flags are characterized with deliberately corrupted frames.
-  `NETIF_F_RXCSUM` remains in `hw_features`, so ethtool can force
-  `CHECKSUM_NONE` globally. This policy intentionally accepts the historical
-  software-TCP checksum cost in exchange for checksum integrity.
+- RX checksum (`rtl8196e_rx_set_csum`): only an unfragmented IPv4 TCP or UDP
+  packet with both `CSUM_IP_OK` and `CSUM_TCPUDP_OK` is marked
+  `CHECKSUM_UNNECESSARY`. Tested on the router with 6000 corrupted packets
+  (one bit of the checksum, of the data, of the last byte): none was accepted.
+  IPv6 must stay `CHECKSUM_NONE`: the switch sets both bits for corrupted
+  IPv6 packets too, 6000 of 6000 were accepted in a trial. VLAN, fragmented
+  and malformed traffic also stays `CHECKSUM_NONE`. `NETIF_F_RXCSUM` remains
+  in `hw_features`, so ethtool can force `CHECKSUM_NONE` globally.
 - Descriptor geometry: each `rtl_pktHdr` occupies its own cache line
   (`struct rtl8196e_pkthdr_slot`, `__aligned(L1_CACHE_BYTES)`) so an RX rearm
   `wback_inv` cannot clobber a switch DMA update to a neighbouring pkthdr.
