@@ -27,7 +27,7 @@ The base OpenWrt commit is `b5d9aadbded572a880250b823718d247c4238c0a` (OpenWrt 2
 
 ## What works
 
-State of the builds of this fork, [release 0.0.4](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.4), on a Smart Box One with the D-Link bootloader. The N300 was not tested here.
+State of the builds of this fork, [release 0.0.5](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.5), on a Smart Box One with the D-Link bootloader. The N300 was not tested here.
 
 ✅ tested on the router, 🧪 built but not fully tested, ⬜ not done, ❌ not possible.
 
@@ -42,27 +42,27 @@ State of the builds of this fork, [release 0.0.4](https://github.com/krant0r/ope
 | ✅ | Firewall | all IPv4 ports closed from outside | see hardware NAT; IPv6 from outside not tested |
 | 🧪 | IPv6 | in software | no offload, the chip has no IPv6 tables; speed not measured |
 | 🧪 | Guest network on a LAN port, WAN over VLAN |  | with a separate MAC on the WAN VLAN hardware NAT must be off |
-| 🧪 | IPTV: `igmpproxy`, `udpxy` | packages, from the next release | not tested with real IPTV; not needed if the provider uses a separate port or VLAN |
-| 🧪 | SQM/QoS | packages, from the next release | hardware NAT must be off, its traffic bypasses the queue; speed not measured |
-| 🧪 | DNS over HTTPS (`https-dns-proxy`) and TLS (`stubby`) | packages, from the next release | TLS takes about 2 MB (OpenSSL); `https-dns-proxy` changes the DNS settings and may conflict with Podkop |
-| 🧪 | Routing by site and address (`pbr`, `dnsmasq-full`) | packages, from the next release | `dnsmasq-full` replaces `dnsmasq`: download it before removing the old one; built without DNSSEC |
+| 🧪 | IPTV: `igmpproxy`, `udpxy` | packages, the programs start | not tested with real IPTV; not needed if the provider uses a separate port or VLAN |
+| 🧪 | SQM/QoS | packages, the CAKE queue starts | hardware NAT must be off, its traffic bypasses the queue; speed not measured |
+| ✅ | DNS over HTTPS (`https-dns-proxy`) and TLS (`stubby`) | packages | `stubby` must be set in the DNS settings after the installation; TLS takes about 2 MB (OpenSSL); `https-dns-proxy` changes the DNS settings and may conflict with Podkop |
+| ✅ | Routing by site and address (`pbr`, `dnsmasq-full`) | packages, routing by address is tested | with the internet over Wi-Fi, set its interface, for example `wwan`, instead of `wan` in the `pbr` settings; `dnsmasq-full` replaces `dnsmasq` by itself, built without DNSSEC |
 |  | **Wi-Fi** |  |  |
 | ✅ | 5 GHz access point | 802.11a/n, HT40, 300 Mbit/s, up to 7.7 MB/s from the internet, WPA2 and WPA3 | channels 36, 52, 132, 140, 149, 165 tested; the CPU limits the speed |
 | ❌ | 802.11ac, 80 MHz |  | the chip cannot do it |
 | ✅ | 2.4 GHz access point | HT20 and HT40, WPA2 and WPA3 | some laptops fail with WPA3, use WPA2; one own network only |
 | ✅ | Repeater on 2.4 GHz | client and access point at the same time | the other network sets the channel; while it is missing, the own 2.4 GHz access point is off |
-| ✅ | Repeater on 5 GHz | client and access point at the same time, up to 6.2 MB/s through a phone; from the next release | the other network sets the channel; while it is missing, the own 5 GHz access point is off |
+| ✅ | Repeater on 5 GHz | client and access point at the same time, up to 6.2 MB/s through a phone | the other network sets the channel; while it is missing, the own 5 GHz access point is off |
 | ✅ | Recovery after a Wi-Fi failure | `wifi-recover` restarts the radio, the router only as a last resort |  |
 | 🧪 | Sleeping phones | frames for all clients are kept until they wake up | not tested with a real sleeping phone |
 | ❌ | Radar detection (DFS) |  | the driver has none |
 |  | **VPN** |  |  |
 | ✅ | AmneziaWG | package, 9–10 Mbit/s for a laptop | the CPU limits the speed |
 | 🧪 | `wireproxy-awg`, Podkop | packages |  |
-| 🧪 | WireGuard, L2TP, PPTP, OpenVPN | kernel modules are packages; programs and LuCI pages from the next release | not tested with servers; OpenVPN without kernel offload (DCO) |
-| 🧪 | SSTP | package, from the next release | **the server certificate is not verified**, a fake server goes unnoticed; takes about 2 MB (OpenSSL); not tested with a server |
+| 🧪 | WireGuard, L2TP, PPTP, OpenVPN | packages with LuCI pages, the programs start | not tested with servers; OpenVPN without kernel offload (DCO) |
+| 🧪 | SSTP | package, the program starts | **the server certificate is not verified**, a fake server goes unnoticed; takes about 2 MB (OpenSSL); not tested with a server |
 |  | **USB** |  |  |
 | ✅ | USB drive | ext4, reads 18 MB/s, writes 13 MB/s |  |
-| 🧪 | USB modems and printers | kernel modules are packages; programs and LuCI pages from the next release | not tested with real devices |
+| 🧪 | USB modems and printers | packages with LuCI pages | not tested with real devices |
 | ✅ | Packages on a USB drive (extroot) | the router starts without the drive too; [how to](docs/smartbox-one.ru.md#пакеты-и-настройки-на-флешке) (in Russian) | the drive holds the passwords of the router; `sysupgrade` with it not tested |
 |  | **System** |  |  |
 | ✅ | Web interface LuCI | Russian and English |  |
