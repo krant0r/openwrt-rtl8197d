@@ -4,6 +4,8 @@
 
 This repository contains the sources, patches, custom packages and helper scripts for an OpenWrt 25.12 port to routers based on the Realtek RTL8197D / RTL8197DL SoC with a Lexra RLX5281 CPU.
 
+<img src="docs/images/luci-status.en.png" alt="LuCI status page on the Smart Box One" width="480">
+
 ## Supported devices
 
 | Device | SoC | CPU | RAM / flash | Wi-Fi |
@@ -59,8 +61,10 @@ State of the builds of this fork, [release 0.0.5](https://github.com/krant0r/ope
 |  | **VPN** |  |  |
 | ✅ | AmneziaWG | package, 9–10 Mbit/s for a laptop | the CPU limits the speed |
 | 🧪 | `wireproxy-awg`, Podkop | packages |  |
-| 🧪 | WireGuard, L2TP, PPTP, OpenVPN | packages with LuCI pages, the programs start | not tested with servers; OpenVPN without kernel offload (DCO) |
-| 🧪 | SSTP | package, the program starts | **the server certificate is not verified**, a fake server goes unnoticed; takes about 2 MB (OpenSSL); not tested with a server |
+| ✅ | WireGuard | package, 1.8 MB/s down and 1.5 MB/s up | limited by the CPU; reboot after installing the package |
+| ✅ | L2TP, PPTP | packages, 1.5 and 1.3 MB/s down, 2.5 and 1.7 MB/s up | L2TP tested without encryption, IPsec not tested; PPTP encryption (MPPE) was broken long ago; reboot after installing L2TP |
+| ✅ | OpenVPN | package, 0.4-0.5 MB/s | slow: the CPU does all the encryption, no kernel offload (DCO); ChaCha20 is faster than AES; tested from the command line, not through LuCI |
+| ✅ | SSTP | package, 0.2-0.3 MB/s | **the server certificate is not verified**, a fake server goes unnoticed; the slowest one; takes about 2 MB (OpenSSL); LuCI shows no address although the tunnel works; reboot after installing |
 |  | **USB** |  |  |
 | ✅ | USB drive | ext4, reads 18 MB/s, writes 13 MB/s |  |
 | 🧪 | USB modems and printers | packages with LuCI pages | not tested with real devices |
