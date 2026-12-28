@@ -31,43 +31,46 @@ State of the builds of this fork, [release 0.0.4](https://github.com/krant0r/ope
 
 ✅ tested on the router, 🧪 built but not fully tested, ⬜ not done, ❌ not possible.
 
-| | Function | Details |
-|---|---|---|
-| | **Internet and network** | |
-| ✅ | WAN over a cable, DHCP | 95 Mbit/s both ways |
-| ✅ | PPPoE | 94 Mbit/s both ways, offloaded |
-| ✅ | Hardware NAT | IPv4 between wired ports only, on by default |
-| ✅ | Internet over Wi-Fi (WISP) | 2.4 GHz client, returns by itself after a break |
-| ✅ | Backup internet | cable first, Wi-Fi as a backup, switches in 1–6 s |
-| ✅ | Firewall | all IPv4 ports closed from outside; see the limit of hardware NAT in the release notes |
-| 🧪 | IPv6 | in software; speed and firewall not tested |
-| 🧪 | Guest network on a LAN port, WAN over VLAN | with a separate MAC on the WAN VLAN switch hardware NAT off |
-| ⬜ | IPTV (IGMP proxy), SQM/QoS | not built |
-| | **Wi-Fi** | |
-| ✅ | 5 GHz access point | 802.11a/n, HT40, 300 Mbit/s, up to 7.7 MB/s from the internet, WPA2 and WPA3; channels 36, 52, 132, 140, 149, 165 tested |
-| ❌ | 802.11ac, 80 MHz | the chip cannot do it |
-| ✅ | 2.4 GHz access point | HT20 and HT40; use WPA2, some laptops fail with WPA3 |
-| ✅ | Repeater on 2.4 GHz | client and access point at the same time, one own network; it is off while the other network is missing |
-| 🧪 | Repeater on 5 GHz | written, not in a release yet |
-| ✅ | Recovery after a Wi-Fi failure | `wifi-recover` restarts the radio, the router only as a last resort |
-| 🧪 | Sleeping phones | frames for all clients are kept until they wake up; tested without a real phone |
-| ❌ | Radar detection (DFS) | the driver has none |
-| | **VPN** | |
-| ✅ | AmneziaWG | package, 9–10 Mbit/s for a laptop |
-| 🧪 | `wireproxy-awg`, Podkop | packages |
-| 🧪 | WireGuard, L2TP, PPTP, OpenVPN | kernel modules are packages, the programs are not in our repository |
-| ⬜ | SSTP, DNS over HTTPS or TLS | not built |
-| | **USB** | |
-| ✅ | USB drive | ext4, reads 18 MB/s, writes 13 MB/s |
-| 🧪 | USB modems and printers | kernel modules are packages |
-| ✅ | Packages on a USB drive (extroot) | the router starts without the drive too; [how to](docs/smartbox-one.ru.md#пакеты-и-настройки-на-флешке) (in Russian) |
-| | **System** | |
-| ✅ | Web interface LuCI, Russian and English |  |
-| ✅ | Update with `sysupgrade` | keeps the settings |
-| ✅ | Packages with `apk` | own signed repository for every build |
-| ✅ | MAC and Wi-Fi calibration | own values from the flash |
-| 🧪 | Factory reset with the button | a short press restarts the router, tested; the reset is not |
-| 🧪 | Images for the Sercomm bootloader | tested on a PC only |
+| | Function | Details | Limits |
+|---|---|---|---|
+|  | **Internet and network** |  |  |
+| ✅ | WAN over a cable, DHCP | 95 Mbit/s both ways |  |
+| ✅ | PPPoE | 94 Mbit/s both ways, offloaded |  |
+| ✅ | Hardware NAT | on by default | IPv4 between wired ports only; about 1 of 1000 foreign packets passes the firewall if it hits a port that an offloaded connection is using |
+| ✅ | Internet over Wi-Fi (WISP) | 2.4 GHz client, returns by itself after a break | no hardware NAT over Wi-Fi |
+| ✅ | Backup internet | cable first, Wi-Fi as a backup, switches in 1–6 s |  |
+| ✅ | Firewall | all IPv4 ports closed from outside | see hardware NAT; IPv6 from outside not tested |
+| 🧪 | IPv6 | in software | no offload, the chip has no IPv6 tables; speed not measured |
+| 🧪 | Guest network on a LAN port, WAN over VLAN |  | with a separate MAC on the WAN VLAN hardware NAT must be off |
+| 🧪 | IPTV: `igmpproxy`, `udpxy` | packages, from the next release | not tested with real IPTV; not needed if the provider uses a separate port or VLAN |
+| 🧪 | SQM/QoS | packages, from the next release | hardware NAT must be off, its traffic bypasses the queue; speed not measured |
+| 🧪 | DNS over HTTPS (`https-dns-proxy`) and TLS (`stubby`) | packages, from the next release | TLS takes about 2 MB (OpenSSL); `https-dns-proxy` changes the DNS settings and may conflict with Podkop |
+| 🧪 | Routing by site and address (`pbr`, `dnsmasq-full`) | packages, from the next release | `dnsmasq-full` replaces `dnsmasq`: download it before removing the old one; built without DNSSEC |
+|  | **Wi-Fi** |  |  |
+| ✅ | 5 GHz access point | 802.11a/n, HT40, 300 Mbit/s, up to 7.7 MB/s from the internet, WPA2 and WPA3 | channels 36, 52, 132, 140, 149, 165 tested; the CPU limits the speed |
+| ❌ | 802.11ac, 80 MHz |  | the chip cannot do it |
+| ✅ | 2.4 GHz access point | HT20 and HT40, WPA2 and WPA3 | some laptops fail with WPA3, use WPA2; one own network only |
+| ✅ | Repeater on 2.4 GHz | client and access point at the same time | the other network sets the channel; while it is missing, the own 2.4 GHz access point is off |
+| 🧪 | Repeater on 5 GHz | written, from the next release | not tested on the router yet; in release 0.0.4 the 5 GHz chip is either a client or an access point |
+| ✅ | Recovery after a Wi-Fi failure | `wifi-recover` restarts the radio, the router only as a last resort |  |
+| 🧪 | Sleeping phones | frames for all clients are kept until they wake up | not tested with a real sleeping phone |
+| ❌ | Radar detection (DFS) |  | the driver has none |
+|  | **VPN** |  |  |
+| ✅ | AmneziaWG | package, 9–10 Mbit/s for a laptop | the CPU limits the speed |
+| 🧪 | `wireproxy-awg`, Podkop | packages |  |
+| 🧪 | WireGuard, L2TP, PPTP, OpenVPN | kernel modules are packages; programs and LuCI pages from the next release | not tested with servers; OpenVPN without kernel offload (DCO) |
+| 🧪 | SSTP | package, from the next release | **the server certificate is not verified**, a fake server goes unnoticed; takes about 2 MB (OpenSSL); not tested with a server |
+|  | **USB** |  |  |
+| ✅ | USB drive | ext4, reads 18 MB/s, writes 13 MB/s |  |
+| 🧪 | USB modems and printers | kernel modules are packages; programs and LuCI pages from the next release | not tested with real devices |
+| ✅ | Packages on a USB drive (extroot) | the router starts without the drive too; [how to](docs/smartbox-one.ru.md#пакеты-и-настройки-на-флешке) (in Russian) | the drive holds the passwords of the router; `sysupgrade` with it not tested |
+|  | **System** |  |  |
+| ✅ | Web interface LuCI | Russian and English |  |
+| ✅ | Update with `sysupgrade` | keeps the settings |  |
+| ✅ | Packages with `apk` | own signed repository for every build | about 7 MB free, not enough for all packages at once, use a USB drive for that |
+| ✅ | MAC and Wi-Fi calibration | own values from the flash |  |
+| 🧪 | Factory reset with the button | a short press restarts the router | the reset itself is not tested |
+| 🧪 | Images for the Sercomm bootloader |  | tested on a PC only |
 
 ## Features
 
