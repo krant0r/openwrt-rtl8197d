@@ -27,7 +27,6 @@ CONFIG_PACKAGE_kmod-tun=m
 CONFIG_PACKAGE_kmod-wireguard=m
 
 # As packages: kernel modules for VPN protocols, USB modems, a USB printer and dnsmasq-full.
-# The programs themselves come from the author's feed.
 CONFIG_PACKAGE_kmod-l2tp=m
 CONFIG_PACKAGE_kmod-pppol2tp=m
 CONFIG_PACKAGE_kmod-pptp=m
@@ -47,6 +46,64 @@ CONFIG_PACKAGE_kmod-usb-serial=m
 CONFIG_PACKAGE_kmod-usb-serial-option=m
 CONFIG_PACKAGE_kmod-usb-serial-wwan=m
 CONFIG_PACKAGE_kmod-usb-wdm=m
+
+# As packages: the programs for them, with pages in LuCI.
+CONFIG_PACKAGE_wireguard-tools=m
+CONFIG_PACKAGE_luci-proto-wireguard=m
+CONFIG_PACKAGE_xl2tpd=m
+CONFIG_PACKAGE_ppp-mod-pppol2tp=m
+CONFIG_PACKAGE_ppp-mod-pptp=m
+CONFIG_PACKAGE_openvpn-mbedtls=m
+CONFIG_PACKAGE_luci-app-openvpn=m
+CONFIG_PACKAGE_luci-i18n-openvpn-ru=m
+CONFIG_PACKAGE_sstp-client=m
+CONFIG_PACKAGE_luci-proto-sstp=m
+CONFIG_PACKAGE_libopenssl=m
+CONFIG_PACKAGE_libopenssl-legacy=m
+CONFIG_PACKAGE_p910nd=m
+CONFIG_PACKAGE_luci-app-p910nd=m
+CONFIG_PACKAGE_luci-i18n-p910nd-ru=m
+CONFIG_PACKAGE_usb-modeswitch=m
+CONFIG_PACKAGE_uqmi=m
+CONFIG_PACKAGE_luci-proto-qmi=m
+CONFIG_PACKAGE_comgt=m
+CONFIG_PACKAGE_luci-proto-3g=m
+CONFIG_PACKAGE_dnsmasq-full=m
+CONFIG_PACKAGE_ip-full=m
+CONFIG_PACKAGE_pbr=m
+CONFIG_PACKAGE_luci-app-pbr=m
+CONFIG_PACKAGE_luci-i18n-pbr-ru=m
+# Needs an out-of-tree kernel module
+# CONFIG_OPENVPN_mbedtls_ENABLE_DCO is not set
+# Saves 0.5 MB of libraries
+# CONFIG_PACKAGE_dnsmasq_full_dnssec is not set
+
+# As packages: DNS over HTTPS, with the TLS library that is already in the image, and DNS over TLS,
+# which needs OpenSSL.
+CONFIG_PACKAGE_https-dns-proxy=m
+CONFIG_PACKAGE_luci-app-https-dns-proxy=m
+CONFIG_PACKAGE_luci-i18n-https-dns-proxy-ru=m
+CONFIG_PACKAGE_libcurl=m
+CONFIG_LIBCURL_MBEDTLS=y
+CONFIG_LIBCURL_HTTP2=y
+CONFIG_PACKAGE_stubby=m
+CONFIG_PACKAGE_getdns=m
+CONFIG_GETDNS_ENABLE_STUB_ONLY=y
+
+# As packages: IPTV. igmpproxy also needs CONFIG_IP_MULTICAST and CONFIG_IP_MROUTE in the kernel.
+CONFIG_PACKAGE_igmpproxy=m
+CONFIG_PACKAGE_udpxy=m
+CONFIG_PACKAGE_luci-app-udpxy=m
+CONFIG_PACKAGE_luci-i18n-udpxy-ru=m
+
+# As packages: SQM, a fair queue for a slow link.
+CONFIG_PACKAGE_sqm-scripts=m
+CONFIG_PACKAGE_luci-app-sqm=m
+CONFIG_PACKAGE_luci-i18n-sqm-ru=m
+CONFIG_PACKAGE_tc-tiny=m
+CONFIG_PACKAGE_kmod-ifb=m
+CONFIG_PACKAGE_iptables-nft=m
+CONFIG_PACKAGE_iptables-mod-ipopt=m
 
 # As packages: AmneziaWG as a kernel module with a page in LuCI, and a proxy that needs neither
 # a module nor an interface.
