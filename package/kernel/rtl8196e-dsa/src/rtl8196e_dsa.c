@@ -595,8 +595,8 @@ static int rtl8196e_dsa_cb_get_router_mac(void *dsa_priv, u8 port, u16 vid,
 					  u8 *mac_out, u16 *mtu_out)
 {
 	struct rtl8196e_dsa_priv *priv = dsa_priv;
+	struct net_device *dev, *vlan;
 	struct dsa_port *dp;
-	struct net_device *br;
 
 	if (!priv || !priv->ds || port >= RTL8196E_NUM_PHY_PORTS)
 		return -EINVAL;
@@ -605,14 +605,16 @@ static int rtl8196e_dsa_cb_get_router_mac(void *dsa_priv, u8 port, u16 vid,
 	if (!dp || !dp->user)
 		return -ENODEV;
 
-	br = dsa_port_bridge_dev_get(dp);
-	if (br) {
-		ether_addr_copy(mac_out, br->dev_addr);
-		*mtu_out = br->mtu;
-	} else {
-		ether_addr_copy(mac_out, dp->user->dev_addr);
-		*mtu_out = dp->user->mtu;
-	}
+	dev = dsa_port_bridge_dev_get(dp) ?: dp->user;
+
+	rcu_read_lock();
+	/* wan.20 may have a MAC and an MTU of its own */
+	vlan = __vlan_find_dev_deep_rcu(dev, htons(ETH_P_8021Q), vid);
+	if (vlan)
+		dev = vlan;
+	ether_addr_copy(mac_out, dev->dev_addr);
+	*mtu_out = dev->mtu;
+	rcu_read_unlock();
 	return 0;
 }
 
