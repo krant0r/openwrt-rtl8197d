@@ -97,3 +97,7 @@ A port is closed at boot, when the cable is pulled out, after a logoff, after a 
 - A change of one port starts `hostapd` again, so the devices on all protected ports have to log in again.
 - Devices log in by themselves after a restart. After a wrong password the next attempt can take a minute.
 - The MD5 method has no encrypted channel and does not check the server.
+
+## Tested
+
+On a Smart Box One with PEAP and FreeRADIUS 3.2: no login, wrong password, rechecks with traffic, unplugging, a killed hostapd, a password changed on the server, a reboot, and the router as a client on WAN. After a reboot the port opens only when the RADIUS server can be reached: over the Wi-Fi client of the router this took about 80 seconds. TTLS, TLS and MD5 were tested only in containers.
