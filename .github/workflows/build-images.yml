@@ -1,11 +1,11 @@
 # Builds Smart Box One images on a GitHub-hosted runner.
-# Runs on every push to ci/github-build. The "Run workflow" button appears only
-# if this file is also on the default branch.
+# Runs on every push to main that changes more than the documentation, and with the
+# "Run workflow" button.
 name: build-images
 
 on:
   push:
-    branches: [ci/github-build]
+    branches: [main]
     paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 
