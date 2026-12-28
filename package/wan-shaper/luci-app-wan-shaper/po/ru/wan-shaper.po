@@ -1,0 +1,46 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: wan-shaper\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "There is no limit now."
+msgstr "Сейчас ограничения нет."
+
+msgid "The switch limits %s to %s."
+msgstr "Коммутатор ограничивает %s до %s."
+
+msgid "Only the traffic that passes the processor is limited on %s: this is not a port of the switch, or its driver is too old."
+msgstr "На %s ограничен только трафик, который идёт через процессор: это не порт коммутатора или его драйвер слишком старый."
+
+msgid "Upload limit"
+msgstr "Лимит отдачи"
+
+msgid "When an upload takes the whole line, the queue in the modem or at the provider grows and the ping grows with it. A limit a bit below the speed of the line keeps this queue empty."
+msgstr "Когда отдача занимает весь канал, у провайдера или в модеме растёт очередь, а с ней и пинг. Лимит немного ниже скорости канала не даёт этой очереди появиться."
+
+msgid "Measure the upload speed without the limit and enter 90–95 % of it. Then the ping stays low during uploads."
+msgstr "Измерьте скорость отдачи без лимита и впишите 90–95 % от неё. Тогда пинг остаётся низким, пока что-то отправляется."
+
+msgid "Unlike SQM, the limit works together with hardware NAT and takes no processor time. It limits only the upload, and does not share the speed fairly between devices. Do not use it together with SQM on the same interface."
+msgstr "В отличие от SQM, лимит работает вместе с аппаратным NAT и не занимает процессор. Он ограничивает только отдачу и не делит скорость поровну между устройствами. Не включайте его вместе с SQM на одном интерфейсе."
+
+msgid "State"
+msgstr "Состояние"
+
+msgid "Enable"
+msgstr "Включить"
+
+msgid "Upload limit, kbit/s"
+msgstr "Лимит отдачи, кбит/с"
+
+msgid "For 50 Mbit/s of the provider: 46000. The switch counts in steps of 64 kbit/s."
+msgstr "Для тарифа 50 Мбит/с: 46000. Коммутатор считает шагами по 64 кбит/с."
+
+msgid "Port"
+msgstr "Порт"
+
+msgid "The Internet port of the router is wan."
+msgstr "Интернет-порт роутера: wan."

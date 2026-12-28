@@ -1,0 +1,41 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8"
+
+msgid "There is no limit now."
+msgstr ""
+
+msgid "The switch limits %s to %s."
+msgstr ""
+
+msgid "Only the traffic that passes the processor is limited on %s: this is not a port of the switch, or its driver is too old."
+msgstr ""
+
+msgid "Upload limit"
+msgstr ""
+
+msgid "When an upload takes the whole line, the queue in the modem or at the provider grows and the ping grows with it. A limit a bit below the speed of the line keeps this queue empty."
+msgstr ""
+
+msgid "Measure the upload speed without the limit and enter 90–95 % of it. Then the ping stays low during uploads."
+msgstr ""
+
+msgid "Unlike SQM, the limit works together with hardware NAT and takes no processor time. It limits only the upload, and does not share the speed fairly between devices. Do not use it together with SQM on the same interface."
+msgstr ""
+
+msgid "State"
+msgstr ""
+
+msgid "Enable"
+msgstr ""
+
+msgid "Upload limit, kbit/s"
+msgstr ""
+
+msgid "For 50 Mbit/s of the provider: 46000. The switch counts in steps of 64 kbit/s."
+msgstr ""
+
+msgid "Port"
+msgstr ""
+
+msgid "The Internet port of the router is wan."
+msgstr ""

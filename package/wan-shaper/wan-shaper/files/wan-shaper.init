@@ -1,0 +1,90 @@
+#!/bin/sh /etc/rc.common
+
+START=21
+USE_PROCD=1
+
+# Our qdisc is known by its handle, those of other programs stay untouched
+HANDLE=7197:
+
+log() {
+	logger -t wan-shaper "$1"
+}
+
+clear_limit() {
+	local keep="$1" dev
+
+	for dev in $(tc qdisc show | sed -n "s/^qdisc tbf $HANDLE dev \([^ ]*\) root .*/\1/p"); do
+		[ "$dev" = "$keep" ] || tc qdisc del dev "$dev" root
+	done
+}
+
+# The switch counts in steps of 64 kbit/s: use the same rate for the frames of the CPU
+round_rate() {
+	local rate=$(($1 / 64 * 64))
+
+	[ "$rate" -ge 64 ] || rate=64
+	echo "$rate"
+}
+
+set_limit() {
+	local dev="$1" rate burst
+
+	rate=$(round_rate "$2")
+	# 10 ms, but at least two full frames
+	burst=$((rate * 5 / 4))
+	[ "$burst" -ge 3200 ] || burst=3200
+
+	if tc qdisc show dev "$dev" | grep ' root ' | grep -qvE "^qdisc [^ ]+ (0:|$HANDLE) "; then
+		log "$dev already has a queue of another program (SQM?), no limit set"
+		return 1
+	fi
+
+	[ -d /sys/module/sch_tbf ] || modprobe sch_tbf 2>/dev/null
+	tc qdisc replace dev "$dev" root handle "$HANDLE" \
+		tbf rate "${rate}kbit" burst "$burst" latency 50ms || {
+		log "cannot set the limit on $dev"
+		return 1
+	}
+
+	if tc qdisc show dev "$dev" | grep "^qdisc tbf $HANDLE " | grep -q ' offloaded '; then
+		log "$dev sends at most $rate kbit/s"
+	else
+		log "$dev is not a port of the switch or its driver is too old: traffic of hardware NAT is not limited"
+	fi
+}
+
+start_service() {
+	local enabled ifname upload
+
+	config_load wan-shaper
+	config_get_bool enabled main enabled 0
+	config_get ifname main ifname wan
+	config_get upload main upload 0
+
+	[ "$enabled" -eq 1 ] || {
+		clear_limit
+		return 0
+	}
+
+	case "$upload" in
+	''|0*|*[!0-9]*)
+		log "no upload speed in the settings, no limit set"
+		clear_limit
+		return 0
+		;;
+	esac
+
+	clear_limit "$ifname"
+	# hotplug.d/net calls again when the interface appears
+	[ -d "/sys/class/net/$ifname" ] || return 0
+	set_limit "$ifname" "$upload"
+	return 0
+}
+
+stop_service() {
+	clear_limit
+}
+
+service_triggers() {
+	procd_add_reload_trigger wan-shaper
+}

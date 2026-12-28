@@ -1,0 +1,14 @@
+{
+	"admin/network/wan-shaper": {
+		"title": "Upload limit",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "wan-shaper"
+		},
+		"depends": {
+			"acl": [ "luci-app-wan-shaper" ],
+			"uci": { "wan-shaper": true }
+		}
+	}
+}

@@ -1,0 +1,3 @@
+[ "$ACTION" = add ] || exit 0
+[ "$INTERFACE" = "$(uci -q get wan-shaper.main.ifname || echo wan)" ] || exit 0
+/etc/init.d/wan-shaper enabled && /etc/init.d/wan-shaper reload

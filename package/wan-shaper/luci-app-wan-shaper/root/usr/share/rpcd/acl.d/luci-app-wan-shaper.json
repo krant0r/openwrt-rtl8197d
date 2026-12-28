@@ -1,0 +1,15 @@
+{
+	"luci-app-wan-shaper": {
+		"description": "Grant access to the upload limit",
+		"read": {
+			"file": {
+				"/sbin/tc qdisc show": [ "exec" ],
+				"/usr/libexec/tc-tiny qdisc show": [ "exec" ]
+			},
+			"uci": [ "wan-shaper" ]
+		},
+		"write": {
+			"uci": [ "wan-shaper" ]
+		}
+	}
+}
