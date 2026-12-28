@@ -12,6 +12,7 @@
 #include <linux/if_ether.h>
 #include <linux/if_vlan.h>
 #include <linux/ip.h>
+#include <linux/ipv6.h>
 #include <linux/skbuff.h>
 #include <linux/if_vlan.h>
 #include <net/dst_metadata.h>
@@ -19,6 +20,8 @@
 #include <linux/build_bug.h>
 #include <linux/stddef.h>
 #include <linux/moduleparam.h>
+#include <linux/tcp.h>
+#include <linux/udp.h>
 #include <net/ip.h>
 #include <asm/io.h>
 #include "rtl8196e_ring.h"
@@ -134,10 +137,46 @@ static __always_inline struct rtl_pktHdr *rtl8196e_ph(struct rtl8196e_ring *ring
 }
 
 /*
+ * Off until measured: the switch sets both OK bits also for frames it cannot
+ * parse, so the bits of a good IPv6 packet do not prove that it was checked.
+ */
+static bool rx_csum_ipv6;
+module_param(rx_csum_ipv6, bool, 0644);
+MODULE_PARM_DESC(rx_csum_ipv6,
+		 "trust the switch for TCP/UDP checksums over IPv6 (default off, not proven)");
+
+/*
+ * Only plain TCP or UDP right after the IPv6 header. Extension headers and
+ * fragments have another next header; padding, a VLAN tag, a wrong length and
+ * UDP without a checksum are left to the stack.
+ */
+static bool rtl8196e_rx_ipv6_plain(const struct sk_buff *skb)
+{
+	const struct ipv6hdr *ip6h = (const struct ipv6hdr *)skb->data;
+	const struct udphdr *uh = (const struct udphdr *)(ip6h + 1);
+	unsigned int len;
+
+	if (skb->len < sizeof(*ip6h) + sizeof(*uh) || ip6h->version != 6 ||
+	    skb_vlan_tag_present(skb))
+		return false;
+
+	len = ntohs(ip6h->payload_len);
+	if (len != skb->len - sizeof(*ip6h))
+		return false;
+
+	if (ip6h->nexthdr == IPPROTO_TCP)
+		return len >= sizeof(struct tcphdr);
+
+	return ip6h->nexthdr == IPPROTO_UDP && uh->check &&
+	       ntohs(uh->len) == len;
+}
+
+/*
  * RX checksum policy. Unfragmented IPv4 UDP and TCP have been characterized on
  * this switch: CSUM_IP_OK and CSUM_TCPUDP_OK together mean that both checksums
  * were verified. Everything else stays CHECKSUM_NONE until its descriptor-bit
- * semantics have been measured with deliberately corrupted traffic.
+ * semantics have been measured with deliberately corrupted traffic. IPv6 is
+ * trusted only with the module parameter rx_csum_ipv6.
  *
  * @skb->data points at the IP header here because eth_type_trans() pulled the
  * Ethernet header. VLAN-encapsulated traffic therefore takes the safe default.
@@ -149,8 +188,19 @@ static __always_inline void rtl8196e_rx_set_csum(struct net_device *dev,
 	const struct iphdr *iph;
 
 	skb->ip_summed = CHECKSUM_NONE;
-	if (unlikely(!(dev->features & NETIF_F_RXCSUM)) ||
-	    eth_hdr(skb)->h_proto != htons(ETH_P_IP) ||
+	if (unlikely(!(dev->features & NETIF_F_RXCSUM)))
+		return;
+
+	if (eth_hdr(skb)->h_proto == htons(ETH_P_IPV6)) {
+		if (READ_ONCE(rx_csum_ipv6) &&
+		    (ph_flags & (CSUM_IP_OK | CSUM_TCPUDP_OK)) ==
+		    (CSUM_IP_OK | CSUM_TCPUDP_OK) &&
+		    rtl8196e_rx_ipv6_plain(skb))
+			skb->ip_summed = CHECKSUM_UNNECESSARY;
+		return;
+	}
+
+	if (eth_hdr(skb)->h_proto != htons(ETH_P_IP) ||
 	    skb->len < sizeof(struct iphdr))
 		return;
 
@@ -803,7 +853,7 @@ int rtl8196e_ring_rx_poll(struct rtl8196e_ring *ring, int budget,
 				__vlan_hwaccel_put_tag(skb, htons(ETH_P_8021Q),
 						       ph->ph_vlanId);
 		}
-		/* Trust hardware checksums only for characterized IPv4 UDP and TCP. */
+		/* Trust hardware checksums only for characterized traffic. */
 		rtl8196e_rx_set_csum(dev, skb, ph->ph_flags);
 		if (unlikely(ring->rx_debug_once == 0)) {
 			ring->rx_debug_once = 1;

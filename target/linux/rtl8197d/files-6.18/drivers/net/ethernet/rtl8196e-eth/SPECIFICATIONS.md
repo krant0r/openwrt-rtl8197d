@@ -158,13 +158,13 @@ The four `.c` files build into `rtl8196e_eth.o` (`Makefile` in this directory).
      install the fresh SKB's `data`, flush buffer + descriptors,
      `wmb()`, flip both ring entries to SWCORE_OWNED (preserving WRAP).
 - RX checksum is safe by default (`rtl8196e_rx_set_csum`): only an
-  unfragmented IPv4 UDP datagram with both `CSUM_IP_OK` and
-  `CSUM_TCPUDP_OK` is marked `CHECKSUM_UNNECESSARY`. TCP, IPv6, VLAN,
+  unfragmented IPv4 UDP or TCP packet with both `CSUM_IP_OK` and
+  `CSUM_TCPUDP_OK` is marked `CHECKSUM_UNNECESSARY`. IPv6 (unless
+  `rx_csum_ipv6` is set, see module parameters), VLAN,
   fragmented and malformed traffic stays `CHECKSUM_NONE` until its hardware
   flags are characterized with deliberately corrupted frames.
   `NETIF_F_RXCSUM` remains in `hw_features`, so ethtool can force
-  `CHECKSUM_NONE` globally. This policy intentionally accepts the historical
-  software-TCP checksum cost in exchange for checksum integrity.
+  `CHECKSUM_NONE` globally.
 - Descriptor geometry: each `rtl_pktHdr` occupies its own cache line
   (`struct rtl8196e_pkthdr_slot`, `__aligned(L1_CACHE_BYTES)`) so an RX rearm
   `wback_inv` cannot clobber a switch DMA update to a neighbouring pkthdr.
@@ -306,11 +306,13 @@ use the existing trap-to-CPU fallback.
 
 All exposed under `/sys/module/rtl8196e_eth/parameters/` once the
 driver is loaded, all mode 0644 (root-only operational knobs —
-ETHDRV-005). Defined in `rtl8196e_main.c`.
+ETHDRV-005). Defined in `rtl8196e_main.c`, `rx_csum_ipv6` in
+`rtl8196e_ring.c`.
 
 | Parameter                  | Type          | Default                         | Purpose                                                  |
 |----------------------------|---------------|--------------------------------:|----------------------------------------------------------|
 | `rtl8196e_rx_stall_thresh` | unsigned int  | 32                              | Consecutive zero-delivery, budget-saturating RX polls before a switch-core deep reset; 0 disables |
+| `rx_csum_ipv6`             | bool          | N                               | Trust the switch for TCP/UDP checksums over IPv6 without extension headers. Not proven on this chip: turn it on only after a test with corrupted packets |
 | `link_poll_ms`             | unsigned int  | 0 (disabled)                    | Link poll interval in ms; 0 disables the poll timer      |
 | `rtl8196e_cpu_port_mask`   | unsigned int  | `RTL8196E_CPU_PORT_MASK` (0x20) | CPU port mask for VLAN / L2                              |
 
