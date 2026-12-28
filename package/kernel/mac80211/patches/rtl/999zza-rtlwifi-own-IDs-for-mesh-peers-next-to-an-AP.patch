@@ -1,0 +1,197 @@
+rtlwifi: own IDs and own signal for mesh peers next to an AP
+
+The firmware chooses the rate of every station by an ID, and the driver derives
+it from the association ID. An access point and a mesh point number their
+stations independently, so with both on one radio two stations would share one
+ID. Give mesh peers IDs from the other end of the range.
+
+The signal of a station is only measured for frames of the network of the AP.
+Do the same for frames of mesh peers, otherwise their signal stays 0 and pulls
+down the receive gain that is chosen for the weakest station.
+
+Nothing changes without a mesh point next to an AP, which the next patch allows.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/base.c
++++ b/drivers/net/wireless/realtek/rtlwifi/base.c
+@@ -877,10 +877,7 @@ static void _rtl_txrate_selectmode(struct ieee80211_hw *hw,
+ 		} else if (mac->opmode == NL80211_IFTYPE_AP ||
+ 			mac->opmode == NL80211_IFTYPE_ADHOC) {
+ 			if (NULL != sta) {
+-				if (sta->aid > 0)
+-					tcb_desc->mac_id = sta->aid + 1;
+-				else
+-					tcb_desc->mac_id = 1;
++				tcb_desc->mac_id = rtl_sta_mac_id(hw, sta);
+ 			} else {
+ 				tcb_desc->mac_id = 0;
+ 			}
+--- a/drivers/net/wireless/realtek/rtlwifi/core.c
++++ b/drivers/net/wireless/realtek/rtlwifi/core.c
+@@ -1210,6 +1210,23 @@ static void rtl_op_configure_filter(struct ieee80211_hw *hw,
+ 					      (u8 *)(&mac->rx_conf));
+ }
+ 
++/* The stations of an AP get IDs from 2 up, so take those of mesh peers from the
++ * other end. rtw88 uses 32 IDs with the firmware of these chips.
++ */
++static u8 rtl_mesh_free_mac_id(struct rtl_priv *rtlpriv)
++{
++	struct rtl_sta_info *sta_entry;
++	u32 used = 0;
++	u8 id;
++
++	list_for_each_entry(sta_entry, &rtlpriv->entry_list, list)
++		used |= BIT(sta_entry->mac_id);
++	for (id = 31; id > 16; id--)
++		if (!(used & BIT(id)))
++			break;
++	return id;
++}
++
+ static int rtl_op_sta_add(struct ieee80211_hw *hw,
+ 			 struct ieee80211_vif *vif,
+ 			 struct ieee80211_sta *sta)
+@@ -1222,6 +1239,8 @@ static int rtl_op_sta_add(struct ieee80211_hw *hw,
+ 	if (sta) {
+ 		sta_entry = (struct rtl_sta_info *)sta->drv_priv;
+ 		spin_lock_bh(&rtlpriv->locks.entry_list_lock);
++		sta_entry->mac_id = vif->type == NL80211_IFTYPE_MESH_POINT ?
++				    rtl_mesh_free_mac_id(rtlpriv) : 0;
+ 		list_add_tail(&sta_entry->list, &rtlpriv->entry_list);
+ 		spin_unlock_bh(&rtlpriv->locks.entry_list_lock);
+ 		if (rtlhal->current_bandtype == BAND_ON_2_4G) {
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/dm.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/dm.c
+@@ -390,7 +390,7 @@ static void rtl92ee_dm_check_rssi_monitor(struct ieee80211_hw *hw)
+ 			h2c[3] = 0;
+ 			h2c[2] = (u8)(stat->undec_sm_pwdb & 0xFF);
+ 			h2c[1] = 0x20;
+-			h2c[0] = sta->aid + 1;
++			h2c[0] = rtl_sta_mac_id(hw, sta);
+ 			rtl92ee_fill_h2c_cmd(hw, H2C_92E_RSSI_REPORT, 4, h2c);
+ 		}
+ 		spin_unlock_bh(&rtlpriv->locks.entry_list_lock);
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -2418,7 +2418,7 @@ static void rtl92ee_update_hal_rate_mask(struct ieee80211_hw *hw,
+ 		curtxbw_40mhz = mac->bw_40;
+ 	else if (mac->opmode == NL80211_IFTYPE_AP ||
+ 		 mac->opmode == NL80211_IFTYPE_ADHOC) {
+-		macid = sta->aid + 1;
++		macid = rtl_sta_mac_id(hw, sta);
+ 		if (sta->deflink.bandwidth < IEEE80211_STA_RX_BW_40)
+ 			curtxbw_40mhz = 0;
+ 	}
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -246,6 +246,12 @@ static void _rtl92ee_translate_rx_signal_stuff(struct ieee80211_hw *hw,
+ 	if (from_client_ap)
+ 		ether_addr_copy(pstatus->psaddr, bssid);
+ 
++	/* These have the source in the fourth address, or in the third one. */
++	if (rtl_is_from_mesh_peer(hw, hdr)) {
++		from_client_ap = true;
++		ether_addr_copy(pstatus->psaddr, hdr->addr2);
++	}
++
+ 	packet_matchbssid = (!ieee80211_is_ctl(fc) &&
+ 			       (from_client_ap ||
+ 				ether_addr_equal(mac->bssid, bssid)) &&
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/dm.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/dm.c
+@@ -532,7 +532,8 @@ static void rtl8821ae_dm_check_rssi_monitor(struct ieee80211_hw *hw)
+ 
+ 			/* 0 until the first frame arrives */
+ 			if (rtlpriv->dm.useramask && pwdb > 0) {
+-				u8 h2c[4] = { sta->aid + 1, 0x20, (u8)pwdb, 0 };
++				u8 h2c[4] = { rtl_sta_mac_id(hw, sta), 0x20,
++					      (u8)pwdb, 0 };
+ 
+ 				rtl8821ae_fill_h2c_cmd(hw, H2C_RSSI_21AE_REPORT,
+ 						       rtlhal->hw_type ==
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
+@@ -3655,7 +3655,7 @@ static void rtl8821ae_update_hal_rate_mask(struct ieee80211_hw *hw,
+ 		curtxbw_40mhz = mac->bw_40;
+ 	} else if (mac->opmode == NL80211_IFTYPE_AP ||
+ 		mac->opmode == NL80211_IFTYPE_ADHOC) {
+-		macid = sta->aid + 1;
++		macid = rtl_sta_mac_id(hw, sta);
+ 		/* HT_CHANNEL_WIDTH_20, _20_40 and _80 have the same values */
+ 		bw = min_t(u8, bw, sta->deflink.bandwidth);
+ 		if (bw == HT_CHANNEL_WIDTH_20)
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/trx.c
+@@ -304,6 +304,12 @@ static void translate_rx_signal_stuff(struct ieee80211_hw *hw,
+ 	if (from_client_ap)
+ 		ether_addr_copy(pstatus->psaddr, bssid);
+ 
++	/* These have the source in the fourth address, or in the third one. */
++	if (rtl_is_from_mesh_peer(hw, hdr)) {
++		from_client_ap = true;
++		ether_addr_copy(pstatus->psaddr, hdr->addr2);
++	}
++
+ 	packet_matchbssid = (!ieee80211_is_ctl(fc) &&
+ 			     (from_client_ap ||
+ 			      ether_addr_equal(mac->bssid, bssid)) &&
+--- a/drivers/net/wireless/realtek/rtlwifi/wifi.h
++++ b/drivers/net/wireless/realtek/rtlwifi/wifi.h
+@@ -1409,6 +1409,8 @@ struct rtl_sta_info {
+ 	u8 ratr_index;
+ 	u8 mimo_ps;
+ 	u8 mac_addr[ETH_ALEN];
++	/* ID of a mesh peer in the firmware, 0 for all others */
++	u8 mac_id;
+ } __packed;
+ 
+ struct rtl_priv;
+@@ -3095,6 +3097,48 @@ static inline struct ieee80211_sta *rtl_find_sta(struct ieee80211_hw *hw,
+ 	return sta;
+ }
+ 
++/* Is there a mesh point next to our AP? */
++static inline bool rtl_mesh_next_to_ap(struct rtl_mac *mac)
++{
++	struct ieee80211_vif *vif = READ_ONCE(mac->client.vif);
++
++	return vif && vif->type == NL80211_IFTYPE_MESH_POINT;
++}
++
++/* The ID that the firmware uses for a station of the AP, or for a mesh peer */
++static inline u8 rtl_sta_mac_id(struct ieee80211_hw *hw,
++				struct ieee80211_sta *sta)
++{
++	struct rtl_sta_info *sta_entry = (struct rtl_sta_info *)sta->drv_priv;
++
++	/* AP and mesh point number their stations independently */
++	if (sta_entry->mac_id && rtl_mesh_next_to_ap(rtl_mac(rtl_priv(hw))))
++		return sta_entry->mac_id;
++	return sta->aid + 1;
++}
++
++/* Was this frame sent by a peer of the mesh point next to our AP? */
++static inline bool rtl_is_from_mesh_peer(struct ieee80211_hw *hw,
++					 struct ieee80211_hdr *hdr)
++{
++	struct rtl_mac *mac = rtl_mac(rtl_priv(hw));
++	struct ieee80211_vif *vif;
++	bool ret = false;
++
++	if (!rtl_mesh_next_to_ap(mac) || ieee80211_is_ctl(hdr->frame_control))
++		return false;
++	if (!is_multicast_ether_addr(hdr->addr1) &&
++	    !ether_addr_equal(hdr->addr1, mac->client.mac_addr))
++		return false;
++
++	rcu_read_lock();
++	vif = READ_ONCE(mac->client.vif);
++	if (vif)
++		ret = ieee80211_find_sta(vif, hdr->addr2);
++	rcu_read_unlock();
++	return ret;
++}
++
+ /* Is this the network the client next to our AP is connected to? */
+ static inline bool rtl_is_client_bssid(struct rtl_mac *mac, const u8 *bssid)
+ {
