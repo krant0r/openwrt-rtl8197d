@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fail if a built MIPS ELF contains lwl, lwr, swl or swr, or if the kernel has
-# jumps that the CPU can execute wrongly.
+# jumps that the CPU can execute wrongly, or misses functions in the I-MEM.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -60,3 +60,7 @@ mapfile -t MODULES < <(
     \( -name 'ipkg-*' -o -name .pkgdir \) -prune -o -type f -name '*.ko' -print
 )
 python3 "$ROOT/scripts/check-page-end.py" "$VMLINUX" "${MODULES[@]}"
+
+# Functions that should be in the on-chip instruction memory
+python3 "$ROOT/scripts/check-imem.py" "$VMLINUX" \
+  "$ROOT/target/linux/rtl8197d/files-6.18/arch/mips/realtek/imem-rtl8197d.lds.h"

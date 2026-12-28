@@ -104,6 +104,7 @@ scripts/
   setup-openwrt.sh        clone the pinned OpenWrt commit, overlay sources, patch and install feeds
   prepare-toolchain.sh    build the Lexra toolchain
   build.sh                build the target, kmod-rtl8196e-dsa, sysupgrade and factory images
+  check-imem.py           every function of the I-MEM list is in the I-MEM of the built kernel
   check-lexra.sh          scan built ELF files for lwl/lwr/swl/swr
   make-factory-images.sh  rebuild images from an already compiled tree
 target/linux/rtl8197d/    target, DTS, kernel files, image builders

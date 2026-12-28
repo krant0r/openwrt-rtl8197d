@@ -104,6 +104,7 @@ scripts/
   setup-openwrt.sh        клонирование закреплённого коммита OpenWrt, наложение исходников, патчи и установка фидов
   prepare-toolchain.sh    сборка Lexra-тулчейна
   build.sh                сборка таргета, kmod-rtl8196e-dsa, sysupgrade и factory-образов
+  check-imem.py           все функции из списка I-MEM попали в I-MEM собранного ядра
   check-lexra.sh          проверка собранных ELF на lwl/lwr/swl/swr
   make-factory-images.sh  повторная сборка образов из уже скомпилированного дерева
 target/linux/rtl8197d/    таргет, DTS, файлы ядра, сборщики образов

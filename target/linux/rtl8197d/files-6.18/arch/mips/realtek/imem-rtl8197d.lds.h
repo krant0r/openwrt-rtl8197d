@@ -4,7 +4,8 @@
  * Included by vmlinux.lds.S. Taken from timer profiles of the router serving
  * a file and forwarding a download over Wi-Fi: the most samples per byte,
  * without loops, which stay in the I-cache anyway.
- * A name the kernel does not have is ignored by the linker.
+ * A name the kernel does not have is ignored by the linker, so
+ * scripts/check-imem.py looks for every name in the built kernel.
  */
 *(.text.arch_sync_dma_for_device)
 *(.text.arch_sync_dma_for_cpu)
@@ -49,3 +50,43 @@
 *(.text.tcp_v4_send_check)
 *(.text.rb_first)
 *(.text.memcmp)
+
+#ifdef CONFIG_CC_OPTIMIZE_FOR_SIZE
+/*
+ * With -Os the functions above take 10 KB instead of 16. The compiler does not
+ * inline these helpers of theirs then, a call would leave the I-MEM.
+ */
+*(.text.timekeeping_cycles_to_ns)
+*(.text.tk_clock_read)
+*(.text.slab_want_init_on_free)
+*(.text.slab_want_init_on_alloc)
+*(.text.memcg_kmem_online)
+*(.text.__update_cpu_freelist_fast)
+*(.text.virt_to_folio)
+*(.text.dma_to_phys .text.dma_to_phys.*)
+*(.text.csum_fold)
+*(.text.__slab_build_skb)
+*(.text.napi_skb_cache_get)
+*(.text.sk_memalloc_socks)
+*(.text.skb_free_head)
+*(.text.skb_release_all)
+*(.text.skb_unref)
+*(.text.skb_zcopy_clear)
+*(.text.netdev_start_xmit)
+*(.text.__napi_poll .text.__napi_poll.*)
+*(.text.bpf_net_ctx_set)
+*(.text.bpf_net_ctx_clear)
+*(.text.skb_defer_free_flush)
+*(.text.gro_try_pull_from_frag0)
+*(.text.__tcp_v4_send_check)
+/* The next ones in the same profiles */
+*(.text.__dma_sync_single_for_cpu)
+*(.text.ktime_get_with_offset)
+*(.text.page_frag_free)
+*(.text.release_sock)
+*(.text.napi_complete_done)
+*(.text.netif_skb_features)
+*(.text.skb_network_protocol)
+*(.text.tcp_gro_pull_header)
+*(.text.tcp_mstamp_refresh)
+#endif
