@@ -271,3 +271,70 @@ skip_dram:
 	.set	reorder
 	j	$31			/* return to caller */
 END(_imem_dmem_init)
+
+#ifdef CONFIG_RTL8197D_IMEM
+	.macro	cctl_op, val
+	mtc0	$0, $20
+	nop
+	nop
+	li	$9, \val
+	mtc0	$9, $20
+	nop
+	nop
+	nop
+	nop
+	mtc0	$0, $20
+	nop
+	nop
+	.endm
+
+/*
+ * void _imem_load(void *start)
+ *
+ * Load the 16 KB at start into the I-MEM of a running system, or only release
+ * the I-MEM if start is NULL. The I-MEM keeps a copy, so new code in the window
+ * needs this. Interrupts are off and the window is fetched from RAM meanwhile.
+ * This function itself must stay outside of the window.
+ */
+LEAF(_imem_load)
+	.set	noreorder
+	mfc0	$8, $12
+	nop
+	nop
+	nop
+	lui	$9, 0x8000		/* CU3 on, interrupts off */
+	or	$9, $9, $8
+	ori	$9, $9, 1
+	xori	$9, $9, 1
+	mtc0	$9, $12
+	nop
+	nop
+	nop
+	nop
+
+	cctl_op	0x00000020		/* I-MEM off */
+	cctl_op	0x00000202		/* D-cache to RAM, both caches empty */
+	beqz	$4, 1f
+	nop
+
+	li	$9, 0x0fffc000
+	and	$9, $4, $9
+	mtc3	$9, $0			/* window base */
+	nop
+	nop
+	addiu	$9, $9, 0x3fff
+	mtc3	$9, $1			/* window top */
+	nop
+	nop
+	cctl_op	0x00000010		/* I-MEM fill */
+
+1:	mtc0	$8, $12
+	nop
+	nop
+	nop
+	nop
+	jr	$31
+	nop
+	.set	reorder
+END(_imem_load)
+#endif

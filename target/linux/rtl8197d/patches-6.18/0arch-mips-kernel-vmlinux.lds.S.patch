@@ -1,6 +1,6 @@
 --- a/arch/mips/kernel/vmlinux.lds.S
 +++ b/arch/mips/kernel/vmlinux.lds.S
-@@ -62,6 +62,14 @@
+@@ -62,6 +62,16 @@
  	_text = .;	/* Text and read-only data */
  	.text : {
  		HEAD_TEXT
@@ -10,12 +10,14 @@
 +		__iram = .;
 +#include "../realtek/imem-rtl8197d.lds.h"
 +		__iram_tail = .;
++		. = ALIGN(32);
++		__iram_mod_start = .;	/* the rest is for modules */
 +		. = ALIGN(16384);
 +#endif
  		TEXT_TEXT
  		SCHED_TEXT
  		LOCK_TEXT
-@@ -83,6 +91,42 @@
+@@ -83,6 +93,42 @@
  		KEEP(*(__dbe_table))
  		__stop___dbe_table = .;
  	}

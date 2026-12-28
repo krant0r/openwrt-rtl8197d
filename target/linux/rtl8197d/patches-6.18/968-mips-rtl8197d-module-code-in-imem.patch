@@ -1,0 +1,184 @@
+From: OpenWrt Lexra RLX5281 Port
+Subject: [PATCH] mips: rtl8197d: put hot functions of modules into the I-MEM
+
+The kernel functions do not fill the 16 KB window of the on-chip instruction
+memory. The hot part of Wi-Fi and of the flow table is in modules. Collect their
+functions in a section .text.imem (asm/module.lds.h) and let the module loader
+give this section an address in the window before it applies the relocations.
+Without room there, or with imem.modules=0, the section stays with the other
+code of the module.
+
+--- a/arch/mips/kernel/module.c
++++ b/arch/mips/kernel/module.c
+@@ -44,9 +44,14 @@ get_plt_size(const Elf_Ehdr *hdr, const Elf_Shdr *sechdrs,
+              const char *secstrings, unsigned int symindex, bool is_init)
+ {
+ 	unsigned long ret = 0;
+-	unsigned int i, j;
++	unsigned int i, j, imem = 0;
+ 	Elf_Sym *syms;
+ 
++	/* .text.imem may be in KSEG0 while the rest is in vmalloc memory */
++	for (i = 1; i < hdr->e_shnum; ++i)
++		if (!strcmp(secstrings + sechdrs[i].sh_name, ".text.imem"))
++			imem = i;
++
+ 	/* Everything marked ALLOC (this includes the exported symbols) */
+ 	for (i = 1; i < hdr->e_shnum; ++i) {
+ 		unsigned int info = sechdrs[i].sh_info;
+@@ -81,7 +86,8 @@ get_plt_size(const Elf_Ehdr *hdr, const Elf_Shdr *sechdrs,
+ 					continue;
+ 
+ 				sym = syms + ELF_MIPS_R_SYM(rel[j]);
+-				if (!is_init && sym->st_shndx != SHN_UNDEF)
++				if (!is_init && sym->st_shndx != SHN_UNDEF &&
++				    (info == imem) == (sym->st_shndx == imem))
+ 					continue;
+ 
+ 				ret += 4 * sizeof(int);
+@@ -97,7 +103,8 @@ get_plt_size(const Elf_Ehdr *hdr, const Elf_Shdr *sechdrs,
+ 					continue;
+ 
+ 				sym = syms + ELF_MIPS_R_SYM(rela[j]);
+-				if (!is_init && sym->st_shndx != SHN_UNDEF)
++				if (!is_init && sym->st_shndx != SHN_UNDEF &&
++				    (info == imem) == (sym->st_shndx == imem))
+ 					continue;
+ 
+ 				ret += 4 * sizeof(int);
+--- a/include/linux/module.h
++++ b/include/linux/module.h
+@@ -330,6 +330,7 @@ enum mod_mem_type {
+ 	MOD_INIT_TEXT,
+ 	MOD_INIT_DATA,
+ 	MOD_INIT_RODATA,
++	MOD_IMEM_TEXT,		/* in on-chip memory, never page aligned */
+ 
+ 	MOD_MEM_NUM_TYPES,
+ 	MOD_INVALID = -1,
+@@ -344,6 +345,7 @@ enum mod_mem_type {
+ 
+ #define mod_mem_type_is_text(type)	\
+ 	 ((type) == MOD_TEXT ||		\
++	  (type) == MOD_IMEM_TEXT ||	\
+ 	  (type) == MOD_INIT_TEXT)
+ 
+ #define mod_mem_type_is_data(type) (!mod_mem_type_is_text(type))
+--- a/include/linux/moduleloader.h
++++ b/include/linux/moduleloader.h
+@@ -126,4 +126,17 @@ enum execmem_type;
+ void *arch_execmem_alloc(enum execmem_type type, size_t size);
+ void arch_execmem_free(void *ptr);
+ 
++/* Room for the section .text.imem in on-chip memory, NULL if there is none */
++#ifdef CONFIG_RTL8197D_IMEM
++void *module_imem_alloc(const char *name, unsigned long size, unsigned long align);
++void module_imem_free(void *base, unsigned long size);
++#else
++static inline void *module_imem_alloc(const char *name, unsigned long size,
++				      unsigned long align)
++{
++	return NULL;
++}
++static inline void module_imem_free(void *base, unsigned long size) { }
++#endif
++
+ #endif
+--- a/kernel/module/main.c
++++ b/kernel/module/main.c
+@@ -1317,6 +1317,10 @@ static int module_memory_alloc(struct module *mod, enum mod_mem_type type)
+ 	enum execmem_type execmem_type;
+ 	void *ptr;
+ 
++	/* layout_imem() took it already */
++	if (type == MOD_IMEM_TEXT)
++		return 0;
++
+ 	mod->mem[type].size = size;
+ 
+ 	if (mod_mem_type_is_data(type))
+@@ -1364,6 +1368,11 @@ static void module_memory_free(struct module *mod, enum mod_mem_type type)
+ {
+ 	struct module_memory *mem = &mod->mem[type];
+ 
++	if (type == MOD_IMEM_TEXT) {
++		module_imem_free(mem->base, mem->size);
++		mem->base = NULL;
++		return;
++	}
+ 	execmem_free(mem->base);
+ }
+ 
+@@ -1728,6 +1737,29 @@ static void __layout_sections(struct module *mod, struct load_info *info, bool i
+ 	}
+ }
+ 
++/*
++ * Put the section .text.imem into on-chip memory. Without room there it stays
++ * unplaced, and __layout_sections() adds it to the other code.
++ */
++static void layout_imem(struct module *mod, struct load_info *info)
++{
++	struct module_memory *mem = &mod->mem[MOD_IMEM_TEXT];
++	unsigned int i;
++
++	for (i = 1; i < info->hdr->e_shnum; i++) {
++		Elf_Shdr *s = &info->sechdrs[i];
++
++		if (!(s->sh_flags & SHF_ALLOC) || !(s->sh_flags & SHF_EXECINSTR) ||
++		    strcmp(info->secstrings + s->sh_name, ".text.imem"))
++			continue;
++
++		mem->base = module_imem_alloc(mod->name, s->sh_size, s->sh_addralign);
++		if (mem->base)
++			s->sh_entsize = module_get_offset_and_type(mod, MOD_IMEM_TEXT, s, i);
++		return;
++	}
++}
++
+ /*
+  * Lay out the SHF_ALLOC sections in a way not dissimilar to how ld
+  * might -- code, read-only data, read-write data, small data.  Tally
+@@ -1741,6 +1773,8 @@ static void layout_sections(struct module *mod, struct load_info *info)
+ 	for (i = 0; i < info->hdr->e_shnum; i++)
+ 		info->sechdrs[i].sh_entsize = ~0UL;
+ 
++	layout_imem(mod, info);
++
+ 	pr_debug("Core section allocation order for %s:\n", mod->name);
+ 	__layout_sections(mod, info, false);
+ 
+@@ -2933,8 +2967,10 @@ static struct module *layout_and_allocate(struct load_info *info, int flags)
+ 
+ 	/* Allocate and move to the final place */
+ 	err = move_module(info->mod, info);
+-	if (err)
++	if (err) {
++		module_memory_free(info->mod, MOD_IMEM_TEXT);
+ 		return ERR_PTR(err);
++	}
+ 
+ 	/* Module has been copied to its final place now: return it. */
+ 	mod = (void *)info->sechdrs[info->index.mod].sh_addr;
+@@ -3905,6 +3941,7 @@ struct module *__module_text_address(unsigned long addr)
+ 	if (mod) {
+ 		/* Make sure it's within the text section. */
+ 		if (!within_module_mem_type(addr, mod, MOD_TEXT) &&
++		    !within_module_mem_type(addr, mod, MOD_IMEM_TEXT) &&
+ 		    !within_module_mem_type(addr, mod, MOD_INIT_TEXT))
+ 			mod = NULL;
+ 	}
+--- a/scripts/Makefile.lib
++++ b/scripts/Makefile.lib
+@@ -125,6 +125,11 @@ _c_flags += $(if $(patsubst n%,, \
+ 	$(CFLAGS_PROPELLER_CLANG))
+ endif
+ 
++# Modules with functions in asm/module.lds.h, which picks them by section name
++ifdef CONFIG_RTL8197D_IMEM
++_c_flags += $(if $(and $(part-of-module),$(filter mac80211 cfg80211 rtlwifi rtl_pci nf_flow_table,$(modname))),-ffunction-sections)
++endif
++
+ # $(src) for including checkin headers from generated source files
+ # $(obj) for including generated headers from checkin source files
+ ifdef building_out_of_srctree
