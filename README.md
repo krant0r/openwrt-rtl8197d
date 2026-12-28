@@ -42,11 +42,11 @@ State of the builds of this fork, [release 0.0.5](https://github.com/krant0r/ope
 | ✅ | Internet over Wi-Fi (WISP) | 2.4 GHz client, returns by itself after a break | no hardware NAT over Wi-Fi |
 | ✅ | Backup internet | cable first, Wi-Fi as a backup, switches in 1–6 s |  |
 | 🧪 | 802.1X over a cable | the router logs in to the network of a provider or an office through the WAN port, PEAP | so far only started by hand from the command line |
-| ✅ | Firewall | all IPv4 ports closed from outside | see hardware NAT; IPv6 from outside not tested |
-| 🧪 | IPv6 | in software | no offload, the chip has no IPv6 tables; speed not measured |
+| ✅ | Firewall | all ports closed from outside: IPv4, and all 65535 TCP ports over IPv6 | see hardware NAT; devices at home answer to an IPv6 ping from outside |
+| ✅ | IPv6 | DHCPv6 with a network for the clients, 87 Mbit/s both ways, CPU 54–70% | in software: the chip has no IPv6 tables |
 | ✅ | Guest network, WAN over VLAN | WAN in VLAN 20 with hardware NAT: 94 Mbit/s both ways, CPU 13%; guest VLAN: none of 3956 foreign packets got into the home network | guests do not use hardware NAT; with a separate MAC on the WAN VLAN hardware NAT must be off |
-| 🧪 | IPTV: `igmpproxy`, `udpxy` | packages, the programs start | not tested with real IPTV; not needed if the provider uses a separate port or VLAN |
-| 🧪 | SQM/QoS | packages, the CAKE queue starts | hardware NAT must be off, its traffic bypasses the queue; speed not measured |
+| ✅ | IPTV: `igmpproxy`, `udpxy` | packages; a test stream of 10 Mbit/s arrived without loss, CPU 33% | in 0.0.5 `igmpproxy` loses streams that forbid fragments (flag DF), fixed after 0.0.5; `udpxy` needs a firewall rule that accepts UDP to 224.0.0.0/4; not tested with real IPTV |
+| ✅ | SQM/QoS | packages, CAKE queue | up to about 50 Mbit/s, then the CPU is the limit; hardware NAT must be off, its traffic bypasses the queue |
 | ✅ | DNS over HTTPS (`https-dns-proxy`) and TLS (`stubby`) | packages | `stubby` must be set in the DNS settings after the installation; TLS takes about 2 MB (OpenSSL); `https-dns-proxy` changes the DNS settings and may conflict with Podkop |
 | ✅ | Routing by site and address (`pbr`, `dnsmasq-full`) | packages, tested by address and by site name: one site over the cable, the rest over Wi-Fi | with the internet over Wi-Fi, set its interface, for example `wwan`, instead of `wan` in the `pbr` settings; `dnsmasq-full` replaces `dnsmasq` by itself, built without DNSSEC |
 |  | **Wi-Fi** |  |  |
@@ -63,7 +63,8 @@ State of the builds of this fork, [release 0.0.5](https://github.com/krant0r/ope
 | ❌ | Radar detection (DFS) |  | the driver has none |
 |  | **VPN** |  |  |
 | ✅ | AmneziaWG | package, 9–10 Mbit/s for a laptop | the CPU limits the speed |
-| 🧪 | `wireproxy-awg`, Podkop | packages |  |
+| ✅ | Podkop | packages; VLESS with REALITY and Vision: 1.5 MB/s down, 1.3–1.5 MB/s up, CPU 50–85% | TCP only; DNS does not answer for some seconds while it starts |
+| ✅ | `wireproxy-awg` | package, SOCKS5 and HTTP proxy over AmneziaWG; 0.09 MB/s, CPU 100% | very slow and takes 5 MB, better use AmneziaWG |
 | ✅ | WireGuard | package; 2.8–3.0 MB/s down, 2.4–2.8 MB/s up, CPU 98% | reboot after installing the package |
 | ✅ | L2TP | package; 4.0 MB/s down, 5.5 MB/s up, CPU 97% | tested without encryption, IPsec not tested; reboot after installing |
 | ✅ | PPTP | package; 2.5 MB/s down, 2.9 MB/s up, CPU 98% | its encryption (MPPE) was broken long ago |
