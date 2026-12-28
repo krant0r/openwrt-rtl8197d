@@ -1,0 +1,106 @@
+rtl8192ee: fix the IQ calibration of path B and repeat a failed one
+
+Three errors:
+- The TX gain of path B was written to the register of path A (0xc80). Path A
+  lost its own correction and path B never had one.
+- The upper bits of the RX correction of path B went to bits 28-31 of 0xc78.
+  They belong to bits 12-15.
+- A calibration that failed counted as done. Two failed rounds give the same
+  zeros, so they even counted as a result, and the zero was written as a gain.
+
+The registers are those of the vendor driver (halphyrf_8192e_ce.c) and of
+rtl8192ce. Skip path B when its measurement failed, and let the watchdog
+repeat the calibration, three times in all. Print the result, one line per
+start of the radio, as rtl8821ae does.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/dm.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/dm.c
+@@ -1090,6 +1090,11 @@ void rtl92ee_dm_watchdog(struct ieee80211_hw *hw)
+ 		rtl92ee_dm_check_edca_turbo(hw);
+ 		rtl92ee_dm_dynamic_atc_switch(hw);
+ 		rtl92ee_dm_dynamic_primary_cca_check(hw);
++		/* the calibration at the start has failed */
++		if (!rtlpriv->phy.iqk_initialized &&
++		    rtlpriv->mac80211.link_state >= MAC80211_LINKED &&
++		    !rtlpriv->mac80211.act_scanning)
++			rtl92ee_phy_iq_calibrate(hw, false);
+ 	}
+ 	spin_unlock(&rtlpriv->locks.rf_ps_lock);
+ 
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -1429,12 +1429,7 @@ int rtl92ee_hw_init(struct ieee80211_hw *hw)
+ 	rtlpriv->rtlhal.being_init_adapter = false;
+ 
+ 	if (ppsc->rfpwr_state == ERFON) {
+-		if (rtlphy->iqk_initialized) {
+-			rtl92ee_phy_iq_calibrate(hw, true);
+-		} else {
+-			rtl92ee_phy_iq_calibrate(hw, false);
+-			rtlphy->iqk_initialized = true;
+-		}
++		rtl92ee_phy_iq_calibrate(hw, rtlphy->iqk_initialized);
+ 	}
+ 
+ 	rtlphy->rfpath_rx_enable[0] = true;
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/phy.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/phy.c
+@@ -2309,13 +2309,13 @@ static void _rtl92ee_phy_path_b_fill_iqk_matrix(struct ieee80211_hw *hw,
+ 	if (final_candidate == 0xFF) {
+ 		return;
+ 	} else if (b_iqk_ok) {
+-		oldval_1 = (rtl_get_bbreg(hw, ROFDM0_XATXIQIMBALANCE,
++		oldval_1 = (rtl_get_bbreg(hw, ROFDM0_XBTXIQIMBALANCE,
+ 					  MASKDWORD) >> 22) & 0x3FF;
+ 		x = result[final_candidate][4];
+ 		if ((x & 0x00000200) != 0)
+ 			x = x | 0xFFFFFC00;
+ 		tx1_a = (x * oldval_1) >> 8;
+-		rtl_set_bbreg(hw, ROFDM0_XATXIQIMBALANCE, 0x3FF, tx1_a);
++		rtl_set_bbreg(hw, ROFDM0_XBTXIQIMBALANCE, 0x3FF, tx1_a);
+ 		rtl_set_bbreg(hw, ROFDM0_ECCATHRESHOLD, BIT(27),
+ 			      ((x * oldval_1 >> 7) & 0x1));
+ 		y = result[final_candidate][5];
+@@ -2339,7 +2339,7 @@ static void _rtl92ee_phy_path_b_fill_iqk_matrix(struct ieee80211_hw *hw,
+ 		rtl_set_bbreg(hw, ROFDM0_XBRXIQIMBALANCE, 0xFC00, reg);
+ 
+ 		reg = (result[final_candidate][7] >> 6) & 0xF;
+-		rtl_set_bbreg(hw, ROFDM0_AGCRSSITABLE, 0xF0000000, reg);
++		rtl_set_bbreg(hw, ROFDM0_AGCRSSITABLE, 0x0000F000, reg);
+ 	}
+ }
+ 
+@@ -2898,9 +2898,30 @@ void rtl92ee_phy_iq_calibrate(struct ieee80211_hw *hw, bool b_recovery)
+ 						    final_candidate,
+ 						    (reg_ea4 == 0));
+ 
+-	_rtl92ee_phy_path_b_fill_iqk_matrix(hw, b_pathb_ok, result,
+-					    final_candidate,
+-					    (reg_ec4 == 0));
++	/* An X of 0 is a failed measurement, as a gain it would mute path B */
++	if (reg_eb4 != 0)
++		_rtl92ee_phy_path_b_fill_iqk_matrix(hw, b_pathb_ok, result,
++						    final_candidate,
++						    (reg_ec4 == 0));
++
++	pr_info("IQK channel %d, result %d: TX A %lx,%lx B %lx,%lx, RX A %lx,%lx B %lx,%lx\n",
++		rtlphy->current_channel, final_candidate,
++		reg_e94, reg_e9c, reg_eb4, reg_ebc,
++		reg_ea4, result[final_candidate & 3][3],
++		reg_ec4, result[final_candidate & 3][7]);
++
++	/* 0x100 and 0 are the neutral values, taken when no two rounds agree.
++	 * Let the watchdog try again, twice at most.
++	 */
++	if ((reg_e94 == 0 || reg_eb4 == 0 ||
++	     (reg_e94 == 0x100 && reg_e9c == 0) ||
++	     (reg_eb4 == 0x100 && reg_ebc == 0)) &&
++	    ++rtlpriv->dm.iqk_fails < 3) {
++		rtlphy->iqk_initialized = false;
++	} else {
++		rtlpriv->dm.iqk_fails = 0;
++		rtlphy->iqk_initialized = true;
++	}
+ 
+ 	idx = rtl92ee_get_rightchnlplace_for_iqk(rtlphy->current_channel);
+ 
