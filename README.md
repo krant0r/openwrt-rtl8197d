@@ -41,32 +41,37 @@ State of the builds of this fork, [release 0.0.5](https://github.com/krant0r/ope
 | ✅ | Hardware NAT | on by default | IPv4 between wired ports only; about 1 of 1000 foreign packets passes the firewall if it hits a port that an offloaded connection is using |
 | ✅ | Internet over Wi-Fi (WISP) | 2.4 GHz client, returns by itself after a break | no hardware NAT over Wi-Fi |
 | ✅ | Backup internet | cable first, Wi-Fi as a backup, switches in 1–6 s |  |
-| ✅ | Firewall | all IPv4 ports closed from outside | see hardware NAT; IPv6 from outside not tested |
-| 🧪 | IPv6 | in software | no offload, the chip has no IPv6 tables; speed not measured |
-| 🧪 | Guest network on a LAN port, WAN over VLAN |  | with a separate MAC on the WAN VLAN hardware NAT must be off |
-| 🧪 | IPTV: `igmpproxy`, `udpxy` | packages, the programs start | not tested with real IPTV; not needed if the provider uses a separate port or VLAN |
-| 🧪 | SQM/QoS | packages, the CAKE queue starts | hardware NAT must be off, its traffic bypasses the queue; speed not measured |
+| ✅ | Access point behind another router | no NAT, the network of the main router, 94 and 97 Mbit/s | set up by hand: WAN port into `br-lan`, own DHCP off |
+| 🧪 | 802.1X over a cable | the router logs in to the network of a provider or an office through the WAN port, PEAP | so far only started by hand from the command line |
+| ✅ | Firewall | all ports closed from outside: IPv4, and all 65535 TCP ports over IPv6 | see hardware NAT; devices at home answer to an IPv6 ping from outside |
+| ✅ | IPv6 | DHCPv6 with a network for the clients, 87 Mbit/s both ways, CPU 54–70% | in software: the chip has no IPv6 tables |
+| ✅ | Guest network, WAN over VLAN | WAN in VLAN 20 with hardware NAT: 94 Mbit/s both ways, CPU 13%; guest VLAN: none of 3956 foreign packets got into the home network | guests do not use hardware NAT; with a separate MAC on the WAN VLAN hardware NAT must be off |
+| ✅ | IPTV: `igmpproxy`, `udpxy` | packages; a test stream of 10 Mbit/s arrived without loss, CPU 33% | in 0.0.5 `igmpproxy` loses streams that forbid fragments (flag DF), fixed after 0.0.5; `udpxy` needs a firewall rule that accepts UDP to 224.0.0.0/4; not tested with real IPTV |
+| ✅ | SQM/QoS | packages, CAKE queue | up to about 50 Mbit/s, then the CPU is the limit; hardware NAT must be off, its traffic bypasses the queue |
 | ✅ | DNS over HTTPS (`https-dns-proxy`) and TLS (`stubby`) | packages | `stubby` must be set in the DNS settings after the installation; TLS takes about 2 MB (OpenSSL); `https-dns-proxy` changes the DNS settings and may conflict with Podkop |
-| ✅ | Routing by site and address (`pbr`, `dnsmasq-full`) | packages, routing by address is tested | with the internet over Wi-Fi, set its interface, for example `wwan`, instead of `wan` in the `pbr` settings; `dnsmasq-full` replaces `dnsmasq` by itself, built without DNSSEC |
+| ✅ | Routing by site and address (`pbr`, `dnsmasq-full`) | packages, tested by address and by site name: one site over the cable, the rest over Wi-Fi | with the internet over Wi-Fi, set its interface, for example `wwan`, instead of `wan` in the `pbr` settings; `dnsmasq-full` replaces `dnsmasq` by itself, built without DNSSEC |
 |  | **Wi-Fi** |  |  |
 | ✅ | 5 GHz access point | 802.11a/n, HT40, 300 Mbit/s, up to 7.7 MB/s from the internet, WPA2 and WPA3 | channels 36, 52, 132, 140, 149, 165 tested; the CPU limits the speed |
 | ❌ | 802.11ac, 80 MHz |  | the chip cannot do it |
 | ✅ | 2.4 GHz access point | HT20 and HT40, WPA2 and WPA3 | some laptops fail with WPA3, use WPA2; one own network only |
 | ✅ | Repeater on 2.4 GHz | client and access point at the same time | the other network sets the channel; while it is missing, the own 2.4 GHz access point is off |
 | ✅ | Repeater on 5 GHz | client and access point at the same time, up to 6.2 MB/s through a phone | the other network sets the channel; while it is missing, the own 5 GHz access point is off |
+| 🧪 | Mesh (802.11s) on 2.4 and 5 GHz | WPA3 (SAE), the peer was a computer with an Atheros card; to the router: 3.6 MB/s on 2.4 GHz, 5.0 MB/s on 5 GHz, no loss | so far only without an access point on the same band; set the channel to a number, mesh does not start with `auto`; on 5 GHz all nodes need the same channel width, otherwise the speed drops to 1.9 MB/s |
+| ✅ | Wi-Fi login by user name (802.1X, WPA2 and WPA3-Enterprise) | with a FreeRADIUS server, methods PEAP and TTLS; a wrong password is refused | needs your own RADIUS server; tested on 2.4 GHz; no 192-bit mode |
 | ✅ | Recovery after a Wi-Fi failure | `wifi-recover` restarts the radio, the router only as a last resort |  |
 | 🧪 | Wi-Fi calibration repeated when the chip warms up | 2.4 and 5 GHz, comes in the release after 0.0.5; tested under load on 2.4 GHz | on 5 GHz tested with a lowered threshold only; the gain in speed is not measured |
 | 🧪 | Sleeping phones | frames for all clients are kept until they wake up | not tested with a real sleeping phone |
 | ❌ | Radar detection (DFS) |  | the driver has none |
 |  | **VPN** |  |  |
 | ✅ | AmneziaWG | package, 9–10 Mbit/s for a laptop | the CPU limits the speed |
-| 🧪 | `wireproxy-awg`, Podkop | packages |  |
-| ✅ | WireGuard | package; 1.8 MB/s down, 1.5 MB/s up, CPU 96% | reboot after installing the package |
-| ✅ | L2TP | package; 1.5 MB/s down, 2.5 MB/s up, CPU 99% | tested without encryption, IPsec not tested; reboot after installing |
-| ✅ | PPTP | package; 1.3 MB/s down, 1.7 MB/s up, CPU 91% | its encryption (MPPE) was broken long ago |
-| ✅ | OpenVPN | package; ChaCha20: 0.45 MB/s down, 0.53 MB/s up, CPU 98%; AES-128: 0.36 MB/s both ways, 99% | the CPU does all the encryption, no kernel offload (DCO); tested from the command line, not through LuCI |
-| ✅ | SSTP | package; 0.2 MB/s down, 0.3 MB/s up, CPU 99% | **the server certificate is not verified**, a fake server goes unnoticed; takes about 2 MB (OpenSSL); LuCI shows no address although the tunnel works; reboot after installing |
-|  | How these five VPNs were measured | one at a time; without VPN on the same link: 2.0 MB/s down, 2.2 MB/s up, CPU 74% | internet over 2.4 GHz Wi-Fi, which also limited the speed; not measured over a cable |
+| ✅ | Podkop | packages; VLESS with REALITY and Vision: 1.5 MB/s down, 1.3–1.5 MB/s up, CPU 50–85% | TCP only; DNS does not answer for some seconds while it starts |
+| ✅ | `wireproxy-awg` | package, SOCKS5 and HTTP proxy over AmneziaWG; 0.09 MB/s, CPU 100% | very slow and takes 5 MB, better use AmneziaWG |
+| ✅ | WireGuard | package; 2.8–3.0 MB/s down, 2.4–2.8 MB/s up, CPU 98% | reboot after installing the package |
+| ✅ | L2TP | package; 4.0 MB/s down, 5.5 MB/s up, CPU 97% | tested without encryption, IPsec not tested; reboot after installing |
+| ✅ | PPTP | package; 2.5 MB/s down, 2.9 MB/s up, CPU 98% | its encryption (MPPE) was broken long ago |
+| ✅ | OpenVPN | package; ChaCha20: 0.96 MB/s down, 0.94 MB/s up, CPU 97%; AES-128: 0.52 and 0.60 MB/s, 98% | the CPU does all the encryption, no kernel offload (DCO); tested from the command line, not through LuCI |
+| ✅ | SSTP | package; 0.36 MB/s down, 0.42 MB/s up, CPU 98% | **the server certificate is not verified**, a fake server goes unnoticed; takes about 2 MB (OpenSSL); LuCI shows no address although the tunnel works; reboot after installing |
+|  | How these five VPNs were measured | one at a time, internet over the cable; without VPN on the same link: 11.9 and 12.1 MB/s, CPU 8% | about half as fast with the internet over 2.4 GHz Wi-Fi |
 |  | **USB** |  |  |
 | ✅ | USB drive | ext4, reads 18 MB/s, writes 13 MB/s |  |
 | 🧪 | USB modems and printers | packages with LuCI pages | not tested with real devices |
@@ -75,8 +80,9 @@ State of the builds of this fork, [release 0.0.5](https://github.com/krant0r/ope
 | ✅ | Web interface LuCI | Russian and English |  |
 | ✅ | Update with `sysupgrade` | keeps the settings |  |
 | ✅ | Packages with `apk` | own signed repository for every build | about 7 MB free, not enough for all packages at once, use a USB drive for that |
+| ✅ | Exact time (NTP) | error about 0.01 s | no clock of its own: after power-on the time is wrong until there is internet |
 | ✅ | MAC and Wi-Fi calibration | own values from the flash |  |
-| 🧪 | Factory reset with the button | a short press restarts the router | the reset itself is not tested |
+| ✅ | Factory reset with the button | hold it for 10 s; the router restarts and is back after 1.5 min; the MAC addresses and the Wi-Fi calibration stay | a short press only restarts the router |
 | 🧪 | Images for the Sercomm bootloader |  | tested on a PC only |
 
 ## Features
