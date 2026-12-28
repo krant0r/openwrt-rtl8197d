@@ -1,0 +1,36 @@
+ipmr: do not drop multicast packets that GRO has merged
+
+ipmr_prepare_xmit() compares the length of the packet with the MTU. GRO merges
+two or more UDP packets into one longer packet, which is split again before it
+is sent. With DF set, as Linux servers do, each of them was dropped as too long:
+of a TV stream of 10 Mbit/s 4 packets of 4012 arrived, without DF 5699 of 5699.
+Compare the length of the parts, as ip_forward() does.
+
+--- a/net/ipv4/ipmr.c
++++ b/net/ipv4/ipmr.c
+@@ -1902,6 +1902,15 @@
+ }
+ #endif
+ 
++/* A packet merged by GRO is split again before it is sent */
++static bool ipmr_exceeds_mtu(const struct sk_buff *skb, unsigned int mtu)
++{
++	if (skb_is_gso(skb))
++		return !skb_gso_validate_network_len(skb, mtu);
++
++	return skb->len > mtu;
++}
++
+ /* Processing handlers for ipmr_forward, under rcu_read_lock() */
+ 
+ static int ipmr_prepare_xmit(struct net *net, struct mr_table *mrt,
+@@ -1945,7 +1954,8 @@
+ 			return -1;
+ 	}
+ 
+-	if (skb->len+encap > dst4_mtu(&rt->dst) && (ntohs(iph->frag_off) & IP_DF)) {
++	if ((ntohs(iph->frag_off) & IP_DF) &&
++	    ipmr_exceeds_mtu(skb, dst4_mtu(&rt->dst) - encap)) {
+ 		/* Do not fragment multicasts. Alas, IPv4 does not
+ 		 * allow to send ICMP, so that packets will disappear
+ 		 * to blackhole.
