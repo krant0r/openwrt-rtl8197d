@@ -51,7 +51,7 @@ State of the builds of this fork, [release 0.0.4](https://github.com/krant0r/ope
 | ❌ | 802.11ac, 80 MHz |  | the chip cannot do it |
 | ✅ | 2.4 GHz access point | HT20 and HT40, WPA2 and WPA3 | some laptops fail with WPA3, use WPA2; one own network only |
 | ✅ | Repeater on 2.4 GHz | client and access point at the same time | the other network sets the channel; while it is missing, the own 2.4 GHz access point is off |
-| 🧪 | Repeater on 5 GHz | written, from the next release | not tested on the router yet; in release 0.0.4 the 5 GHz chip is either a client or an access point |
+| ✅ | Repeater on 5 GHz | client and access point at the same time, up to 6.2 MB/s through a phone; from the next release | the other network sets the channel; while it is missing, the own 5 GHz access point is off |
 | ✅ | Recovery after a Wi-Fi failure | `wifi-recover` restarts the radio, the router only as a last resort |  |
 | 🧪 | Sleeping phones | frames for all clients are kept until they wake up | not tested with a real sleeping phone |
 | ❌ | Radar detection (DFS) |  | the driver has none |
