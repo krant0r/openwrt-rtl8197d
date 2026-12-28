@@ -1,0 +1,198 @@
+rtlwifi: repeat the IQ calibration when the temperature changes
+
+The IQ calibration ran once, on the cold chip. The vendor driver repeats it
+when the thermal meter moves.
+- RTL8192EE never read the meter. Read it in the watchdog, average four values
+  and calibrate again when the average moved by more than 3 since the last
+  calibration, as the vendor driver does.
+- RTL8812AE triggered the meter only once, so every later reading was old.
+- RTL8812AE gave up before the comparison when the board has no factory thermal
+  value. The calibration does not need that value, only the power tracking does.
+  Calibrate again when the meter moved by 8 or more.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/dm.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/dm.c
+@@ -1062,6 +1062,53 @@ void rtl92ee_dm_dynamic_arfb_select(struct ieee80211_hw *hw,
+ 	}
+ }
+ 
++/* The IQ imbalance drifts with the temperature. The thermal meter needs a
++ * trigger and some time, so read it on every second call.
++ */
++static void rtl92ee_dm_thermal_iq_calibrate(struct ieee80211_hw *hw)
++{
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	struct rtl_dm *dm = rtl_dm(rtlpriv);
++	u8 i, count = 0, value;
++	u32 sum = 0;
++
++	if (!dm->tm_trigger) {
++		rtl_set_rfreg(hw, RF90_PATH_A, RF_T_METER, BIT(17) | BIT(16),
++			      0x03);
++		dm->tm_trigger = 1;
++		return;
++	}
++	dm->tm_trigger = 0;
++
++	dm->thermalvalue_avg[dm->thermalvalue_avg_index] =
++		rtl_get_rfreg(hw, RF90_PATH_A, RF_T_METER, 0xfc00);
++	dm->thermalvalue_avg_index =
++		(dm->thermalvalue_avg_index + 1) % AVG_THERMAL_NUM_92E;
++	for (i = 0; i < AVG_THERMAL_NUM_92E; i++) {
++		if (dm->thermalvalue_avg[i]) {
++			sum += dm->thermalvalue_avg[i];
++			count++;
++		}
++	}
++	if (!count)
++		return;
++	value = sum / count;
++
++	/* the first value after a calibration is the reference */
++	if (!dm->thermalvalue_iqk) {
++		dm->thermalvalue_iqk = value;
++		return;
++	}
++	if (abs(value - dm->thermalvalue_iqk) <= IQK_THRESHOLD_92E ||
++	    rtlpriv->mac80211.link_state < MAC80211_LINKED ||
++	    rtlpriv->mac80211.act_scanning)
++		return;
++
++	pr_info("thermal meter %d, was %d, calibrate again\n",
++		value, dm->thermalvalue_iqk);
++	rtl92ee_phy_iq_calibrate(hw, false);
++}
++
+ void rtl92ee_dm_watchdog(struct ieee80211_hw *hw)
+ {
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+@@ -1095,6 +1142,8 @@ void rtl92ee_dm_watchdog(struct ieee80211_hw *hw)
+ 		    rtlpriv->mac80211.link_state >= MAC80211_LINKED &&
+ 		    !rtlpriv->mac80211.act_scanning)
+ 			rtl92ee_phy_iq_calibrate(hw, false);
++		else
++			rtl92ee_dm_thermal_iq_calibrate(hw);
+ 	}
+ 	spin_unlock(&rtlpriv->locks.rf_ps_lock);
+ 
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/dm.h
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/dm.h
+@@ -32,6 +32,9 @@
+ #define	DM_REG_T_METER_92D_11N			0x42
+ #define	DM_REG_T_METER_92E_11N			0x42
+ 
++#define	AVG_THERMAL_NUM_92E			4
++#define	IQK_THRESHOLD_92E			3
++
+ /*BB REG LIST*/
+ /*PAGE 8 */
+ #define	DM_REG_BB_CTRL_11N			0x800
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/phy.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/phy.c
+@@ -2910,6 +2910,9 @@ void rtl92ee_phy_iq_calibrate(struct ieee80211_hw *hw, bool b_recovery)
+ 		reg_ea4, result[final_candidate & 3][3],
+ 		reg_ec4, result[final_candidate & 3][7]);
+ 
++	/* the watchdog takes a new reference */
++	rtlpriv->dm.thermalvalue_iqk = 0;
++
+ 	/* 0x100 and 0 are the neutral values, taken when no two rounds agree.
+ 	 * Let the watchdog try again, twice at most.
+ 	 */
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/dm.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/dm.c
+@@ -917,6 +917,7 @@ static void rtl8812ae_dm_check_txpower_tracking_thermalmeter(
+ 	rtl_dbg(rtlpriv, COMP_POWER_TRACKING, DBG_LOUD,
+ 		"Schedule TxPowerTracking direct call!!\n");
+ 	rtl8812ae_dm_txpower_tracking_callback_thermalmeter(hw);
++	rtlpriv->dm.tm_trigger = 0;
+ }
+ 
+ static void rtl8821ae_dm_iq_calibrate(struct ieee80211_hw *hw)
+@@ -1473,7 +1474,8 @@ void rtl8812ae_dm_txpower_tracking_callback_thermalmeter(
+ 	struct rtl_efuse *rtlefuse = rtl_efuse(rtl_priv(hw));
+ 	struct rtl_dm	*rtldm = rtl_dm(rtl_priv(hw));
+ 	struct rtl_hal *rtlhal = rtl_hal(rtl_priv(hw));
+-	u8 thermal_value = 0, delta, delta_lck, delta_iqk, p = 0, i = 0;
++	struct rtl_mac *mac = rtl_mac(rtl_priv(hw));
++	u8 thermal_value = 0, delta, delta_lck, p = 0, i = 0;
+ 	u8 thermal_value_avg_count = 0;
+ 	u32 thermal_value_avg = 0;
+ 	/* OFDM BB Swing should be less than +3.0dB, */
+@@ -1509,9 +1511,7 @@ void rtl8812ae_dm_txpower_tracking_callback_thermalmeter(
+ 	rtl_dbg(rtlpriv, COMP_POWER_TRACKING, DBG_LOUD,
+ 		"Thermal Meter = 0x%X, EFUSE Thermal Base = 0x%X\n",
+ 		thermal_value, rtlefuse->eeprom_thermalmeter);
+-	if (!rtldm->txpower_track_control ||
+-	    rtlefuse->eeprom_thermalmeter == 0 ||
+-	    rtlefuse->eeprom_thermalmeter == 0xFF)
++	if (!rtldm->txpower_track_control)
+ 		return;
+ 
+ 	/* 3. Initialize ThermalValues of RFCalibrateInfo*/
+@@ -1542,7 +1542,26 @@ void rtl8812ae_dm_txpower_tracking_callback_thermalmeter(
+ 			thermal_value, rtlefuse->eeprom_thermalmeter);
+ 	}
+ 
+-	/*5. Calculate delta, delta_LCK, delta_IQK.
++	/* The IQ calibration needs no factory value. It compares with the
++	 * first value after the last calibration of this channel.
++	 */
++	if (rtldm->iqk_channel == rtlpriv->phy.current_channel &&
++	    mac->link_state >= MAC80211_LINKED && !mac->act_scanning) {
++		if (!rtldm->thermalvalue_iqk) {
++			rtldm->thermalvalue_iqk = thermal_value;
++		} else if (abs(thermal_value - rtldm->thermalvalue_iqk) >=
++			   IQK_THRESHOLD) {
++			pr_info("thermal meter %d, was %d, calibrate again\n",
++				thermal_value, rtldm->thermalvalue_iqk);
++			rtl8812ae_phy_iq_calibrate(hw, false);
++		}
++	}
++
++	if (rtlefuse->eeprom_thermalmeter == 0 ||
++	    rtlefuse->eeprom_thermalmeter == 0xFF)
++		return;
++
++	/*5. Calculate delta, delta_LCK.
+ 	 *"delta" here is used to determine whether
+ 	 *thermal value changes or not.
+ 	 */
+@@ -1552,13 +1571,9 @@ void rtl8812ae_dm_txpower_tracking_callback_thermalmeter(
+ 	delta_lck = (thermal_value > rtldm->thermalvalue_lck) ?
+ 		(thermal_value - rtldm->thermalvalue_lck) :
+ 		(rtldm->thermalvalue_lck - thermal_value);
+-	delta_iqk = (thermal_value > rtldm->thermalvalue_iqk) ?
+-		(thermal_value - rtldm->thermalvalue_iqk) :
+-		(rtldm->thermalvalue_iqk - thermal_value);
+ 
+ 	rtl_dbg(rtlpriv, COMP_POWER_TRACKING, DBG_LOUD,
+-		"(delta, delta_LCK, delta_IQK) = (%d, %d, %d)\n",
+-		delta, delta_lck, delta_iqk);
++		"(delta, delta_LCK) = (%d, %d)\n", delta, delta_lck);
+ 
+ 	/* 6. If necessary, do LCK.
+ 	 * Delta temperature is equal to or larger than 20 centigrade.
+@@ -1812,10 +1827,6 @@ void rtl8812ae_dm_txpower_tracking_callback_thermalmeter(
+ 		/*Record last Power Tracking Thermal Value*/
+ 		rtldm->thermalvalue = thermal_value;
+ 	}
+-	/*Delta temperature is equal to or larger than
+-	20 centigrade (When threshold is 8).*/
+-	if (delta_iqk >= IQK_THRESHOLD)
+-		rtl8812ae_do_iqk(hw, delta_iqk, thermal_value, 8);
+ 
+ 	rtl_dbg(rtlpriv, COMP_POWER_TRACKING, DBG_LOUD,
+ 		"<===%s\n", __func__);
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/phy.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/phy.c
+@@ -4982,6 +4982,9 @@ static void _rtl8812ae_phy_iq_calibrate(struct ieee80211_hw *hw)
+ 		rx[1].done ? "ok" : "failed",
+ 		rx[1].res_x & 0x7ff, rx[1].res_y & 0x7ff);
+ 
++	/* the watchdog takes a new reference */
++	rtlpriv->dm.thermalvalue_iqk = 0;
++
+ 	/* Let the watchdog try again, twice at most */
+ 	if ((!tx[0].done || !tx[1].done) && ++rtlpriv->dm.iqk_fails < 3)
+ 		rtlpriv->dm.iqk_channel = 0;
