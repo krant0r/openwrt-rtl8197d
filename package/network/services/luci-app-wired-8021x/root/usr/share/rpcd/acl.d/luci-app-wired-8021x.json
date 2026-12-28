@@ -1,0 +1,14 @@
+{
+	"luci-app-wired-8021x": {
+		"description": "Grant access to the 802.1X settings of Ethernet ports",
+		"read": {
+			"ubus": {
+				"wired8021x": [ "status" ]
+			},
+			"uci": [ "network", "wired8021x" ]
+		},
+		"write": {
+			"uci": [ "wired8021x" ]
+		}
+	}
+}

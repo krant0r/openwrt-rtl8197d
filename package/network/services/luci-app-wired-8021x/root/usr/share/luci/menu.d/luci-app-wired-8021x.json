@@ -1,0 +1,13 @@
+{
+	"admin/network/wired-8021x": {
+		"title": "Wired 802.1X",
+		"order": 55,
+		"action": {
+			"type": "view",
+			"path": "wired-8021x"
+		},
+		"depends": {
+			"acl": [ "luci-app-wired-8021x" ]
+		}
+	}
+}

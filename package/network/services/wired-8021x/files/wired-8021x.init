@@ -1,0 +1,106 @@
+#!/bin/sh /etc/rc.common
+
+# After wpad (19) and network (20)
+START=21
+STOP=20
+USE_PROCD=1
+
+EXTRA_COMMANDS="release"
+EXTRA_HELP="	release	Give all ports back to the bridge without 802.1X"
+
+DIR=/usr/libexec/wired-8021x
+RUN=/var/run/wired-8021x
+
+# A closed port is out of the bridge, but the router itself would still listen on it: Linux answers
+# ARP for all its addresses on every interface. Frames of an open port have the name of the bridge
+# here, so the rule does not touch them.
+guard() {
+	local port list=
+	for port in "$@"; do
+		list="$list${list:+, }\"$port\""
+		echo 8 > "/proc/sys/net/ipv4/conf/$port/arp_ignore"
+	done
+	[ -x /usr/sbin/nft ] || {
+		[ -z "$list" ] || logger -t wired-8021x -p daemon.warn "no nft: a closed port can still send packets to the router"
+		return 0
+	}
+	{
+		echo "table inet wired8021x"
+		echo "delete table inet wired8021x"
+		[ -z "$list" ] || echo "table inet wired8021x {
+			chain prerouting {
+				type filter hook prerouting priority raw; policy accept;
+				iifname { $list } drop
+			}
+		}"
+	} | nft -f -
+}
+
+prepare() {
+	local port
+
+	( umask 077; mkdir -p "$RUN" )
+	ucode "$DIR/prepare.uc" "$1" || return 1
+	[ ! -e "$RUN/network-changed" ] || {
+		ubus call network reload
+		# netifd forgets that these ports needed a login, but it puts them back only on an event
+		for port in $(cat "$RUN/network-changed"); do
+			ubus call network.device set_state "{\"name\":\"$port\",\"auth_status\":true}"
+			echo 0 > "/proc/sys/net/ipv4/conf/$port/arp_ignore"
+		done
+		rm -f "$RUN/network-changed"
+	}
+}
+
+start_service() {
+	local PORTS= CONFS= CLIENTS= ACTIVE= name port
+
+	prepare || return 1
+	. "$RUN/plan.sh"
+	guard $PORTS
+
+	[ -n "$ACTIVE" ] || return 0
+
+	# First, so that it closes the ports before anything can open them
+	procd_open_instance watch
+	procd_set_param command ucode "$DIR/watch.uc"
+	procd_set_param file "$RUN/plan.json"
+	procd_set_param respawn 3600 1 0
+	procd_set_param stderr 1
+	procd_close_instance
+
+	[ -z "$CONFS" ] || {
+		procd_open_instance hostapd
+		procd_set_param command "$DIR/run.sh" hostapd -s $CONFS
+		procd_set_param file $CONFS
+		procd_set_param respawn 3600 1 0
+		procd_close_instance
+	}
+
+	for name in $CLIENTS; do
+		procd_open_instance "client-$name"
+		procd_set_param command "$DIR/run.sh" wpa_supplicant -s -D wired -i "$name" -c "$RUN/client-$name.conf"
+		procd_set_param file "$RUN/client-$name.conf"
+		procd_set_param respawn 3600 5 0
+		procd_close_instance
+	done
+}
+
+# Nobody checks the devices any more, so the ports stay closed until the next start.
+service_stopped() {
+	local PORTS= port
+	[ ! -r "$RUN/plan.sh" ] || . "$RUN/plan.sh"
+	for port in $PORTS; do
+		ubus call network.device set_state "{\"name\":\"$port\",\"auth_status\":false}"
+	done
+}
+
+release() {
+	stop
+	prepare release
+	guard
+}
+
+service_triggers() {
+	procd_add_reload_trigger wired8021x network
+}

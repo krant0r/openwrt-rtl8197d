@@ -1,0 +1,246 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ru\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:18
+msgid "PEAP (user name and password)"
+msgstr "PEAP (имя и пароль)"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:19
+msgid "TTLS (user name and password)"
+msgstr "TTLS (имя и пароль)"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:20
+msgid "TLS (certificate)"
+msgstr "TLS (сертификат)"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:21
+msgid "MD5 (old, no encryption)"
+msgstr "MD5 (старый, без шифрования)"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:26
+msgid "Not protected"
+msgstr "Не защищён"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:28
+#: htdocs/luci-static/resources/view/wired-8021x.js:40
+msgid "Error"
+msgstr "Ошибка"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:30
+msgid "Open, the device is logged in"
+msgstr "Открыт, устройство вошло"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:32
+msgid "Closed, no cable"
+msgstr "Закрыт, нет кабеля"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:34
+msgid "Closed, the service is starting"
+msgstr "Закрыт, служба запускается"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:35
+msgid "Closed, waiting for a login"
+msgstr "Закрыт, ждёт входа"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:42
+msgid "No cable"
+msgstr "Нет кабеля"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:44
+msgid "Logged in"
+msgstr "Вход выполнен"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:46
+msgid "The service is starting"
+msgstr "Служба запускается"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:47
+msgid "Not logged in"
+msgstr "Вход не выполнен"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:55
+msgid "Router logs in"
+msgstr "Входит роутер"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:56
+msgid "The server is not checked"
+msgstr "Сервер не проверяется"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:61
+msgid "Protected port"
+msgstr "Защищённый порт"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:66
+msgid "Nothing is switched on, or the service does not run."
+msgstr "Ничего не включено или служба не работает."
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:70
+#: htdocs/luci-static/resources/view/wired-8021x.js:118
+#: htdocs/luci-static/resources/view/wired-8021x.js:195
+msgid "Port"
+msgstr "Порт"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:70
+msgid "Role"
+msgstr "Роль"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:70
+#: htdocs/luci-static/resources/view/wired-8021x.js:105
+msgid "State"
+msgstr "Состояние"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:70
+msgid "Details"
+msgstr "Подробности"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:85
+msgid "Line breaks and tabs are not allowed"
+msgstr "Переносы строк и табуляция недопустимы"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:99
+msgid "Wired 802.1X"
+msgstr "802.1X по кабелю"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:100
+msgid "802.1X is a login for a network cable. The router can log in to the network of a provider or an office, and it can ask devices to log in before they get into your network."
+msgstr "802.1X — это вход по имени и паролю для сетевого кабеля. Роутер может сам входить в сеть провайдера или офиса, а может требовать вход от устройств, прежде чем пустить их в вашу сеть."
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:109
+msgid "The router logs in"
+msgstr "Роутер входит в сеть"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:110
+msgid "For the port that goes to the provider or to the office, usually \"wan\". The address settings of this port stay in Network, Interfaces."
+msgstr "Для порта, который ведёт к провайдеру или в офис, обычно это «wan». Настройки адреса этого порта остаются в разделе «Сеть», «Интерфейсы»."
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:113
+msgid "Add a login"
+msgstr "Добавить вход"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:115
+#: htdocs/luci-static/resources/view/wired-8021x.js:192
+msgid "Switch on"
+msgstr "Включить"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:124
+msgid "Method"
+msgstr "Способ"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:124
+msgid "The administrator of that network knows it. PEAP is the most common."
+msgstr "Его знает администратор той сети. Чаще всего это PEAP."
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:130
+msgid "User name"
+msgstr "Имя пользователя"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:134
+msgid "Password"
+msgstr "Пароль"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:142
+msgid "Inner method"
+msgstr "Внутренний способ"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:142
+msgid "How the password is sent inside the encrypted channel. Usually MSCHAPv2."
+msgstr "Как пароль передаётся внутри зашифрованного канала. Обычно MSCHAPv2."
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:152
+msgid "Open name"
+msgstr "Открытое имя"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:152
+msgid "Optional. This name is sent without encryption instead of the user name."
+msgstr "Необязательно. Это имя передаётся без шифрования вместо имени пользователя."
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:158
+msgid "CA certificate"
+msgstr "Сертификат CA"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:158
+msgid "With it the router checks that the server is real. Without it a false server on the cable can get the password."
+msgstr "По нему роутер проверяет, что сервер настоящий. Без него пароль может получить поддельный сервер на кабеле."
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:165
+msgid "Certificate of the router"
+msgstr "Сертификат роутера"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:170
+msgid "Private key of the router"
+msgstr "Закрытый ключ роутера"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:175
+msgid "Password of the private key"
+msgstr "Пароль закрытого ключа"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:181
+msgid "Devices log in on a port"
+msgstr "Устройства входят на порту"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:182
+msgid "The port is closed until a RADIUS server accepts the device on the cable. It closes again when the cable is pulled out, when the device logs off, and when a repeated check fails. After the first device has logged in, the port is open for everything behind it, for example behind a switch."
+msgstr "Порт закрыт, пока сервер RADIUS не примет устройство на кабеле. Он снова закроется, если вынуть кабель, если устройство выйдет или не пройдёт повторную проверку. После входа первого устройства порт открыт для всех, кто за ним, например за коммутатором."
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:185
+msgid "Add a port"
+msgstr "Добавить порт"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:190
+msgid "Do not choose the port you manage the router through. You would lose access over the cable. Check first that you can open this page over Wi-Fi or another port."
+msgstr "Не выбирайте порт, через который вы управляете роутером: доступ по кабелю пропадёт. Сначала проверьте, что эта страница открывается по Wi-Fi или через другой порт."
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:195
+msgid "Only ports of a bridge can be protected."
+msgstr "Защитить можно только порты моста."
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:201
+msgid "Choose a port"
+msgstr "Выберите порт"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:204
+msgid "This port is already in the list"
+msgstr "Этот порт уже есть в списке"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:208
+msgid "Network"
+msgstr "Сеть"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:208
+msgid "The network the device gets into after the login."
+msgstr "Сеть, в которую устройство попадёт после входа."
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:213
+msgid "RADIUS server"
+msgstr "Сервер RADIUS"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:213
+msgid "IP address of the server that knows the users. It must be reachable without this port."
+msgstr "IP-адрес сервера, который знает пользователей. Он должен быть доступен не через этот порт."
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:218
+msgid "Port number of the server"
+msgstr "Номер порта сервера"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:222
+msgid "Secret of the server"
+msgstr "Секрет сервера"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:222
+msgid "The same secret is set on the RADIUS server for this router."
+msgstr "Такой же секрет задан для этого роутера на сервере RADIUS."
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:227
+msgid "Repeat the check, seconds"
+msgstr "Повторять проверку, секунды"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:227
+msgid "The device has to log in again after this time. 0 means never. If the server does not answer then, the port closes."
+msgstr "Через это время устройство должно войти снова. 0 — никогда. Если сервер в этот момент не ответит, порт закроется."
+
+#: root/usr/share/rpcd/acl.d/luci-app-wired-8021x.json:3
+msgid "Grant access to the 802.1X settings of Ethernet ports"
+msgstr "Доступ к настройкам 802.1X для портов Ethernet"

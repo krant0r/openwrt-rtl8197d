@@ -1,0 +1,244 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:18
+msgid "PEAP (user name and password)"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:19
+msgid "TTLS (user name and password)"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:20
+msgid "TLS (certificate)"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:21
+msgid "MD5 (old, no encryption)"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:26
+msgid "Not protected"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:28
+#: htdocs/luci-static/resources/view/wired-8021x.js:40
+msgid "Error"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:30
+msgid "Open, the device is logged in"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:32
+msgid "Closed, no cable"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:34
+msgid "Closed, the service is starting"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:35
+msgid "Closed, waiting for a login"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:42
+msgid "No cable"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:44
+msgid "Logged in"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:46
+msgid "The service is starting"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:47
+msgid "Not logged in"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:55
+msgid "Router logs in"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:56
+msgid "The server is not checked"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:61
+msgid "Protected port"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:66
+msgid "Nothing is switched on, or the service does not run."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:70
+#: htdocs/luci-static/resources/view/wired-8021x.js:118
+#: htdocs/luci-static/resources/view/wired-8021x.js:195
+msgid "Port"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:70
+msgid "Role"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:70
+#: htdocs/luci-static/resources/view/wired-8021x.js:105
+msgid "State"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:70
+msgid "Details"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:85
+msgid "Line breaks and tabs are not allowed"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:99
+msgid "Wired 802.1X"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:100
+msgid "802.1X is a login for a network cable. The router can log in to the network of a provider or an office, and it can ask devices to log in before they get into your network."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:109
+msgid "The router logs in"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:110
+msgid "For the port that goes to the provider or to the office, usually \"wan\". The address settings of this port stay in Network, Interfaces."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:113
+msgid "Add a login"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:115
+#: htdocs/luci-static/resources/view/wired-8021x.js:192
+msgid "Switch on"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:124
+msgid "Method"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:124
+msgid "The administrator of that network knows it. PEAP is the most common."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:130
+msgid "User name"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:134
+msgid "Password"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:142
+msgid "Inner method"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:142
+msgid "How the password is sent inside the encrypted channel. Usually MSCHAPv2."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:152
+msgid "Open name"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:152
+msgid "Optional. This name is sent without encryption instead of the user name."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:158
+msgid "CA certificate"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:158
+msgid "With it the router checks that the server is real. Without it a false server on the cable can get the password."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:165
+msgid "Certificate of the router"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:170
+msgid "Private key of the router"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:175
+msgid "Password of the private key"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:181
+msgid "Devices log in on a port"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:182
+msgid "The port is closed until a RADIUS server accepts the device on the cable. It closes again when the cable is pulled out, when the device logs off, and when a repeated check fails. After the first device has logged in, the port is open for everything behind it, for example behind a switch."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:185
+msgid "Add a port"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:190
+msgid "Do not choose the port you manage the router through. You would lose access over the cable. Check first that you can open this page over Wi-Fi or another port."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:195
+msgid "Only ports of a bridge can be protected."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:201
+msgid "Choose a port"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:204
+msgid "This port is already in the list"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:208
+msgid "Network"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:208
+msgid "The network the device gets into after the login."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:213
+msgid "RADIUS server"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:213
+msgid "IP address of the server that knows the users. It must be reachable without this port."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:218
+msgid "Port number of the server"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:222
+msgid "Secret of the server"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:222
+msgid "The same secret is set on the RADIUS server for this router."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:227
+msgid "Repeat the check, seconds"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/wired-8021x.js:227
+msgid "The device has to log in again after this time. 0 means never. If the server does not answer then, the port closes."
+msgstr ""
+
+#: root/usr/share/rpcd/acl.d/luci-app-wired-8021x.json:3
+msgid "Grant access to the 802.1X settings of Ethernet ports"
+msgstr ""
