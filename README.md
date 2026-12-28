@@ -29,7 +29,7 @@ The base OpenWrt commit is `b5d9aadbded572a880250b823718d247c4238c0a` (OpenWrt 2
 
 ## What works
 
-State of the builds of this fork, [release 0.0.5](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.5), on a Smart Box One with the D-Link bootloader. The N300 was not tested here.
+State of the builds of this fork, [release 0.0.6](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.6), on a Smart Box One with the D-Link bootloader. The N300 was not tested here.
 
 ✅ tested on the router, 🧪 built but not fully tested, ⬜ not done, ❌ not possible.
 
@@ -42,13 +42,13 @@ State of the builds of this fork, [release 0.0.5](https://github.com/krant0r/ope
 | ✅ | Internet over Wi-Fi (WISP) | 2.4 GHz client, returns by itself after a break | no hardware NAT over Wi-Fi |
 | ✅ | Backup internet | cable first, Wi-Fi as a backup, switches in 1–6 s |  |
 | ✅ | Access point behind another router | no NAT, the network of the main router, 94 and 97 Mbit/s | set up by hand: WAN port into `br-lan`, own DHCP off |
-| ✅ | 802.1X over a cable (`wired-8021x`) | package with a LuCI page, comes after 0.0.5; the router logs in to the network of a provider or an office through WAN, and a LAN port opens only after a RADIUS login; without a login or with a wrong password the port is closed, after the login 11.9 MB/s; [how to](docs/wired-8021x.md) | needs your own RADIUS server; the first device opens the port for everything behind it; do not protect the port you manage the router through; PEAP is tested on the router, the other methods only in containers; no bridges with VLAN filtering |
+| ✅ | 802.1X over a cable (`wired-8021x`) | package with a LuCI page, since 0.0.6; the router logs in to the network of a provider or an office through WAN, and a LAN port opens only after a RADIUS login; without a login or with a wrong password the port is closed, after the login 11.9 MB/s; [how to](docs/wired-8021x.md) | needs your own RADIUS server; the first device opens the port for everything behind it; do not protect the port you manage the router through; PEAP is tested on the router, the other methods only in containers; no bridges with VLAN filtering |
 | ✅ | Firewall | all ports closed from outside: IPv4, and all 65535 TCP ports over IPv6 | see hardware NAT; devices at home answer to an IPv6 ping from outside |
 | ✅ | IPv6 | DHCPv6 with a network for the clients, 87 Mbit/s both ways, CPU 54–70% | in software: the chip has no IPv6 tables |
-| ✅ | Guest network, WAN over VLAN | WAN in VLAN 20 with hardware NAT: 94 Mbit/s both ways, CPU 13%; guest VLAN: none of 3956 foreign packets got into the home network | guests do not use hardware NAT; with a separate MAC on the WAN VLAN hardware NAT must be off in 0.0.5; fixed after 0.0.5: 94 Mbit/s, CPU 12% |
-| ✅ | IPTV: `igmpproxy`, `udpxy` | packages; a test stream of 10 Mbit/s arrived without loss, CPU 33% | in 0.0.5 `igmpproxy` loses streams that forbid fragments (flag DF), fixed after 0.0.5: 7600 of 7600 packets arrived; right after `igmpproxy` starts, the first channel loses one second; `udpxy` needs a firewall rule that accepts UDP to 224.0.0.0/4; not tested with real IPTV |
+| ✅ | Guest network, WAN over VLAN | WAN in VLAN 20 with hardware NAT: 94 Mbit/s both ways, CPU 13%; guest VLAN: none of 3956 foreign packets got into the home network | guests do not use hardware NAT; with a separate MAC on the WAN VLAN hardware NAT must be off in 0.0.5; fixed in 0.0.6: 94 Mbit/s, CPU 12% |
+| ✅ | IPTV: `igmpproxy`, `udpxy` | packages; a test stream of 10 Mbit/s arrived without loss, CPU 33% | in 0.0.5 `igmpproxy` loses streams that forbid fragments (flag DF), fixed in 0.0.6: 7600 of 7600 packets arrived; right after `igmpproxy` starts, the first channel loses one second; `udpxy` needs a firewall rule that accepts UDP to 224.0.0.0/4; not tested with real IPTV |
 | ✅ | SQM/QoS | packages, CAKE queue | up to about 50 Mbit/s, then the CPU is the limit; hardware NAT must be off, its traffic bypasses the queue |
-| ✅ | Upload limit in the switch (`wan-shaper`) | package with a LuCI page, comes after 0.0.5; works with hardware NAT: a limit of 20 Mbit/s gives 19.7, ping under load 8–9 ms instead of 8–91, CPU up to 19%; [how to](docs/wan-shaper.md) | upload only, the download is not limited; one queue for the whole port, no fair share between devices; ping 25–35 ms at 5 Mbit/s; not together with SQM on one port |
+| ✅ | Upload limit in the switch (`wan-shaper`) | package with a LuCI page, since 0.0.6; works with hardware NAT: a limit of 20 Mbit/s gives 19.7, ping under load 8–9 ms instead of 8–91, CPU up to 19%; [how to](docs/wan-shaper.md) | upload only, the download is not limited; one queue for the whole port, no fair share between devices; ping 25–35 ms at 5 Mbit/s; not together with SQM on one port |
 | ✅ | DNS over HTTPS (`https-dns-proxy`) and TLS (`stubby`) | packages | `stubby` must be set in the DNS settings after the installation; TLS takes about 2 MB (OpenSSL); `https-dns-proxy` changes the DNS settings and may conflict with Podkop |
 | ✅ | Routing by site and address (`pbr`, `dnsmasq-full`) | packages, tested by address and by site name: one site over the cable, the rest over Wi-Fi | with the internet over Wi-Fi, set its interface, for example `wwan`, instead of `wan` in the `pbr` settings; `dnsmasq-full` replaces `dnsmasq` by itself, built without DNSSEC |
 |  | **Wi-Fi** |  |  |
@@ -60,7 +60,7 @@ State of the builds of this fork, [release 0.0.5](https://github.com/krant0r/ope
 | ✅ | Mesh (802.11s) on 2.4 or 5 GHz together with access points on both bands | WPA3 (SAE); the mesh and an access point work on the same radio, all in one LAN; the peer was a computer with an Atheros card. From the mesh to a cable: 9.4 MB/s on 2.4 GHz, 5.8 MB/s on 5 GHz (the peer could only do 20 MHz). No loss with the mesh and the access point loaded at once, 9.6 and 10.0 MB/s in total | set the channel to a number, the mesh does not start with `auto`; a mesh and a connection to another Wi-Fi do not work on one radio at the same time; one access point and one mesh per radio; they share the speed; more than one peer is not tested |
 | ✅ | Wi-Fi login by user name (802.1X, WPA2 and WPA3-Enterprise) | with a FreeRADIUS server, methods PEAP and TTLS; a wrong password is refused | needs your own RADIUS server; tested on 2.4 GHz; no 192-bit mode |
 | ✅ | Recovery after a Wi-Fi failure | `wifi-recover` restarts the radio, the router only as a last resort |  |
-| 🧪 | Wi-Fi calibration repeated when the chip warms up | 2.4 and 5 GHz, comes in the release after 0.0.5; tested under load on 2.4 GHz | on 5 GHz tested with a lowered threshold only; the gain in speed is not measured |
+| 🧪 | Wi-Fi calibration repeated when the chip warms up | 2.4 and 5 GHz, since 0.0.6; tested under load on 2.4 GHz | on 5 GHz tested with a lowered threshold only; the gain in speed is not measured |
 | 🧪 | Sleeping phones | frames for all clients are kept until they wake up | not tested with a real sleeping phone |
 | ❌ | Radar detection (DFS) |  | the driver has none |
 |  | **VPN** |  |  |
