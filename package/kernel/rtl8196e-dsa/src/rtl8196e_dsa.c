@@ -16,6 +16,8 @@
 #include <linux/ethtool.h>
 #include <net/switchdev.h>
 #include <net/flow_offload.h>
+#include <net/pkt_cls.h>
+#include <net/pkt_sched.h>
 #include <linux/if_bridge.h>
 #include <linux/if_vlan.h>
 #include <linux/mdio.h>
@@ -129,6 +131,9 @@ struct rtl8196e_dsa_priv {
 
 	/* Ingress policer units (16 kbps) and storm-control state. */
 	u16 policer_units[RTL8196E_NUM_PHY_PORTS];
+	/* Egress shaper units (64 kbps, 0 = off) and the TBF qdisc that set them. */
+	u16 shaper_units[RTL8196E_NUM_PHY_PORTS];
+	u32 shaper_handle[RTL8196E_NUM_PHY_PORTS];
 	u8 storm_bcast;
 	u8 storm_mcast;
 	u8 storm_percent;
@@ -1247,6 +1252,9 @@ static int rtl8196e_dsa_port_change_mtu(struct dsa_switch *ds, int port,
 #define RTL8196E_QNUMCR			(SWCORE_BASE + 0x4700 + 0x54)
 #define RTL8196E_PSCR			(SWCORE_BASE + 0x4800)
 #define RTL8196E_WFQRCRP0		(RTL8196E_PSCR + 0x0b0)
+#define RTL8196E_WFQRCRP(p)		(RTL8196E_WFQRCRP0 + (p) * 0xc)
+#define RTL8196E_APR_MASK		0x3fffU	/* all ones: no limit, the reset value */
+#define RTL8196E_APR_UNIT		8000U	/* 64 kbps in bytes per second */
 
 #define RTL8196E_PAUSE_MASK		(3U << 16)
 #define RTL8196E_ENBCSC			(1U << 8)
@@ -1512,6 +1520,110 @@ static void rtl8196e_dsa_port_policer_del(struct dsa_switch *ds, int port)
 	mutex_unlock(&priv->lock);
 }
 
+static u16 rtl8196e_dsa_shaper_units(u64 rate_bytes_ps)
+{
+	return clamp_t(u64, div_u64(rate_bytes_ps, RTL8196E_APR_UNIT),
+		       1, RTL8196E_APR_MASK - 1);
+}
+
+static void rtl8196e_dsa_set_egress_bw(int port, u16 units)
+{
+	u32 reg = RTL8196E_WFQRCRP(port);
+	u32 v = rtl8196e_hw_read_reg(reg) & ~RTL8196E_APR_MASK;
+
+	rtl8196e_hw_write_reg(reg, v | (units ?: RTL8196E_APR_MASK));
+}
+
+static void rtl8196e_dsa_set_shaper_locked(struct rtl8196e_dsa_priv *priv,
+					   int port, u16 units, u32 handle)
+{
+	priv->shaper_units[port] = units;
+	priv->shaper_handle[port] = handle;
+	rtl8196e_dsa_set_egress_bw(port, units);
+}
+
+/*
+ * The port limits everything it sends, hardware NAT included. sch_tbf still
+ * paces the frames of the CPU at the same rate, so they do not fill the queue
+ * of the port. It does not look at the result: a qdisc that is refused here
+ * works in software only, "tc qdisc show" then does not print "offloaded".
+ */
+static int rtl8196e_dsa_setup_tc_tbf(struct rtl8196e_dsa_priv *priv, int port,
+				     struct tc_tbf_qopt_offload *qopt)
+{
+	const struct psched_ratecfg *rate = &qopt->replace_params.rate;
+	int ret = 0;
+
+	/* One rate for the whole port */
+	if (qopt->parent != TC_H_ROOT) {
+		NL_SET_ERR_MSG_MOD(qopt->extack, "Only a root TBF can be offloaded");
+		return -EOPNOTSUPP;
+	}
+
+	mutex_lock(&priv->lock);
+	switch (qopt->command) {
+	case TC_TBF_REPLACE:
+		/* The size of a frame cannot be corrected */
+		if (rate->overhead || rate->mpu ||
+		    rate->linklayer == TC_LINKLAYER_ATM) {
+			NL_SET_ERR_MSG_MOD(qopt->extack,
+					   "overhead, mpu and linklayer atm cannot be offloaded");
+			rtl8196e_dsa_set_shaper_locked(priv, port, 0, 0);
+			ret = -EOPNOTSUPP;
+			break;
+		}
+		rtl8196e_dsa_set_shaper_locked(priv, port,
+					       rtl8196e_dsa_shaper_units(rate->rate_bytes_ps),
+					       qopt->handle);
+		break;
+	case TC_TBF_DESTROY:
+		/* A replaced qdisc goes away after the new one has been set up */
+		if (priv->shaper_handle[port] == qopt->handle)
+			rtl8196e_dsa_set_shaper_locked(priv, port, 0, 0);
+		break;
+	case TC_TBF_STATS:
+		/*
+		 * Only tells that the qdisc is offloaded. Its counters are those
+		 * of the CPU frames, the port counters have the whole traffic.
+		 */
+		if (!priv->shaper_units[port] ||
+		    priv->shaper_handle[port] != qopt->handle)
+			ret = -EOPNOTSUPP;
+		break;
+	default:
+		ret = -EOPNOTSUPP;
+		break;
+	}
+	mutex_unlock(&priv->lock);
+	return ret;
+}
+
+static int rtl8196e_dsa_port_setup_tc(struct dsa_switch *ds, int port,
+				      enum tc_setup_type type, void *type_data)
+{
+	if (port < 0 || port >= RTL8196E_NUM_PHY_PORTS)
+		return -EOPNOTSUPP;
+
+	switch (type) {
+	case TC_SETUP_QDISC_TBF:
+		return rtl8196e_dsa_setup_tc_tbf(ds->priv, port, type_data);
+	default:
+		return -EOPNOTSUPP;
+	}
+}
+
+/* The switch keeps working without the driver: do not leave a limit behind. */
+static void rtl8196e_dsa_teardown(struct dsa_switch *ds)
+{
+	struct rtl8196e_dsa_priv *priv = ds->priv;
+	int p;
+
+	mutex_lock(&priv->lock);
+	for (p = 0; p < RTL8196E_NUM_PHY_PORTS; p++)
+		rtl8196e_dsa_set_shaper_locked(priv, p, 0, 0);
+	mutex_unlock(&priv->lock);
+}
+
 static void rtl8196e_dsa_apply_storm_locked(struct rtl8196e_dsa_priv *priv)
 {
 	u32 rate, pcr;
@@ -1625,6 +1737,7 @@ static void rtl8196e_dsa_replay_features_locked(struct rtl8196e_dsa_priv *priv)
 	rtl8196e_dsa_apply_storm_locked(priv);
 	for (p = 0; p < RTL8196E_NUM_PHY_PORTS; p++) {
 		rtl8196e_dsa_set_ingress_bw(p, priv->policer_units[p]);
+		rtl8196e_dsa_set_egress_bw(p, priv->shaper_units[p]);
 		rtl8196e_dsa_apply_eee_locked(priv, p);
 	}
 }
@@ -1660,6 +1773,7 @@ static const char * const rtl8196e_dsa_stat_names[] = {
 	"asic_eeecr",
 	"asic_ibcr",
 	"asic_qnumcr",
+	"asic_wfqrcrp",
 };
 
 static void rtl8196e_dsa_get_strings(struct dsa_switch *ds, int port,
@@ -1717,6 +1831,7 @@ static void rtl8196e_dsa_get_ethtool_stats(struct dsa_switch *ds, int port,
 	data[25] = rtl8196e_hw_read_reg(RTL8196E_EEECR);
 	data[26] = rtl8196e_hw_read_reg(RTL8196E_IBCR0 + (port / 2) * 4);
 	data[27] = rtl8196e_hw_read_reg(RTL8196E_QNUMCR);
+	data[28] = rtl8196e_hw_read_reg(RTL8196E_WFQRCRP(port));
 }
 
 static void rtl8196e_dsa_get_stats64(struct dsa_switch *ds, int port,
@@ -1756,6 +1871,7 @@ static void rtl8196e_dsa_get_pause_stats(struct dsa_switch *ds, int port,
 static const struct dsa_switch_ops rtl8196e_dsa_switch_ops = {
 	.get_tag_protocol	= rtl8196e_dsa_get_tag_protocol,
 	.setup			= rtl8196e_dsa_setup,
+	.teardown		= rtl8196e_dsa_teardown,
 	.phylink_get_caps	= rtl8196e_dsa_phylink_get_caps,
 	.port_enable		= rtl8196e_dsa_port_enable,
 	.port_disable		= rtl8196e_dsa_port_disable,
@@ -1782,6 +1898,7 @@ static const struct dsa_switch_ops rtl8196e_dsa_switch_ops = {
 	.port_mdb_del		= rtl8196e_dsa_port_mdb_del,
 	.port_policer_add	= rtl8196e_dsa_port_policer_add,
 	.port_policer_del	= rtl8196e_dsa_port_policer_del,
+	.port_setup_tc		= rtl8196e_dsa_port_setup_tc,
 	.support_eee		= rtl8196e_dsa_support_eee,
 	.set_mac_eee		= rtl8196e_dsa_set_mac_eee,
 };
