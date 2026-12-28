@@ -64,5 +64,3 @@ python3 "$ROOT/scripts/check-page-end.py" "$VMLINUX" "${MODULES[@]}"
 # Functions that should be in the on-chip instruction memory
 python3 "$ROOT/scripts/check-imem.py" "$VMLINUX" \
   "$ROOT/target/linux/rtl8197d/files-6.18/arch/mips/realtek/imem-rtl8197d.lds.h"
-python3 "$ROOT/scripts/check-imem.py" --modules "$VMLINUX" \
-  "$ROOT/target/linux/rtl8197d/files-6.18/arch/mips/include/asm/module.lds.h" "${MODULES[@]}"

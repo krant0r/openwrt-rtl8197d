@@ -18,6 +18,8 @@
 *(.text.generic_atomic64_add)
 *(.text.__bswapsi2)
 *(.text.__bswapdi2)
+*(.text.skb_headers_offset_update)
+*(.text.kmalloc_reserve)
 *(.text.skb_push)
 *(.text.skb_put)
 *(.text.__build_skb_around)
@@ -33,8 +35,14 @@
 *(.text.dev_get_by_index_rcu)
 *(.text.is_skb_forwardable)
 *(.text.dev_hard_start_xmit)
+*(.text.netdev_core_pick_tx)
+*(.text.net_rx_action)
+*(.text.inet_proto_csum_replace4)
 *(.text.__skb_gro_checksum_complete)
+*(.text.dev_gro_receive)
 *(.text.skb_gso_transport_seglen)
+*(.text.skb_mac_gso_segment)
+*(.text.nf_hook_slow)
 *(.text.ipv4_dst_check)
 *(.text.ip_send_check)
 *(.text.inet_ehashfn)
@@ -45,10 +53,8 @@
 
 #ifdef CONFIG_CC_OPTIMIZE_FOR_SIZE
 /*
- * -Os does not inline these helpers of the functions above, a call would leave
- * the I-MEM. The rest of the 16 KB, about 6 KB, is for modules: see
- * asm/module.lds.h. Their functions have more samples per byte than
- * dev_gro_receive, net_rx_action and others that were here before.
+ * With -Os the functions above take 10 KB instead of 16. The compiler does not
+ * inline these helpers of theirs then, a call would leave the I-MEM.
  */
 *(.text.timekeeping_cycles_to_ns)
 *(.text.tk_clock_read)
@@ -67,6 +73,11 @@
 *(.text.skb_unref)
 *(.text.skb_zcopy_clear)
 *(.text.netdev_start_xmit)
+*(.text.__napi_poll .text.__napi_poll.*)
+*(.text.bpf_net_ctx_set)
+*(.text.bpf_net_ctx_clear)
+*(.text.skb_defer_free_flush)
+*(.text.gro_try_pull_from_frag0)
 *(.text.__tcp_v4_send_check)
 /* The next ones in the same profiles */
 *(.text.__dma_sync_single_for_cpu)
@@ -74,5 +85,8 @@
 *(.text.page_frag_free)
 *(.text.release_sock)
 *(.text.napi_complete_done)
+*(.text.netif_skb_features)
+*(.text.skb_network_protocol)
+*(.text.tcp_gro_pull_header)
 *(.text.tcp_mstamp_refresh)
 #endif

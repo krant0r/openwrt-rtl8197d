@@ -108,9 +108,6 @@ config RTL8197D_IMEM
 	  and map them at boot to the 16 KB on-chip instruction memory. They
 	  never miss the I-cache then.
 
-	  The rest of the 16 KB is for functions of modules, see
-	  asm/module.lds.h. They go there only with imem.modules=1.
-
 	  If unsure, say Y.
 
 # CONFIG_RTL8196E_IMEM_POC_DRAM was removed in v3.4.2: the v3.4.0 IRAM
