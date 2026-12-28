@@ -1,0 +1,109 @@
+rtlwifi: rtl8192ee: transmit on 40 MHz channels correctly
+
+The field with the bandwidth of a frame is in dword 5 of the descriptor, as on
+the other chips. The driver wrote it to dword 4, into the middle of the rate:
+frames were sent with 20 MHz and with a wrong initial rate. The half of the
+channel for a frame of 20 MHz was also the wrong one: 1 is the upper half and
+2 the lower one.
+
+REG_TRXPTCL_CTL holds the bandwidth for transmission. The driver never set it,
+so the MAC stayed at 20 MHz on a channel of 40 MHz. The drivers for RTL8821AE
+and RTL8192EU (rtl8xxxu) set it with every change of the channel.
+
+With a channel of 20 MHz nothing changes.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/phy.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/phy.c
+@@ -1655,6 +1655,7 @@ void rtl92ee_phy_set_bw_mode_callback(struct ieee80211_hw *hw)
+ 	struct rtl_mac *mac = rtl_mac(rtl_priv(hw));
+ 	u8 reg_bw_opmode;
+ 	u8 reg_prsr_rsc;
++	u16 trx_bw;
+ 
+ 	rtl_dbg(rtlpriv, COMP_SCAN, DBG_TRACE,
+ 		"Switch to %s bandwidth\n",
+@@ -1668,6 +1669,14 @@ void rtl92ee_phy_set_bw_mode_callback(struct ieee80211_hw *hw)
+ 
+ 	reg_bw_opmode = rtl_read_byte(rtlpriv, REG_BWOPMODE);
+ 	reg_prsr_rsc = rtl_read_byte(rtlpriv, REG_RRSR + 2);
++	trx_bw = rtl_read_word(rtlpriv, REG_TRXPTCL_CTL) & ~(BIT(7) | BIT(8));
++	if (rtlphy->current_chan_bw == HT_CHANNEL_WIDTH_20_40)
++		trx_bw |= BIT(7);
++	rtl_write_word(rtlpriv, REG_TRXPTCL_CTL, trx_bw);
++	/* The half of the channel for frames of 20 MHz: 1 upper, 2 lower */
++	rtl_write_byte(rtlpriv, REG_DATA_SC,
++		       rtlphy->current_chan_bw != HT_CHANNEL_WIDTH_20_40 ? 0 :
++		       mac->cur_40_prime_sc == PRIME_CHNL_OFFSET_UPPER ? 1 : 2);
+ 
+ 	switch (rtlphy->current_chan_bw) {
+ 	case HT_CHANNEL_WIDTH_20:
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/reg.h
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/reg.h
+@@ -240,6 +240,7 @@
+ #define REG_NDPA_OPT_CTRL			0x045F
+ #define REG_FAST_EDCA_CTRL			0x0460
+ #define REG_RD_RESP_PKT_TH			0x0463
++#define REG_DATA_SC				0x0483
+ #define REG_POWER_STAGE1			0x04B4
+ #define REG_POWER_STAGE2			0x04B8
+ #define REG_AMPDU_BURST_MODE			0x04BC
+@@ -327,6 +328,7 @@
+ #define	REG_NAV_UPPER				0x0652
+ 
+ /* Security*/
++#define REG_TRXPTCL_CTL				0x0668
+ #define REG_CAMCMD				0x0670
+ #define REG_CAMWRITE				0x0674
+ #define REG_CAMREAD				0x0678
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -667,18 +667,8 @@ void rtl92ee_tx_fill_desc(struct ieee80211_hw *hw,
+ 	bool lastseg = ((hdr->frame_control &
+ 			   cpu_to_le16(IEEE80211_FCTL_MOREFRAGS)) == 0);
+ 	dma_addr_t mapping;
+-	u8 bw_40 = 0;
+ 	__le32 *pdesc = (__le32 *)pdesc8;
+ 
+-	if (mac->opmode == NL80211_IFTYPE_STATION) {
+-		bw_40 = mac->bw_40;
+-	} else if (mac->opmode == NL80211_IFTYPE_AP ||
+-		   mac->opmode == NL80211_IFTYPE_ADHOC ||
+-		   mac->opmode == NL80211_IFTYPE_MESH_POINT) {
+-		if (sta)
+-			bw_40 = sta->deflink.ht_cap.cap &
+-				IEEE80211_HT_CAP_SUP_WIDTH_20_40;
+-	}
+ 	seq_number = (le16_to_cpu(hdr->seq_ctrl) & IEEE80211_SCTL_SEQ) >> 4;
+ 	rtl_get_tcb_desc(hw, info, sta, skb, ptcb_desc);
+ 	/* reserve 8 byte for AMPDU early mode */
+@@ -754,14 +744,16 @@ void rtl92ee_tx_fill_desc(struct ieee80211_hw *hw,
+ 		if (ptcb_desc->tx_enable_sw_calc_duration)
+ 			set_tx_desc_nav_use_hdr(pdesc, 1);
+ 
+-		if (bw_40) {
++		if (rtlpriv->phy.current_chan_bw == HT_CHANNEL_WIDTH_20_40) {
+ 			if (ptcb_desc->packet_bw == HT_CHANNEL_WIDTH_20_40) {
+ 				set_tx_desc_data_bw(pdesc, 1);
+-				set_tx_desc_tx_sub_carrier(pdesc, 3);
++				set_tx_desc_tx_sub_carrier(pdesc, 0);
+ 			} else {
+ 				set_tx_desc_data_bw(pdesc, 0);
++				/* 1 is the upper half, 2 the lower one */
+ 				set_tx_desc_tx_sub_carrier(pdesc,
+-							   mac->cur_40_prime_sc);
++					mac->cur_40_prime_sc ==
++					PRIME_CHNL_OFFSET_UPPER ? 1 : 2);
+ 			}
+ 		} else {
+ 			set_tx_desc_data_bw(pdesc, 0);
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.h
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.h
+@@ -168,7 +168,7 @@ static inline void set_tx_desc_tx_sub_carrier(__le32 *__pdesc, u32 __val)
+ 
+ static inline void set_tx_desc_data_bw(__le32 *__pdesc, u32 __val)
+ {
+-	le32p_replace_bits((__pdesc + 4), __val, GENMASK(6, 5));
++	le32p_replace_bits((__pdesc + 5), __val, GENMASK(6, 5));
+ }
+ 
+ static inline void set_tx_desc_rts_short(__le32 *__pdesc, u32 __val)
