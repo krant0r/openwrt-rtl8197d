@@ -41,6 +41,7 @@ State of the builds of this fork, [release 0.0.5](https://github.com/krant0r/ope
 | ✅ | Hardware NAT | on by default | IPv4 between wired ports only; about 1 of 1000 foreign packets passes the firewall if it hits a port that an offloaded connection is using |
 | ✅ | Internet over Wi-Fi (WISP) | 2.4 GHz client, returns by itself after a break | no hardware NAT over Wi-Fi |
 | ✅ | Backup internet | cable first, Wi-Fi as a backup, switches in 1–6 s |  |
+| ✅ | Access point behind another router | no NAT, the network of the main router, 94 and 97 Mbit/s | set up by hand: WAN port into `br-lan`, own DHCP off |
 | 🧪 | 802.1X over a cable | the router logs in to the network of a provider or an office through the WAN port, PEAP | so far only started by hand from the command line |
 | ✅ | Firewall | all ports closed from outside: IPv4, and all 65535 TCP ports over IPv6 | see hardware NAT; devices at home answer to an IPv6 ping from outside |
 | ✅ | IPv6 | DHCPv6 with a network for the clients, 87 Mbit/s both ways, CPU 54–70% | in software: the chip has no IPv6 tables |
