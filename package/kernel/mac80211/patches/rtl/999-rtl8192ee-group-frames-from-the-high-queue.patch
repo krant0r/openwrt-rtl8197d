@@ -1,0 +1,152 @@
+rtlwifi: rtl8192ee: send the group frames of an AP from the high queue
+
+Clients of an access point on RTL8192EE got no broadcast and multicast frames
+at all: ARP requests to them were not answered. Unicast frames in the same
+queue arrived. The vendor driver always sends group frames of an AP from the
+high queue. Do the same, and let the chip send this queue at once instead of
+only after a DTIM beacon, because the driver does not announce such frames.
+
+Use the basic rate that mac80211 has chosen for these frames. The firmware
+adapts the rate to a client, there is none for a group.
+
+The management queue shared 8 pages of the chip with the high queue. Give it
+4 pages of its own, as the vendor driver does.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.c
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.c
+@@ -52,6 +52,18 @@ static u8 _rtl_mac_to_hwqueue(struct ieee80211_hw *hw, struct sk_buff *skb)
+ 		    is_broadcast_ether_addr(hdr->addr1))
+ 			return HIGH_QUEUE;
+ 	}
++	if (rtlhal->hw_type == HARDWARE_TYPE_RTL8192EE) {
++		struct ieee80211_vif *vif = IEEE80211_SKB_CB(skb)->control.vif;
++
++		/* The chip does not send group frames of an AP from the
++		 * queues of the access categories.
++		 */
++		hdr = rtl_get_hdr(skb);
++		if (vif && (vif->type == NL80211_IFTYPE_AP ||
++			    vif->type == NL80211_IFTYPE_MESH_POINT) &&
++		    is_multicast_ether_addr(hdr->addr1))
++			return HIGH_QUEUE;
++	}
+ 
+ 	return ac_to_hwq[queue_index];
+ }
+@@ -532,7 +544,7 @@ static void _rtl_pci_tx_isr(struct ieee80211_hw *hw, int prio)
+ 			rtl_tx_ackqueue(hw, skb);
+ 		}
+ 
+-		if (ieee80211_queue_stopped(hw, qmap) &&
++		if (prio != HIGH_QUEUE && ieee80211_queue_stopped(hw, qmap) &&
+ 		    (ring->entries - skb_queue_len(&ring->queue)) >=
+ 		    (rtlpriv->use_new_trx_flow ? 96 : 16)) {
+ 			ieee80211_wake_queue(hw, qmap);
+@@ -1647,7 +1659,9 @@ static int rtl_pci_tx(struct ieee80211_hw *hw,
+ 	     (rtlpriv->cfg->ops->get_available_desc &&
+ 	      rtlpriv->cfg->ops->get_available_desc(hw, hw_queue) <=
+ 	      (rtlpriv->use_new_trx_flow ? 32 : 0)))) {
+-		ieee80211_stop_queue(hw, skb_get_queue_mapping(skb));
++		/* Group frames must not stop the queue of the unicast frames */
++		if (hw_queue != HIGH_QUEUE)
++			ieee80211_stop_queue(hw, skb_get_queue_mapping(skb));
+ 		spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
+ 		ieee80211_free_txskb(hw, skb);
+ 		return 0;
+@@ -1673,7 +1687,7 @@ static int rtl_pci_tx(struct ieee80211_hw *hw,
+ 
+ 	if ((ring->entries - skb_queue_len(&ring->queue)) <
+ 	    (rtlpriv->use_new_trx_flow ? 64 : 8) &&
+-	    hw_queue != BEACON_QUEUE) {
++	    hw_queue != BEACON_QUEUE && hw_queue != HIGH_QUEUE) {
+ 		ieee80211_stop_queue(hw, skb_get_queue_mapping(skb));
+ 	}
+ 
+@@ -1697,6 +1711,10 @@ static void rtl_pci_flush(struct ieee80211_hw *hw, u32 queues, bool drop)
+ 	if (mac->skip_scan)
+ 		return;
+ 
++	/* mac80211 does not know the queue of the group frames */
++	if (queues)
++		queues |= BIT(HIGH_QUEUE);
++
+ 	for (queue_id = RTL_PCI_MAX_TX_QUEUE_COUNT - 1; queue_id >= 0;) {
+ 		u32 queue_len;
+ 
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -679,7 +679,9 @@ static bool _rtl92ee_llt_table_init(struct ieee80211_hw *hw)
+ 
+ 	txpktbuf_bndy = 0xF7;
+ 
+-	rtl_write_dword(rtlpriv, REG_RQPN, 0x80E60808);
++	/* 4 pages only for the management queue, see REG_TRXDMA_CTRL */
++	rtl_write_dword(rtlpriv, REG_RQPN_NPQ, 0x00040000);
++	rtl_write_dword(rtlpriv, REG_RQPN, 0x80E20808);
+ 
+ 	rtl_write_byte(rtlpriv, REG_TRXFF_BNDY, txpktbuf_bndy);
+ 	rtl_write_word(rtlpriv, REG_TRXFF_BNDY + 2, 0x3d00 - 1);
+@@ -819,7 +821,10 @@ static bool _rtl92ee_init_mac(struct ieee80211_hw *hw)
+ 
+ 	wordtmp = rtl_read_word(rtlpriv, REG_TRXDMA_CTRL);
+ 	wordtmp &= 0xf;
+-	wordtmp |= 0xF5B1;
++	/* The management queue has its own pages, so that the group frames in
++	 * the high queue cannot hold it up.
++	 */
++	wordtmp |= 0xC5B1;
+ 	rtl_write_word(rtlpriv, REG_TRXDMA_CTRL, wordtmp);
+ 	/* Reported Tx status from HW for rate adaptive.*/
+ 	rtl_write_byte(rtlpriv, REG_FWHW_TXQ_CTRL + 1, 0x1F);
+@@ -986,6 +991,9 @@ static void _rtl92ee_hw_configure(struct ieee80211_hw *hw)
+ 	rtl_write_byte(rtlpriv, REG_ATIMWND, 0x2);
+ 	rtl_write_byte(rtlpriv, REG_BCN_MAX_ERR, 0xff);
+ 
++	/* Send the frames of the high queue at once, not after a beacon */
++	rtl_write_byte(rtlpriv, REG_HIQ_NO_LMT_EN, 0xff);
++
+ 	rtlpci->reg_bcn_ctrl_val = 0x1d;
+ 	rtl_write_byte(rtlpriv, REG_BCN_CTRL, rtlpci->reg_bcn_ctrl_val);
+ 
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/reg.h
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/reg.h
+@@ -295,6 +295,7 @@
+ #define REG_TIMER0				0x0584
+ #define REG_TIMER1				0x0588
+ #define REG_BCN_PREDL_ITV			0x058F
++#define REG_HIQ_NO_LMT_EN			0x05A7
+ #define REG_ACMHWCTRL				0x05C0
+ 
+ /*-----------------------------------------------------
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -21,6 +21,8 @@ static u8 _rtl92ee_map_hwqueue_to_fwqueue(struct sk_buff *skb, u8 hw_queue)
+ 		return QSLT_BEACON;
+ 	if (ieee80211_is_mgmt(fc) || ieee80211_is_ctl(fc))
+ 		return QSLT_MGNT;
++	if (hw_queue == HIGH_QUEUE)
++		return QSLT_HIGH;
+ 
+ 	return skb->priority;
+ }
+@@ -727,6 +729,20 @@ void rtl92ee_tx_fill_desc(struct ieee80211_hw *hw,
+ 			if (rtlpriv->ra.is_special_data) {
+ 				ptcb_desc->use_driver_rate = true;
+ 				set_tx_desc_tx_rate(pdesc, DESC_RATE11M);
++			} else if (is_multicast_ether_addr(hdr->addr1) &&
++				   !(info->control.rates[0].flags &
++				     IEEE80211_TX_RC_MCS)) {
++				struct ieee80211_rate *rate =
++					ieee80211_get_tx_rate(hw, info);
++
++				/* The firmware has no rate for a group, use
++				 * the basic rate that mac80211 has chosen.
++				 */
++				ptcb_desc->use_driver_rate = true;
++				ptcb_desc->disable_ratefallback = 1;
++				if (rate)
++					set_tx_desc_tx_rate(pdesc,
++							    rate->hw_value);
+ 			} else {
+ 				ptcb_desc->use_driver_rate = false;
+ 			}
