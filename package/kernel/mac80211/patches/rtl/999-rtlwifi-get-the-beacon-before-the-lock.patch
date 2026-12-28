@@ -1,0 +1,46 @@
+rtlwifi: pci: get the beacon before taking the lock
+
+mac80211 takes locks of its own to build a beacon, and those are not made to
+be taken with interrupts disabled. The driver asked for the beacon under
+irq_th_lock. A kernel with lock checking and SMP hangs on that.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.c
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.c
+@@ -1041,6 +1041,8 @@ static void _rtl_pci_prepare_bcn_tasklet(struct tasklet_struct *t)
+ 	struct ieee80211_hdr *hdr = NULL;
+ 	struct ieee80211_tx_info *info = NULL;
+ 	struct sk_buff *pskb = NULL;
++	struct sk_buff *beacon = NULL;
++	struct ieee80211_vif *vif;
+ 	struct rtl_tx_desc *pdesc = NULL;
+ 	struct rtl_tcb_desc tcb_desc;
+ 	/*This is for new trx flow*/
+@@ -1049,9 +1051,19 @@ static void _rtl_pci_prepare_bcn_tasklet(struct tasklet_struct *t)
+ 	u8 temp_one = 1;
+ 	u8 *entry;
+ 
++	/* mac80211 takes locks for this that are not safe with interrupts
++	 * disabled, so do it before taking irq_th_lock.
++	 */
++	rcu_read_lock();
++	vif = READ_ONCE(mac->vif);
++	if (vif && mac->beacon_enabled)
++		beacon = ieee80211_beacon_get(hw, vif, 0);
++	rcu_read_unlock();
++
+ 	spin_lock_irqsave(&rtlpriv->locks.irq_th_lock, flags);
+ 	if (!mac->vif || !mac->beacon_enabled) {
+ 		spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
++		dev_kfree_skb_any(beacon);
+ 		return;
+ 	}
+ 
+@@ -1070,7 +1082,7 @@ static void _rtl_pci_prepare_bcn_tasklet(struct tasklet_struct *t)
+ 	}
+ 
+ 	/*NB: the beacon data buffer must be 32-bit aligned. */
+-	pskb = ieee80211_beacon_get(hw, mac->vif, 0);
++	pskb = beacon;
+ 	if (!pskb) {
+ 		spin_unlock_irqrestore(&rtlpriv->locks.irq_th_lock, flags);
+ 		return;
