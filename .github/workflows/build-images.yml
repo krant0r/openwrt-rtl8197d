@@ -86,35 +86,108 @@ jobs:
           ./scripts/diffconfig.sh > "$RUNNER_TEMP/build.diffconfig"
           exit "$missing"
 
+      - name: Cache keys
+        id: keys
+        run: |
+          # Everything that can change the host tools or the cross toolchain. OpenWrt itself does not
+          # look into a finished toolchain, so a file missing here would mean an old compiler.
+          # The kernel headers are a part of it: they get the patches of target/linux/generic,
+          # but not the patches and files of target/linux/rtl8197d.
+          set -o pipefail
+          cd "$OPENWRT_DIR"
+          {
+            pwd
+            echo "$ImageOS $(uname -m)"
+            gcc -dumpfullversion
+            getconf GNU_LIBC_VERSION
+            python3 --version
+            cat "$GITHUB_WORKSPACE/configs/openwrt-commit.txt"
+            { git ls-files --cached --others --exclude-standard scripts
+              find rules.mk include tools toolchain target/linux/generic target/linux/rtl8197d/Makefile -type f
+            } | LC_ALL=C sort | xargs -d '\n' sha256sum
+            grep -vE '^(# )?CONFIG_(PACKAGE_|VERSION_REPO)' .config
+          } > "$RUNNER_TEMP/toolchain-key.txt"
+          echo "toolchain=$(sha256sum "$RUNNER_TEMP/toolchain-key.txt" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      # One new entry a week, or when the toolchain or the list of packages changes. An entry for
+      # every run would fill the 10 GB that GitHub gives to a repository.
       - name: Restore downloads and ccache
+        id: ccache
         uses: actions/cache/restore@v6
         with:
           path: |
             openwrt/dl
             openwrt/.ccache
-          key: openwrt-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: openwrt-
+          key: openwrt-${{ steps.keys.outputs.toolchain }}-${{ steps.keys.outputs.week }}-${{ hashFiles('configs/**') }}
+          restore-keys: |
+            openwrt-${{ steps.keys.outputs.toolchain }}-
+            openwrt-
 
       - name: Download sources
         run: make -C "$OPENWRT_DIR" download -j8 || make -C "$OPENWRT_DIR" download -j1 V=s
 
+      # No restore-keys: a toolchain of another key is a wrong compiler.
+      # After "Download sources", which builds two tools in staging_dir/host.
+      - name: Restore toolchain
+        id: toolchain
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            openwrt/staging_dir/host
+            openwrt/staging_dir/toolchain-*
+          key: toolchain-${{ steps.keys.outputs.toolchain }}
+
+      - name: Use the restored toolchain
+        if: steps.toolchain.outputs.cache-hit == 'true'
+        run: |
+          # "make" builds tools/ and toolchain/ again when a file there is newer than the stamp in
+          # staging_dir. The checkout is always newer, and the key says that its content is the same.
+          cd "$OPENWRT_DIR"
+          find tools toolchain -type f -exec touch -d 2020-01-01 {} +
+          ls -l --time-style=full-iso staging_dir/host/stamp/.tools_compile_* staging_dir/toolchain-*/stamp/.toolchain_compile
+          export STAGING_DIR="$PWD/staging_dir"
+          "$(echo staging_dir/toolchain-*/bin/mips-openwrt-linux-musl-gcc)" --version
+
       - name: Build toolchain
+        if: steps.toolchain.outputs.cache-hit != 'true'
         run: |
           make -C "$OPENWRT_DIR" tools/install -j"$(nproc)" || make -C "$OPENWRT_DIR" tools/install -j1 V=s
           make -C "$OPENWRT_DIR" toolchain/install -j"$(nproc)" || make -C "$OPENWRT_DIR" toolchain/install -j1 V=s
+          # "make" writes this stamp only in the next step, but the cache is saved before it
+          touch "$OPENWRT_DIR"/staging_dir/toolchain-*/stamp/.toolchain_compile
+          du -sh "$OPENWRT_DIR"/staging_dir/*
+
+      # Before the images, so that a broken package does not cost the toolchain
+      - name: Save toolchain
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            openwrt/staging_dir/host
+            openwrt/staging_dir/toolchain-*
+          key: toolchain-${{ steps.keys.outputs.toolchain }}
 
       - name: Build images
         # -k: after a failure go on and report every broken package, not only the first
         run: make -C "$OPENWRT_DIR" -j"$(nproc)" || make -C "$OPENWRT_DIR" -k -j1 V=s
 
+      - name: Clean ccache
+        run: |
+          # Results that this build did not use, most of them from an older toolchain
+          export CCACHE_DIR="$OPENWRT_DIR/.ccache"
+          "$OPENWRT_DIR/staging_dir/host/bin/ccache" --evict-older-than 1d
+          "$OPENWRT_DIR/staging_dir/host/bin/ccache" -s
+
+      # Only after a good build, a half-filled entry would stay for the whole week
       - name: Save downloads and ccache
-        if: always()
+        if: steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
             openwrt/dl
             openwrt/.ccache
-          key: openwrt-${{ github.run_id }}-${{ github.run_attempt }}
+          key: openwrt-${{ steps.keys.outputs.toolchain }}-${{ steps.keys.outputs.week }}-${{ hashFiles('configs/**') }}
 
       - name: Check image headers
         run: python3 scripts/check-images.py "$OPENWRT_DIR/bin/targets/rtl8197d/generic"
