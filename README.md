@@ -60,7 +60,7 @@ State of the builds of this fork, [release 0.0.4](https://github.com/krant0r/ope
 | | **USB** | |
 | ✅ | USB drive | ext4, reads 18 MB/s, writes 13 MB/s |
 | 🧪 | USB modems and printers | kernel modules are packages |
-| ⬜ | Packages on a USB drive (extroot) | not tested, no instructions yet |
+| ✅ | Packages on a USB drive (extroot) | the router starts without the drive too; [how to](docs/smartbox-one.ru.md#пакеты-и-настройки-на-флешке) (in Russian) |
 | | **System** | |
 | ✅ | Web interface LuCI, Russian and English |  |
 | ✅ | Update with `sysupgrade` | keeps the settings |
