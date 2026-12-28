@@ -1,0 +1,471 @@
+rtlwifi: allow a mesh point next to an access point
+
+The chip has one beacon queue. The access point keeps it, with the first port of
+the MAC. The mesh point takes the second port, as a client next to an access
+point does, so the chip acknowledges frames to both addresses. The driver sends
+the beacons of the mesh point with a timer, like normal frames: from the high
+queue on RTL8192EE, which already sends the group frames there, and from the
+management queue on RTL8812AE and RTL8821AE.
+
+When an access point is added next to a running mesh point, the mesh point moves
+to the second port. When the access point is removed, it moves back and gets the
+beacon queue again. A mesh point that is alone works exactly as before.
+
+Limits:
+- The timer of the chip belongs to the access point, so the mesh point does not
+  follow the timers of its peers. Its beacons are up to a few ms late, so power
+  save of mesh peers is not reliable.
+- The WMM parameters are those of the access point.
+- A client and a mesh point at the same time are not possible.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/base.c
++++ b/drivers/net/wireless/realtek/rtlwifi/base.c
+@@ -6,6 +6,7 @@
+ #include "base.h"
+ #include "efuse.h"
+ #include "cam.h"
++#include "core.h"
+ #include "ps.h"
+ #include "regd.h"
+ #include "pci.h"
+@@ -298,7 +299,8 @@ static void _rtl_init_hw_vht_capab(struct ieee80211_hw *hw,
+ }
+ 
+ static const struct ieee80211_iface_limit rtl_ap_and_client_limits[] = {
+-	{ .max = 1, .types = BIT(NL80211_IFTYPE_STATION) },
++	{ .max = 1, .types = BIT(NL80211_IFTYPE_STATION) |
++			     BIT(NL80211_IFTYPE_MESH_POINT) },
+ 	{ .max = 1, .types = BIT(NL80211_IFTYPE_AP) },
+ };
+ 
+@@ -307,6 +309,8 @@ static const struct ieee80211_iface_combination rtl_ap_and_client = {
+ 	.n_limits = ARRAY_SIZE(rtl_ap_and_client_limits),
+ 	.max_interfaces = 2,
+ 	.num_different_channels = 1,
++	/* The beacon of a mesh point next to an AP has a timer of its own. */
++	.beacon_int_min_gcd = 1,
+ };
+ 
+ static void _rtl_init_mac80211(struct ieee80211_hw *hw)
+@@ -481,6 +485,8 @@ static int _rtl_init_deferred_work(struct ieee80211_hw *hw)
+ 	/* <1> timer */
+ 	timer_setup(&rtlpriv->works.watchdog_timer,
+ 		    rtl_watch_dog_timer_callback, 0);
++	timer_setup(&rtlpriv->works.mesh_beacon_timer,
++		    rtl_mesh_beacon_timer_callback, 0);
+ 
+ 	/* <2> work queue */
+ 	rtlpriv->works.hw = hw;
+--- a/drivers/net/wireless/realtek/rtlwifi/core.c
++++ b/drivers/net/wireless/realtek/rtlwifi/core.c
+@@ -164,6 +164,7 @@ static void rtl_op_stop(struct ieee80211_hw *hw, bool suspend)
+ 		/* reset sec info */
+ 		rtl_cam_reset_sec_info(hw);
+ 
++		timer_delete_sync(&rtlpriv->works.mesh_beacon_timer);
+ 		rtl_deinit_deferred_work(hw, false);
+ 	}
+ 	rtlpriv->intf_ops->adapter_stop(hw);
+@@ -196,11 +197,31 @@ err_free:
+ 	ieee80211_free_txskb(hw, skb);
+ }
+ 
++static void send_beacon_frame(struct ieee80211_hw *hw,
++			      struct ieee80211_vif *vif)
++{
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	struct sk_buff *skb = ieee80211_beacon_get(hw, vif, 0);
++	struct rtl_tcb_desc tcb_desc;
++
++	if (skb) {
++		memset(&tcb_desc, 0, sizeof(struct rtl_tcb_desc));
++		rtlpriv->intf_ops->adapter_tx(hw, NULL, skb, &tcb_desc);
++	}
++}
++
+ static bool rtl_is_client(struct rtl_mac *mac, struct ieee80211_vif *vif)
+ {
+ 	return vif && mac->client.vif == vif;
+ }
+ 
++/* Is this the mesh point next to our AP? */
++static bool rtl_is_second_mesh(struct rtl_mac *mac, struct ieee80211_vif *vif)
++{
++	return rtl_is_client(mac, vif) &&
++	       vif->type == NL80211_IFTYPE_MESH_POINT;
++}
++
+ /* The peer of the client has another ID in the firmware than it has when the
+  * client is alone, so tell the firmware the rates again.
+  */
+@@ -289,6 +310,166 @@ static void rtl_client_to_first_port(struct ieee80211_hw *hw)
+ 		rtl_client_update_rates(hw, mac->vif, mac->bssid);
+ }
+ 
++/* The chip has one beacon queue, and it belongs to the AP. So the driver sends
++ * the beacons of a mesh point next to an AP by itself.
++ */
++void rtl_mesh_beacon_timer_callback(struct timer_list *t)
++{
++	struct rtl_priv *rtlpriv = timer_container_of(rtlpriv, t,
++						      works.mesh_beacon_timer);
++	struct ieee80211_hw *hw = rtlpriv->hw;
++	struct rtl_mac *mac = rtl_mac(rtlpriv);
++	struct ieee80211_mgmt *mgmt;
++	struct rtl_tcb_desc tcb_desc;
++	struct ieee80211_vif *vif;
++	struct sk_buff *skb;
++	u64 tsf;
++
++	if (!rtl_mesh_next_to_ap(mac) || is_hal_stop(rtl_hal(rtlpriv)))
++		return;
++
++	rcu_read_lock();
++	vif = READ_ONCE(mac->client.vif);
++	if (!vif)
++		goto out;
++
++	mod_timer(t, jiffies +
++		  usecs_to_jiffies(ieee80211_tu_to_usec(vif->bss_conf.beacon_int)));
++
++	if (rtl_psc(rtlpriv)->rfpwr_state != ERFON)
++		goto out;
++
++	skb = ieee80211_beacon_get(hw, vif, 0);
++	if (!skb)
++		goto out;
++
++	mgmt = (struct ieee80211_mgmt *)skb->data;
++	rtlpriv->cfg->ops->get_hw_reg(hw, HW_VAR_CORRECT_TSF, (u8 *)&tsf);
++	mgmt->u.beacon.timestamp = cpu_to_le64(tsf);
++	memset(&tcb_desc, 0, sizeof(tcb_desc));
++	rtlpriv->intf_ops->adapter_tx(hw, NULL, skb, &tcb_desc);
++
++	/* Group frames that were kept for sleeping peers, see
++	 * _rtl_pci_group_tasklet().
++	 */
++	while (ieee80211_hw_check(hw, HOST_BROADCAST_PS_BUFFERING) &&
++	       (skb = ieee80211_get_buffered_bc(hw, vif))) {
++		memset(&tcb_desc, 0, sizeof(tcb_desc));
++		rtlpriv->intf_ops->adapter_tx(hw, NULL, skb, &tcb_desc);
++	}
++out:
++	rcu_read_unlock();
++}
++
++static void rtl_mesh_start_beacon(struct rtl_priv *rtlpriv)
++{
++	mod_timer(&rtlpriv->works.mesh_beacon_timer, jiffies + 1);
++}
++
++/* After a move the peers have other IDs in the firmware. */
++static void rtl_mesh_update_rates(struct ieee80211_hw *hw)
++{
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	struct rtl_sta_info *sta_entry;
++
++	spin_lock_bh(&rtlpriv->locks.entry_list_lock);
++	list_for_each_entry(sta_entry, &rtlpriv->entry_list, list) {
++		if (sta_entry->mac_id)
++			rtlpriv->cfg->ops->update_rate_tbl(hw,
++				container_of((void *)sta_entry,
++					     struct ieee80211_sta, drv_priv),
++				0, true);
++	}
++	spin_unlock_bh(&rtlpriv->locks.entry_list_lock);
++}
++
++static void rtl_mesh_use_second_port(struct ieee80211_hw *hw,
++				     struct ieee80211_vif *vif)
++{
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	struct rtl_client *client = &rtlpriv->mac80211.client;
++
++	memset(client, 0, sizeof(*client));
++	ether_addr_copy(client->mac_addr, vif->addr);
++	WRITE_ONCE(client->vif, vif);
++	rtlpriv->sec.sw_client_group_key = true;
++	rtlpriv->cfg->ops->enable_hw_sec(hw);
++	rtlpriv->cfg->ops->set_client_port(hw);
++}
++
++/* An AP is added, and only the first port has a beacon queue. */
++static void rtl_mesh_to_second_port(struct ieee80211_hw *hw)
++{
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	struct rtl_mac *mac = rtl_mac(rtlpriv);
++	struct ieee80211_vif *vif = mac->vif;
++	bool beacon = mac->beacon_enabled;
++
++	if (beacon) {
++		mac->beacon_enabled = 0;
++		rtlpriv->cfg->ops->update_interrupt_mask(hw, 0,
++				rtlpriv->cfg->maps[RTL_IBSS_INT_MASKS]);
++	}
++	/* The chip repeats the last beacon until the AP has its own one. */
++	rtlpriv->cfg->ops->pause_beacon(hw, true);
++	mac->beacon_paused = true;
++
++	mac->vif = NULL;
++	mac->vendor = PEER_UNKNOWN;
++	eth_zero_addr(mac->bssid);
++
++	rtl_mesh_use_second_port(hw, vif);
++	if (beacon)
++		rtl_mesh_start_beacon(rtlpriv);
++}
++
++/* The AP is gone. From here on the mesh point is alone, as if there never was
++ * one.
++ */
++static void rtl_mesh_to_first_port(struct ieee80211_hw *hw)
++{
++	struct rtl_priv *rtlpriv = rtl_priv(hw);
++	struct rtl_mac *mac = rtl_mac(rtlpriv);
++	struct ieee80211_vif *vif = mac->client.vif;
++	u8 retry_limit = 0x10;
++
++	timer_delete_sync(&rtlpriv->works.mesh_beacon_timer);
++
++	mac->link_state = MAC80211_LINKED;
++	mac->opmode = NL80211_IFTYPE_MESH_POINT;
++	ether_addr_copy(mac->mac_addr, vif->addr);
++	mac->vif = vif;
++	WRITE_ONCE(mac->client.vif, NULL);
++	rtlpriv->sec.sw_client_group_key = false;
++	rtlpriv->cfg->ops->enable_hw_sec(hw);
++
++	rtlpriv->cfg->ops->set_client_port(hw);
++	rtlpriv->cfg->ops->set_bcn_reg(hw);
++	mac->basic_rates = rtlpriv->rtlhal.current_bandtype == BAND_ON_2_4G ?
++			   0xfff : 0xff0;
++	rtlpriv->cfg->ops->set_hw_reg(hw, HW_VAR_BASIC_RATE,
++				      (u8 *)&mac->basic_rates);
++	rtlpriv->cfg->ops->set_network_type(hw, mac->opmode);
++	mac->beacon_paused = false;
++	rtlpriv->cfg->ops->set_hw_reg(hw, HW_VAR_ETHER_ADDR, mac->mac_addr);
++	mac->retry_long = retry_limit;
++	mac->retry_short = retry_limit;
++	rtlpriv->cfg->ops->set_hw_reg(hw, HW_VAR_RETRY_LIMIT, &retry_limit);
++	rtl_mesh_update_rates(hw);
++
++	if (!vif->bss_conf.enable_beacon)
++		return;
++
++	mac->beacon_interval = vif->bss_conf.beacon_int;
++	rtlpriv->cfg->ops->set_bcn_intv(hw);
++	mac->beacon_enabled = 1;
++	if (rtlpriv->cfg->ops->linked_set_reg)
++		rtlpriv->cfg->ops->linked_set_reg(hw);
++	send_beacon_frame(hw, vif);
++	rtlpriv->cfg->ops->update_interrupt_mask(hw,
++			rtlpriv->cfg->maps[RTL_IBSS_INT_MASKS], 0);
++}
++
+ static int rtl_add_second_interface(struct ieee80211_hw *hw,
+ 				    struct ieee80211_vif *vif)
+ {
+@@ -307,6 +488,18 @@ static int rtl_add_second_interface(struct ieee80211_hw *hw,
+ 		return 0;
+ 	}
+ 
++	if (vif->type == NL80211_IFTYPE_AP &&
++	    mac->opmode == NL80211_IFTYPE_MESH_POINT) {
++		rtl_mesh_to_second_port(hw);
++		return 0;
++	}
++
++	if (vif->type == NL80211_IFTYPE_MESH_POINT &&
++	    mac->opmode == NL80211_IFTYPE_AP) {
++		rtl_mesh_use_second_port(hw, vif);
++		return 0;
++	}
++
+ 	if (vif->type == NL80211_IFTYPE_STATION &&
+ 	    mac->opmode == NL80211_IFTYPE_AP) {
+ 		memset(client, 0, sizeof(*client));
+@@ -440,6 +633,11 @@ static int rtl_op_add_interface(struct ieee80211_hw *hw,
+ 	if (mac->client.vif && mac->client.linked)
+ 		rtl_client_update_rates(hw, mac->client.vif,
+ 					mac->client.bssid);
++	if (rtl_mesh_next_to_ap(mac)) {
++		/* set_network_type() has started the beacon queue again */
++		rtlpriv->cfg->ops->pause_beacon(hw, true);
++		rtl_mesh_update_rates(hw);
++	}
+ out:
+ 	mutex_unlock(&rtlpriv->locks.conf_mutex);
+ 	return err;
+@@ -454,6 +652,7 @@ static void rtl_op_remove_interface(struct ieee80211_hw *hw,
+ 	mutex_lock(&rtlpriv->locks.conf_mutex);
+ 
+ 	if (rtl_is_client(mac, vif)) {
++		timer_delete_sync(&rtlpriv->works.mesh_beacon_timer);
+ 		WRITE_ONCE(mac->client.vif, NULL);
+ 		mac->client.linked = false;
+ 		rtl_cam_drop_entry(hw, mac->client.bssid);
+@@ -485,7 +684,9 @@ static void rtl_op_remove_interface(struct ieee80211_hw *hw,
+ 	mac->opmode = NL80211_IFTYPE_UNSPECIFIED;
+ 	rtlpriv->cfg->ops->set_network_type(hw, mac->opmode);
+ 
+-	if (mac->client.vif)
++	if (rtl_mesh_next_to_ap(mac))
++		rtl_mesh_to_first_port(hw);
++	else if (mac->client.vif)
+ 		rtl_client_to_first_port(hw);
+ 
+ 	mutex_unlock(&rtlpriv->locks.conf_mutex);
+@@ -1386,6 +1587,10 @@ static int rtl_op_conf_tx(struct ieee80211_hw *hw,
+ 		return -EINVAL;
+ 	}
+ 
++	/* The chip has one set of these, use that of the AP */
++	if (rtl_is_second_mesh(mac, vif))
++		return 0;
++
+ 	aci = _rtl_get_hal_qnum(queue);
+ 	mac->ac[aci].aifs = param->aifs;
+ 	mac->ac[aci].cw_min = cpu_to_le16(param->cw_min);
+@@ -1396,19 +1601,6 @@ static int rtl_op_conf_tx(struct ieee80211_hw *hw,
+ 	return 0;
+ }
+ 
+-static void send_beacon_frame(struct ieee80211_hw *hw,
+-			      struct ieee80211_vif *vif)
+-{
+-	struct rtl_priv *rtlpriv = rtl_priv(hw);
+-	struct sk_buff *skb = ieee80211_beacon_get(hw, vif, 0);
+-	struct rtl_tcb_desc tcb_desc;
+-
+-	if (skb) {
+-		memset(&tcb_desc, 0, sizeof(struct rtl_tcb_desc));
+-		rtlpriv->intf_ops->adapter_tx(hw, NULL, skb, &tcb_desc);
+-	}
+-}
+-
+ void rtl_update_beacon_work_callback(struct work_struct *work)
+ {
+ 	struct rtl_works *rtlworks =
+@@ -1522,6 +1714,17 @@ static void rtl_op_bss_info_changed(struct ieee80211_hw *hw,
+ 	struct rtl_ps_ctl *ppsc = rtl_psc(rtl_priv(hw));
+ 
+ 	mutex_lock(&rtlpriv->locks.conf_mutex);
++	if (rtl_is_second_mesh(mac, vif)) {
++		/* Everything else is set by the AP */
++		if (changed & BSS_CHANGED_BEACON_ENABLED &&
++		    !bss_conf->enable_beacon)
++			timer_delete_sync(&rtlpriv->works.mesh_beacon_timer);
++		else if (changed & (BSS_CHANGED_BEACON_ENABLED |
++				    BSS_CHANGED_BEACON_INT) &&
++			 bss_conf->enable_beacon)
++			rtl_mesh_start_beacon(rtlpriv);
++		goto out;
++	}
+ 	if (rtl_is_client(mac, vif))
+ 		rtl_client_bss_info_changed(hw, vif, bss_conf, &changed);
+ 
+@@ -1863,6 +2066,12 @@ static void rtl_op_set_tsf(struct ieee80211_hw *hw,
+ 	struct rtl_mac *mac = rtl_mac(rtl_priv(hw));
+ 	u8 bibss = (mac->opmode == NL80211_IFTYPE_ADHOC) ? 1 : 0;
+ 
++	/* The clients of the AP rely on its timer, a mesh point next to it must
++	 * not follow the timers of its peers.
++	 */
++	if (rtl_is_second_mesh(mac, vif))
++		return;
++
+ 	mac->tsf = tsf;
+ 	rtlpriv->cfg->ops->set_hw_reg(hw, HW_VAR_CORRECT_TSF, (u8 *)(&bibss));
+ }
+@@ -1872,6 +2081,9 @@ static void rtl_op_reset_tsf(struct ieee80211_hw *hw, struct ieee80211_vif *vif)
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+ 	u8 tmp = 0;
+ 
++	if (rtl_is_second_mesh(rtl_mac(rtlpriv), vif))
++		return;
++
+ 	rtlpriv->cfg->ops->set_hw_reg(hw, HW_VAR_DUAL_TSF_RST, (u8 *)(&tmp));
+ }
+ 
+--- a/drivers/net/wireless/realtek/rtlwifi/core.h
++++ b/drivers/net/wireless/realtek/rtlwifi/core.h
+@@ -62,5 +62,6 @@ bool rtl_cmd_send_packet(struct ieee80211_hw *hw, struct sk_buff *skb);
+ bool rtl_btc_status_false(void);
+ void rtl_dm_diginit(struct ieee80211_hw *hw, u32 cur_igval);
+ void rtl_update_beacon_work_callback(struct work_struct *work);
++void rtl_mesh_beacon_timer_callback(struct timer_list *t);
+ 
+ #endif
+--- a/drivers/net/wireless/realtek/rtlwifi/pci.c
++++ b/drivers/net/wireless/realtek/rtlwifi/pci.c
+@@ -38,8 +38,18 @@ static u8 _rtl_mac_to_hwqueue(struct ieee80211_hw *hw, struct sk_buff *skb)
+ 	u8 queue_index = skb_get_queue_mapping(skb);
+ 	struct ieee80211_hdr *hdr;
+ 
+-	if (unlikely(ieee80211_is_beacon(fc)))
++	if (unlikely(ieee80211_is_beacon(fc))) {
++		struct ieee80211_vif *vif = IEEE80211_SKB_CB(skb)->control.vif;
++
++		/* The beacon queue belongs to the AP. Send the beacon of a
++		 * mesh point next to it like any other frame.
++		 */
++		if (vif && vif->type == NL80211_IFTYPE_MESH_POINT &&
++		    vif == READ_ONCE(rtl_mac(rtl_priv(hw))->client.vif))
++			return rtlhal->hw_type == HARDWARE_TYPE_RTL8192EE ?
++			       HIGH_QUEUE : MGNT_QUEUE;
+ 		return BEACON_QUEUE;
++	}
+ 	if (ieee80211_is_mgmt(fc) || ieee80211_is_ctl(fc))
+ 		return MGNT_QUEUE;
+ 	if (rtlhal->hw_type == HARDWARE_TYPE_RTL8192SE)
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -17,12 +17,12 @@ static u8 _rtl92ee_map_hwqueue_to_fwqueue(struct sk_buff *skb, u8 hw_queue)
+ {
+ 	__le16 fc = rtl_get_fc(skb);
+ 
+-	if (unlikely(ieee80211_is_beacon(fc)))
++	if (unlikely(ieee80211_is_beacon(fc) && hw_queue == BEACON_QUEUE))
+ 		return QSLT_BEACON;
+-	if (ieee80211_is_mgmt(fc) || ieee80211_is_ctl(fc))
+-		return QSLT_MGNT;
+ 	if (hw_queue == HIGH_QUEUE)
+ 		return QSLT_HIGH;
++	if (ieee80211_is_mgmt(fc) || ieee80211_is_ctl(fc))
++		return QSLT_MGNT;
+ 
+ 	return skb->priority;
+ }
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/trx.c
+@@ -17,7 +17,7 @@ static u8 _rtl8821ae_map_hwqueue_to_fwqueue(struct sk_buff *skb, u8 hw_queue)
+ {
+ 	__le16 fc = rtl_get_fc(skb);
+ 
+-	if (unlikely(ieee80211_is_beacon(fc)))
++	if (unlikely(ieee80211_is_beacon(fc) && hw_queue == BEACON_QUEUE))
+ 		return QSLT_BEACON;
+ 	if (ieee80211_is_mgmt(fc) || ieee80211_is_ctl(fc))
+ 		return QSLT_MGNT;
+--- a/drivers/net/wireless/realtek/rtlwifi/wifi.h
++++ b/drivers/net/wireless/realtek/rtlwifi/wifi.h
+@@ -1437,8 +1437,9 @@ struct rtl_io {
+ 
+ };
+ 
+-/* A client on the second port of the chip, next to an AP on the first one. A
+- * client that is alone uses the first port, and then this is empty.
++/* A client or a mesh point on the second port of the chip, next to an AP on the
++ * first one. One that is alone uses the first port, and then this is empty. A
++ * mesh point is never "linked".
+  */
+ struct rtl_client {
+ 	struct ieee80211_vif *vif;
+@@ -2443,6 +2444,7 @@ struct rtl_works {
+ 
+ 	/*timer */
+ 	struct timer_list watchdog_timer;
++	struct timer_list mesh_beacon_timer;
+ 	struct timer_list fw_clockoff_timer;
+ 	struct timer_list fast_antenna_training_timer;
+ 	/*task */
