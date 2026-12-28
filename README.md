@@ -15,7 +15,7 @@ This repository contains the sources, patches, custom packages and helper script
 
 - Use `HT20` or `HT40`. The link rate is up to 300 Mbit/s.
 - Do not set `VHT80`: the access point is visible but goes away when the first 802.11ac client connects.
-- Channels for an access point with the default country RU: 36–64, 132–140 and 149–165; channels 140 and 165 with 20 MHz only. Only channel 36 is tested. Channels 100–128 are not allowed in Russia.
+- Channels for an access point with the default country RU: 36–64, 132–140 and 149–165; channels 140 and 165 with 20 MHz only. Channels 36, 52, 132, 140, 149 and 165 are tested. Channels 100–128 are not allowed in Russia.
 - In countries with radar rules (most of Europe, for example) the channels which need radar detection are not offered: the driver has none. In another country choose it in the Wi-Fi settings of both radios.
 
 **Transmit power is not reduced for RU.** The country sets the list of channels only. The chips transmit with the power of the factory calibration, whatever the country is. The driver does not know it in dBm, so the web interface shows no power and has no setting for it. The Russian rules allow 100 mW on 2.4 GHz and 5150–5350 MHz, and 200 mW on 5650–5850 MHz.
@@ -24,6 +24,50 @@ This repository contains the sources, patches, custom packages and helper script
 RLX5281 does not implement the unaligned load/store instructions `lwl`, `lwr`, `swl` and `swr`, and it has no `rdhwr`. The toolchain and the kernel emulation path are built around that restriction.
 
 The base OpenWrt commit is `b5d9aadbded572a880250b823718d247c4238c0a` (OpenWrt 25.12). The kernel is Linux 6.18.68. Published images and packages are at [https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/).
+
+## What works
+
+State of the builds of this fork, [release 0.0.4](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.4), on a Smart Box One with the D-Link bootloader. The N300 was not tested here.
+
+✅ tested on the router, 🧪 built but not fully tested, ⬜ not done, ❌ not possible.
+
+| | Function | Details |
+|---|---|---|
+| | **Internet and network** | |
+| ✅ | WAN over a cable, DHCP | 95 Mbit/s both ways |
+| ✅ | PPPoE | 94 Mbit/s both ways, offloaded |
+| ✅ | Hardware NAT | IPv4 between wired ports only, on by default |
+| ✅ | Internet over Wi-Fi (WISP) | 2.4 GHz client, returns by itself after a break |
+| ✅ | Backup internet | cable first, Wi-Fi as a backup, switches in 1–6 s |
+| ✅ | Firewall | all IPv4 ports closed from outside; see the limit of hardware NAT in the release notes |
+| 🧪 | IPv6 | in software; speed and firewall not tested |
+| 🧪 | Guest network on a LAN port, WAN over VLAN | with a separate MAC on the WAN VLAN switch hardware NAT off |
+| ⬜ | IPTV (IGMP proxy), SQM/QoS | not built |
+| | **Wi-Fi** | |
+| ✅ | 5 GHz access point | 802.11a/n, HT40, 300 Mbit/s, up to 7.7 MB/s from the internet, WPA2 and WPA3; channels 36, 52, 132, 140, 149, 165 tested |
+| ❌ | 802.11ac, 80 MHz | the chip cannot do it |
+| ✅ | 2.4 GHz access point | HT20 and HT40; use WPA2, some laptops fail with WPA3 |
+| ✅ | Repeater on 2.4 GHz | client and access point at the same time, one own network; it is off while the other network is missing |
+| 🧪 | Repeater on 5 GHz | written, not in a release yet |
+| ✅ | Recovery after a Wi-Fi failure | `wifi-recover` restarts the radio, the router only as a last resort |
+| 🧪 | Sleeping phones | frames for all clients are kept until they wake up; tested without a real phone |
+| ❌ | Radar detection (DFS) | the driver has none |
+| | **VPN** | |
+| ✅ | AmneziaWG | package, 9–10 Mbit/s for a laptop |
+| 🧪 | `wireproxy-awg`, Podkop | packages |
+| 🧪 | WireGuard, L2TP, PPTP, OpenVPN | kernel modules are packages, the programs are not in our repository |
+| ⬜ | SSTP, DNS over HTTPS or TLS | not built |
+| | **USB** | |
+| ✅ | USB drive | ext4, reads 18 MB/s, writes 13 MB/s |
+| 🧪 | USB modems and printers | kernel modules are packages |
+| ⬜ | Packages on a USB drive (extroot) | not tested, no instructions yet |
+| | **System** | |
+| ✅ | Web interface LuCI, Russian and English |  |
+| ✅ | Update with `sysupgrade` | keeps the settings |
+| ✅ | Packages with `apk` | own signed repository for every build |
+| ✅ | MAC and Wi-Fi calibration | own values from the flash |
+| 🧪 | Factory reset with the button | a short press restarts the router, tested; the reset is not |
+| 🧪 | Images for the Sercomm bootloader | tested on a PC only |
 
 ## Features
 
@@ -94,7 +138,9 @@ After a build, `scripts/check-lexra.sh` disassembles kernel modules and shared l
 
 ## Flashing
 
-Published files:
+Builds of this fork: [releases](https://github.com/krant0r/openwrt-rtl8197d/releases).
+
+Published files of the original project:
 
 - [Smart Box One sysupgrade](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-sysupgrade.bin)
 - [Smart Box One factory, stock Beeline](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-factory-beeline.img)
