@@ -1,0 +1,62 @@
+rtlwifi: treat a mesh peer like a client of an AP, not like an AP
+
+A mesh point told the firmware the width of its own channel for every peer and
+used ID 0 for all of them, while the signal of a peer went to its own ID. A
+router with a 40 MHz channel sent 40 MHz frames to a 20 MHz peer. They got lost
+until the last retry at 6 Mbit/s: 5 GHz ping took 106 ms and a download ran at
+1.85 MB/s. With 20 MHz on both sides it was 1.6 ms and 4.95 MB/s.
+
+Use the ID and the width of the peer, as for the clients of an access point.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/base.c
++++ b/drivers/net/wireless/realtek/rtlwifi/base.c
+@@ -823,6 +823,7 @@
+ 
+ 	struct rtl_priv *rtlpriv = rtl_priv(hw);
+ 	struct rtl_mac *mac = rtl_mac(rtl_priv(hw));
++	struct rtl_hal *hal = rtl_hal(rtlpriv);
+ 	struct rtl_sta_info *sta_entry = NULL;
+ 	u8 ratr_index = SET_RATE_ID(RATR_INX_WIRELESS_MC);
+ 
+@@ -855,6 +856,11 @@
+ 		if (mac->opmode == NL80211_IFTYPE_STATION ||
+ 		    mac->opmode == NL80211_IFTYPE_MESH_POINT) {
+ 			tcb_desc->mac_id = 0;
++			if (sta && mac->opmode == NL80211_IFTYPE_MESH_POINT &&
++			    (hal->hw_type == HARDWARE_TYPE_RTL8192EE ||
++			     hal->hw_type == HARDWARE_TYPE_RTL8812AE ||
++			     hal->hw_type == HARDWARE_TYPE_RTL8821AE))
++				tcb_desc->mac_id = rtl_sta_mac_id(hw, sta);
+ 
+ 			if (sta &&
+ 			    (rtlpriv->cfg->spec_ver & RTL_SPEC_NEW_RATEID))
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/hw.c
+@@ -2413,10 +2413,10 @@
+ 	/*u8 mimo_ps = IEEE80211_SMPS_OFF;*/
+ 	sta_entry = (struct rtl_sta_info *)sta->drv_priv;
+ 	wirelessmode = sta_entry->wireless_mode;
+-	if (mac->opmode == NL80211_IFTYPE_STATION ||
+-	    mac->opmode == NL80211_IFTYPE_MESH_POINT)
++	if (mac->opmode == NL80211_IFTYPE_STATION)
+ 		curtxbw_40mhz = mac->bw_40;
+ 	else if (mac->opmode == NL80211_IFTYPE_AP ||
++		 mac->opmode == NL80211_IFTYPE_MESH_POINT ||
+ 		 mac->opmode == NL80211_IFTYPE_ADHOC) {
+ 		macid = rtl_sta_mac_id(hw, sta);
+ 		if (sta->deflink.bandwidth < IEEE80211_STA_RX_BW_40)
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/hw.c
+@@ -3650,10 +3650,10 @@
+ 
+ 	rtl_dbg(rtlpriv, COMP_RATR, DBG_LOUD,
+ 		"wireless mode = 0x%x\n", wirelessmode);
+-	if (mac->opmode == NL80211_IFTYPE_STATION ||
+-		mac->opmode == NL80211_IFTYPE_MESH_POINT) {
++	if (mac->opmode == NL80211_IFTYPE_STATION) {
+ 		curtxbw_40mhz = mac->bw_40;
+ 	} else if (mac->opmode == NL80211_IFTYPE_AP ||
++		mac->opmode == NL80211_IFTYPE_MESH_POINT ||
+ 		mac->opmode == NL80211_IFTYPE_ADHOC) {
+ 		macid = rtl_sta_mac_id(hw, sta);
+ 		/* HT_CHANNEL_WIDTH_20, _20_40 and _80 have the same values */
