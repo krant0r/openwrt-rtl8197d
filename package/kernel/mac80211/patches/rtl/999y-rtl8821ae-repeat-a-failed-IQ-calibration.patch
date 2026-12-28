@@ -1,0 +1,44 @@
+rtl8821ae: repeat an IQ calibration that failed
+
+The channel is remembered before the calibration runs, so one that failed was
+not repeated until the channel changed. An access point keeps its channel, and
+stayed without calibration. Seen once, when a client was started next to the
+access point: all four steps failed, those of the next channel were fine.
+
+Try again at the next run of the watchdog, three times in all.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/dm.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/dm.c
+@@ -414,6 +414,7 @@ void rtl8821ae_dm_init(struct ieee80211_hw *hw)
+ 	/* the chip has lost the calibration of the last run */
+ 	rtlpriv->dm.linked_interval = 0;
+ 	rtlpriv->dm.iqk_channel = 0;
++	rtlpriv->dm.iqk_fails = 0;
+ 
+ 	rtlpriv->dm.dm_type = DM_TYPE_BYDRIVER;
+ 	rtl8821ae_dm_common_info_self_init(hw);
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/phy.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8821ae/phy.c
+@@ -4982,6 +4982,12 @@ static void _rtl8812ae_phy_iq_calibrate(struct ieee80211_hw *hw)
+ 		rx[1].done ? "ok" : "failed",
+ 		rx[1].res_x & 0x7ff, rx[1].res_y & 0x7ff);
+ 
++	/* Let the watchdog try again, twice at most */
++	if ((!tx[0].done || !tx[1].done) && ++rtlpriv->dm.iqk_fails < 3)
++		rtlpriv->dm.iqk_channel = 0;
++	else
++		rtlpriv->dm.iqk_fails = 0;
++
+ 	kfree(tx);
+ }
+ 
+--- a/drivers/net/wireless/realtek/rtlwifi/wifi.h
++++ b/drivers/net/wireless/realtek/rtlwifi/wifi.h
+@@ -1857,6 +1857,7 @@ struct rtl_dm {
+ 	/* channel and bandwidth of the last IQ calibration */
+ 	u8 iqk_channel;
+ 	u8 iqk_bw;
++	u8 iqk_fails;
+ 
+ 	u64 last_tx_ok_cnt;
+ 	u64 last_rx_ok_cnt;
