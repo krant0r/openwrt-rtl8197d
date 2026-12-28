@@ -1,0 +1,17 @@
+Subject: do not overflow the argument list of pppd
+
+The list has 20 entries, and the netifd script passes about 25 options, so
+the end of the list was written over other variables of the function.
+At most 12 entries are added here to the options of the user.
+
+--- a/src/sstp-pppd.c
++++ b/src/sstp-pppd.c
+@@ -509,7 +509,7 @@ status_t sstp_pppd_start(sstp_pppd_st *ctx, sstp_option_st *opts,
+     /* Launch PPPd, unless PPPd launched us */
+     if (!(SSTP_OPT_NOLAUNCH & opts->enable))
+     {
+-        const char *args[20];
++        const char *args[opts->pppdargc + 12];
+         int i = 0;
+         int j = 0;
+         char speed[10];
