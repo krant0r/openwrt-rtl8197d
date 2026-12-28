@@ -1,0 +1,186 @@
+rtlwifi: send mesh beacons between those of the AP
+
+The timer for the beacons of a mesh point next to an AP counts jiffies. With
+HZ=100 it can only do 110 ms instead of the 102.4 ms that the beacon promises.
+So the beacons drift through those of the AP and through the group frames
+that follow them.
+
+Take the time from the TSF, as other drivers do, and send the mesh beacon half
+an interval away from the beacon of the AP. Use a high resolution timer that
+runs in softirq context. The beacon of the AP and its registers stay as they
+are. Without a mesh point next to an AP the timer never runs.
+
+The idea of evenly spaced slots that follow the TSF comes from
+tx_beacon_handlder() in core/rtw_ap.c of the Realtek driver for RTL8812AU
+(GPL-2.0, https://github.com/morrownr/8812au-20210820) and from the beacon
+slots of ath9k (ISC). The use of a soft hrtimer comes from mac80211_hwsim
+(GPL-2.0). No code was copied.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/base.c
++++ b/drivers/net/wireless/realtek/rtlwifi/base.c
+@@ -485,8 +485,9 @@ static int _rtl_init_deferred_work(struct ieee80211_hw *hw)
+ 	/* <1> timer */
+ 	timer_setup(&rtlpriv->works.watchdog_timer,
+ 		    rtl_watch_dog_timer_callback, 0);
+-	timer_setup(&rtlpriv->works.mesh_beacon_timer,
+-		    rtl_mesh_beacon_timer_callback, 0);
++	hrtimer_setup(&rtlpriv->works.mesh_beacon_timer,
++		      rtl_mesh_beacon_timer_callback, CLOCK_MONOTONIC,
++		      HRTIMER_MODE_REL_SOFT);
+ 
+ 	/* <2> work queue */
+ 	rtlpriv->works.hw = hw;
+--- a/drivers/net/wireless/realtek/rtlwifi/core.c
++++ b/drivers/net/wireless/realtek/rtlwifi/core.c
+@@ -164,7 +164,7 @@ static void rtl_op_stop(struct ieee80211_hw *hw, bool suspend)
+ 		/* reset sec info */
+ 		rtl_cam_reset_sec_info(hw);
+ 
+-		timer_delete_sync(&rtlpriv->works.mesh_beacon_timer);
++		hrtimer_cancel(&rtlpriv->works.mesh_beacon_timer);
+ 		rtl_deinit_deferred_work(hw, false);
+ 	}
+ 	rtlpriv->intf_ops->adapter_stop(hw);
+@@ -310,41 +310,68 @@ static void rtl_client_to_first_port(struct ieee80211_hw *hw)
+ 		rtl_client_update_rates(hw, mac->vif, mac->bssid);
+ }
+ 
++/* Microseconds to the next beacon of a mesh point next to an AP. The AP sends
++ * its beacons when the TSF is a multiple of its interval, and then the group
++ * frames for sleeping clients. Stay half an interval away from that.
++ *
++ * Correct by half an interval at most, so that even a TSF that jumps or stands
++ * still cannot cause a flood of beacons.
++ */
++static u32 rtl_mesh_beacon_delay(struct rtl_mac *mac,
++				 struct ieee80211_vif *vif, u64 tsf)
++{
++	u32 mesh_int = vif->bss_conf.beacon_int ?: 100;
++	u32 ap_int = mac->beacon_interval ?: 100;
++	u32 slot = ieee80211_tu_to_usec(min(ap_int, mesh_int)) / 2;
++	u32 late;
++
++	mesh_int = ieee80211_tu_to_usec(mesh_int);
++	div_u64_rem(tsf + mesh_int - slot, mesh_int, &late);
++
++	return (late < mesh_int / 2 ? mesh_int : 2 * mesh_int) - late;
++}
++
+ /* The chip has one beacon queue, and it belongs to the AP. So the driver sends
+  * the beacons of a mesh point next to an AP by itself.
+  */
+-void rtl_mesh_beacon_timer_callback(struct timer_list *t)
++enum hrtimer_restart rtl_mesh_beacon_timer_callback(struct hrtimer *t)
+ {
+-	struct rtl_priv *rtlpriv = timer_container_of(rtlpriv, t,
+-						      works.mesh_beacon_timer);
++	struct rtl_priv *rtlpriv = container_of(t, struct rtl_priv,
++						works.mesh_beacon_timer);
+ 	struct ieee80211_hw *hw = rtlpriv->hw;
+ 	struct rtl_mac *mac = rtl_mac(rtlpriv);
+ 	struct ieee80211_mgmt *mgmt;
+ 	struct rtl_tcb_desc tcb_desc;
+ 	struct ieee80211_vif *vif;
++	enum hrtimer_restart restart = HRTIMER_NORESTART;
+ 	struct sk_buff *skb;
+ 	u64 tsf;
+ 
+ 	if (!rtl_mesh_next_to_ap(mac) || is_hal_stop(rtl_hal(rtlpriv)))
+-		return;
++		return HRTIMER_NORESTART;
+ 
+ 	rcu_read_lock();
+ 	vif = READ_ONCE(mac->client.vif);
+ 	if (!vif)
+ 		goto out;
+ 
+-	mod_timer(t, jiffies +
+-		  usecs_to_jiffies(ieee80211_tu_to_usec(vif->bss_conf.beacon_int)));
+-
+-	if (rtl_psc(rtlpriv)->rfpwr_state != ERFON)
++	restart = HRTIMER_RESTART;
++	if (rtl_psc(rtlpriv)->rfpwr_state != ERFON) {
++		/* the registers of the chip may be off */
++		hrtimer_forward_now(t, us_to_ktime(ieee80211_tu_to_usec(
++					vif->bss_conf.beacon_int ?: 100)));
+ 		goto out;
++	}
++
++	rtlpriv->cfg->ops->get_hw_reg(hw, HW_VAR_CORRECT_TSF, (u8 *)&tsf);
++	hrtimer_set_expires(t, ktime_add_us(ktime_get(),
++			    rtl_mesh_beacon_delay(mac, vif, tsf)));
+ 
+ 	skb = ieee80211_beacon_get(hw, vif, 0);
+ 	if (!skb)
+ 		goto out;
+ 
+ 	mgmt = (struct ieee80211_mgmt *)skb->data;
+-	rtlpriv->cfg->ops->get_hw_reg(hw, HW_VAR_CORRECT_TSF, (u8 *)&tsf);
+ 	mgmt->u.beacon.timestamp = cpu_to_le64(tsf);
+ 	memset(&tcb_desc, 0, sizeof(tcb_desc));
+ 	rtlpriv->intf_ops->adapter_tx(hw, NULL, skb, &tcb_desc);
+@@ -359,11 +386,15 @@ void rtl_mesh_beacon_timer_callback(struct timer_list *t)
+ 	}
+ out:
+ 	rcu_read_unlock();
++	return restart;
+ }
+ 
+ static void rtl_mesh_start_beacon(struct rtl_priv *rtlpriv)
+ {
+-	mod_timer(&rtlpriv->works.mesh_beacon_timer, jiffies + 1);
++	/* the callback may be running and set its next time */
++	hrtimer_cancel(&rtlpriv->works.mesh_beacon_timer);
++	hrtimer_start(&rtlpriv->works.mesh_beacon_timer, ms_to_ktime(10),
++		      HRTIMER_MODE_REL_SOFT);
+ }
+ 
+ /* After a move the peers have other IDs in the firmware. */
+@@ -433,7 +464,7 @@ static void rtl_mesh_to_first_port(struct ieee80211_hw *hw)
+ 	struct ieee80211_vif *vif = mac->client.vif;
+ 	u8 retry_limit = 0x10;
+ 
+-	timer_delete_sync(&rtlpriv->works.mesh_beacon_timer);
++	hrtimer_cancel(&rtlpriv->works.mesh_beacon_timer);
+ 
+ 	mac->link_state = MAC80211_LINKED;
+ 	mac->opmode = NL80211_IFTYPE_MESH_POINT;
+@@ -652,7 +683,7 @@ static void rtl_op_remove_interface(struct ieee80211_hw *hw,
+ 	mutex_lock(&rtlpriv->locks.conf_mutex);
+ 
+ 	if (rtl_is_client(mac, vif)) {
+-		timer_delete_sync(&rtlpriv->works.mesh_beacon_timer);
++		hrtimer_cancel(&rtlpriv->works.mesh_beacon_timer);
+ 		WRITE_ONCE(mac->client.vif, NULL);
+ 		mac->client.linked = false;
+ 		rtl_cam_drop_entry(hw, mac->client.bssid);
+@@ -1718,7 +1749,7 @@ static void rtl_op_bss_info_changed(struct ieee80211_hw *hw,
+ 		/* Everything else is set by the AP */
+ 		if (changed & BSS_CHANGED_BEACON_ENABLED &&
+ 		    !bss_conf->enable_beacon)
+-			timer_delete_sync(&rtlpriv->works.mesh_beacon_timer);
++			hrtimer_cancel(&rtlpriv->works.mesh_beacon_timer);
+ 		else if (changed & (BSS_CHANGED_BEACON_ENABLED |
+ 				    BSS_CHANGED_BEACON_INT) &&
+ 			 bss_conf->enable_beacon)
+--- a/drivers/net/wireless/realtek/rtlwifi/core.h
++++ b/drivers/net/wireless/realtek/rtlwifi/core.h
+@@ -62,6 +62,6 @@ bool rtl_cmd_send_packet(struct ieee80211_hw *hw, struct sk_buff *skb);
+ bool rtl_btc_status_false(void);
+ void rtl_dm_diginit(struct ieee80211_hw *hw, u32 cur_igval);
+ void rtl_update_beacon_work_callback(struct work_struct *work);
+-void rtl_mesh_beacon_timer_callback(struct timer_list *t);
++enum hrtimer_restart rtl_mesh_beacon_timer_callback(struct hrtimer *t);
+ 
+ #endif
+--- a/drivers/net/wireless/realtek/rtlwifi/wifi.h
++++ b/drivers/net/wireless/realtek/rtlwifi/wifi.h
+@@ -2444,7 +2444,7 @@ struct rtl_works {
+ 
+ 	/*timer */
+ 	struct timer_list watchdog_timer;
+-	struct timer_list mesh_beacon_timer;
++	struct hrtimer mesh_beacon_timer;
+ 	struct timer_list fw_clockoff_timer;
+ 	struct timer_list fast_antenna_training_timer;
+ 	/*task */
