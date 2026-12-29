@@ -1,92 +1,122 @@
-# USB modems
+# USB-модемы
 
-[Русский](usb-modems.ru.md)
+[English](usb-modems.en.md)
 
-✅ worked on the router. 🧪 the driver lists the model or fits it, not tested on the router.
+## Как подключить
 
-| | Chip or vendor | Modems | Driver | Packages |
+С версии 0.0.9:
+
+| Что подключаете | Что стоит в прошивке | Что поставить отдельно | Что настроить |
+|---|---|---|---|
+| Huawei HiLink, ZTE с `cdc_ether`, модемы RNDIS | всё | ничего | ничего, готов интерфейс `modem` |
+| Android-телефон | всё | ничего | включить на телефоне «USB-модем» |
+| Стик без своей страницы: NCM, QMI, MBIM, PPP | всё | ничего | [добавить интерфейс с APN](#модем-без-своей-страницы-ncm-qmi-mbim-ppp) |
+| iPhone | готовый интерфейс `modem` | `kmod-usb-net-ipheth`, `usbmuxd` | [подтвердить «Доверять»](#iphone) |
+
+Все пакеты прошивки: [список](packages.md).
+
+## Модем со своей страницей и Android-телефон
+
+Такой модем сам выходит в сеть и раздаёт адрес, как маленький роутер. Для него в прошивке есть интерфейс `modem`: DHCP, зона firewall `wan`.
+
+1. Вставить модем в USB, подождать минуту. Телефон сначала подключить кабелем, потом включить на нём «USB-модем».
+2. «Сеть» → «Интерфейсы»: у `modem` появится адрес, интернет заработает.
+3. Нужны PIN или APN: открыть страницу модема, у Huawei обычно `http://192.168.8.1`, и указать их там.
+
+Пока модема нет, LuCI пишет у этого интерфейса, что устройство отсутствует. Это нормально.
+
+- **Кабель и модем вместе:** главный кабель, у `modem` метрика 40. Роутер перейдёт на модем, если у WAN пропал адрес или вынут кабель. Если провайдер просто не даёт интернет, сам он не переключится.
+- **Второй модем** остаётся `usb0` или `eth` с номером, интерфейс для него надо добавить.
+- **Свой интерфейс для `usb0` или `eth` с номером** после обновления работает как раньше: такое устройство роутер не переименовывает.
+
+Если у модема адрес `192.168.1.1`, сменить адрес роутера: сети не должны совпадать.
+
+## Модем без своей страницы: NCM, QMI, MBIM, PPP
+
+Соединение устанавливает роутер, поэтому ему нужен APN оператора.
+
+1. Вставить модем, подождать минуту.
+2. «Сеть» → «Интерфейсы» → «Добавить новый интерфейс», имя например `lte`, протокол по таблице.
+3. Выбрать устройство, вписать APN, если нужен, PIN.
+4. На вкладке «Настройки межсетевого экрана» выбрать зону `wan`, сохранить и применить.
+
+| Режим | Протокол | Устройство |
+|---|---|---|
+| NCM, например Huawei E3372s | NCM | `/dev/cdc-wdm0`, если его нет, `/dev/ttyUSB0` |
+| QMI | QMI Cellular | `/dev/cdc-wdm0` |
+| MBIM | MBIM Cellular | `/dev/cdc-wdm0` |
+| PPP, старые 3G | UMTS/GPRS/EV-DO | `/dev/ttyUSB0`, не подошёл: следующий номер |
+
+Какой режим у модема, видно по драйверу: `logread | grep -iE "ncm|qmi|mbim|option"`.
+
+## Модели
+
+Со слов пользователей, с этими драйверами на обычной OpenWrt работают:
+
+| Производитель | Модели | На Smart Box One |
+|---|---|---|
+| ZTE | MF823 | ✅ работает, со слов пользователя |
+| ZTE | MF825, MF79, MF920RU | 🧪 не проверены |
+| Huawei | E3372, E8372, E5573, E8278, E5785 | 🧪 не проверены |
+
+E5573, E5785 и MF920RU это карманные роутеры со своим Wi-Fi и батареей, их подключают кабелем USB. У одной модели бывают разные прошивки, поэтому драйвер может отличаться.
+
+### По чипам и драйверам
+
+✅ работал на роутере. 🧪 модель есть в драйвере или подходит к нему, на роутере не проверена.
+
+| | Чип или производитель | Модемы | Драйвер | Пакеты для 0.0.8 и старше |
 |---|---|---|---|---|
-| ✅ | Qualcomm MDM9215 | ZTE MF823, reported by a user | `cdc_ether` | `kmod-usb-net-cdc-ether`, `usb-modeswitch` |
-| 🧪 | HiSilicon Balong | Huawei E3372h with the HiLink firmware | `cdc_ether` | the same |
-| 🧪 | Qualcomm, QMI mode | ZTE MF820D, MF821D, MF667; Quectel EC21, EC25, EP06, EM12, RM500Q; SIMCom SIM7600; Sierra MC7304, MC7354, MC7455; Dell DW5821e | `qmi_wwan` | `luci-proto-qmi`, `usb-modeswitch` |
-| 🧪 | any, RNDIS mode | modems and phones that look like an RNDIS network card | `rndis_host` | `kmod-usb-net-rndis`, `usb-modeswitch` |
-| 🧪 | any, PPP mode | old 3G modems by ZTE, Huawei and others | `option` | `luci-proto-3g`, `usb-modeswitch` |
-| 🧪 | any, MBIM mode | LTE and 5G modules for laptops in the MBIM mode | `cdc_mbim` | `luci-proto-mbim`, `usb-modeswitch`, since 0.0.8 |
-| 🧪 | any, NCM mode | Huawei E3372s | `huawei_cdc_ncm`, `cdc_ncm` | `luci-proto-ncm`, `usb-modeswitch`, since 0.0.8 |
-| 🧪 | Apple | iPhone with Personal Hotspot | `ipheth` | `kmod-usb-net-ipheth`, `usbmuxd`, since 0.0.8 |
+| ✅ | Qualcomm MDM9215 | ZTE MF823, со слов пользователя | `cdc_ether` | `kmod-usb-net-cdc-ether`, `usb-modeswitch` |
+| 🧪 | HiSilicon Balong | Huawei E3372h с прошивкой HiLink | `cdc_ether` | те же |
+| 🧪 | Qualcomm, режим QMI | ZTE MF820D, MF821D, MF667; Quectel EC21, EC25, EP06, EM12, RM500Q; SIMCom SIM7600; Sierra MC7304, MC7354, MC7455; Dell DW5821e | `qmi_wwan` | `luci-proto-qmi`, `usb-modeswitch` |
+| 🧪 | любые, режим RNDIS | модемы и телефоны, которые видны как сетевая карта RNDIS | `rndis_host` | `kmod-usb-net-rndis`, `usb-modeswitch` |
+| 🧪 | любые, режим PPP | старые 3G-модемы ZTE, Huawei и других | `option` | `luci-proto-3g`, `usb-modeswitch` |
+| 🧪 | любые, режим MBIM | модули LTE и 5G для ноутбуков в режиме MBIM | `cdc_mbim` | `luci-proto-mbim`, `usb-modeswitch`, с версии 0.0.8 |
+| 🧪 | любые, режим NCM | Huawei E3372s | `huawei_cdc_ncm`, `cdc_ncm` | `luci-proto-ncm`, `usb-modeswitch`, с версии 0.0.8 |
+| 🧪 | Apple | iPhone в режиме модема | `ipheth` | `kmod-usb-net-ipheth`, `usbmuxd`, с версии 0.0.8 |
 
-The `option` driver knows about 1600 variants of modems, `qmi_wwan` about 450.
+Всего драйвер `option` знает около 1600 вариантов модемов, `qmi_wwan` около 450.
 
-## What the firmware already has
+## Huawei: HiLink или NCM
 
-After 0.0.8 the drivers and programs for all modes of the table, except the iPhone, are in the firmware. Nothing has to be installed.
+| | HiLink | NCM |
+|---|---|---|
+| Как узнать | у модема есть своя страница, обычно `http://192.168.8.1` | своей страницы нет |
+| Пример | E3372h | E3372s |
+| Кто устанавливает соединение | сам модем | роутер |
+| Интерфейс | готовый `modem` | добавить с протоколом «NCM», [как](#модем-без-своей-страницы-ncm-qmi-mbim-ppp) |
 
-There is also a ready interface `modem`: DHCP, firewall zone `wan`. It fits Huawei HiLink, ZTE with `cdc_ether`, RNDIS modems and Android phones:
+На модемах E3372 прошивку можно сменить, поэтому смотреть надо на страницу модема, а не на название.
 
-1. Plug in the modem, wait a minute. With a phone plug in the cable first, then switch on USB tethering.
-2. Network → Interfaces: `modem` gets an address and the internet works.
+## iPhone
 
-Without a modem LuCI says that the device of this interface is not present. This is normal.
+Пакеты есть с версии 0.0.8. На роутере не проверено. В прошивку они не входят: нужен OpenSSL, это 1,8 МБ. Интернет для установки взять по кабелю или Wi-Fi. У iPhone свой драйвер `ipheth`, а `usbmuxd` нужен для подтверждения «Доверять».
 
-A modem without a page of its own (NCM, QMI, MBIM, PPP) needs the APN of the operator, so its interface is added by hand, see below.
+1. `apk update`, затем `apk add kmod-usb-net-ipheth usbmuxd`.
+2. На iPhone включить «Режим модема», подключить его кабелем, разблокировать и нажать «Доверять».
+3. Интерфейс `modem` заработает сам. В 0.0.8 добавить его самому: протокол «DHCP-клиент», устройство `eth` с новым номером, зона `wan`.
 
-- **Cable and modem together:** the cable is first, `modem` has the metric 40. The router moves to the modem when WAN loses its address or its cable. If the provider just has no internet, it does not switch.
-- **A second modem** stays `usb0` or `eth` with a number, add an interface for it.
-- **Your own interface for `usb0` or `eth` with a number** works after an update as before: the router does not rename such a device.
+Если сети нет: поставить `libimobiledevice-utils`, разблокировать iPhone и выполнить `idevicepair pair`.
 
-## Firmware 0.0.8 and older
+## Модем не появился
 
-There is no ready interface, and the packages have to be installed. This needs internet by cable or Wi-Fi:
+1. `logread | grep -iE "usb|cdc|rndis|ncm|ipheth"`: видно, нашёл ли роутер устройство и какой драйвер его взял.
+2. `ip link`: должен появиться `modem0`, `wwan0`, `usb0` или новый `eth`.
+3. Устройство видно только как накопитель: вынуть модем и вставить снова. В 0.0.8 и старше проверить, что стоит `usb-modeswitch`.
+4. У телефона проверить, что включён «USB-модем», а кабель передаёт данные, а не только заряжает.
+
+## Прошивка 0.0.8 и старше
+
+Готового интерфейса нет, пакеты надо поставить, нужен интернет через кабель или Wi-Fi:
 
 ```
 apk update
 apk add kmod-usb-net-rndis usb-modeswitch kmod-usb-net-huawei-cdc-ncm
 ```
 
-Then Network → Interfaces → Add new interface: protocol "DHCP client", device `usb0` or `eth` with a new number, firewall zone `wan`. Without internet take the packages from the file `…_packages.zip` of the same release, the command is in the [release notes](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.8). Install them again after a firmware update.
+Потом «Сеть» → «Интерфейсы» → «Добавить новый интерфейс»: протокол «DHCP-клиент», устройство `usb0` или `eth` с новым номером, зона firewall `wan`. Без интернета пакеты берут из файла `…_packages.zip` того же релиза, команда есть в [описании релиза](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.8). После обновления прошивки их ставят заново.
 
-## Models
+## Питание
 
-Reported by users to work with these drivers on plain OpenWrt:
-
-| Vendor | Models | On the Smart Box One |
-|---|---|---|
-| ZTE | MF823 | ✅ works, reported by a user |
-| ZTE | MF825, MF79, MF920RU | 🧪 not tested |
-| Huawei | E3372, E8372, E5573, E8278, E5785 | 🧪 not tested |
-
-E5573, E5785 and MF920RU are pocket routers with their own Wi-Fi and battery, they are connected with a USB cable. One model can have different firmware, so the driver may differ.
-
-## Huawei: HiLink or NCM
-
-| | HiLink | NCM |
-|---|---|---|
-| How to tell | the modem has its own page, usually `http://192.168.8.1` | no page of its own |
-| Example | E3372h | E3372s |
-| Who makes the connection | the modem | the router |
-| Interface | the ready `modem` | add one: protocol "NCM", device `/dev/cdc-wdm0` or `/dev/ttyUSB0`, APN of the operator, zone `wan` |
-
-The firmware of an E3372 can be changed, so go by the page of the modem, not by its name.
-
-If the address of the modem is `192.168.1.1`, change the address of the router: the networks must differ.
-
-## iPhone
-
-The packages are available since 0.0.8. Not tested on a router. They are not in the firmware: they need OpenSSL, 1.8 MB. An iPhone has its own driver `ipheth`, and `usbmuxd` is needed for the "Trust" step.
-
-1. `apk update`, then `apk add kmod-usb-net-ipheth usbmuxd`.
-2. On the iPhone switch on Personal Hotspot, plug in the cable, unlock it and tap "Trust".
-3. The interface `modem` works by itself. In 0.0.8 add one: protocol "DHCP client", device `eth` with a new number, zone `wan`.
-
-If there is no network: install `libimobiledevice-utils`, unlock the iPhone and run `idevicepair pair`.
-
-## The modem does not appear
-
-1. `logread | grep -iE "usb|cdc|rndis|ncm|ipheth"`: shows whether the router found the device and which driver took it.
-2. `ip link`: there must be a `modem0`, `wwan0`, `usb0` or a new `eth`.
-3. The device is seen only as storage: unplug the modem and plug it in again. In 0.0.8 and older check that `usb-modeswitch` is installed.
-4. With a phone check that USB tethering is on and that the cable carries data, not only power.
-
-## Power
-
-A modem takes much current. If it disappears under load, connect it through a USB hub with its own power supply.
+Модему нужно много тока. Если он пропадает под нагрузкой, подключить его через USB-хаб со своим питанием.

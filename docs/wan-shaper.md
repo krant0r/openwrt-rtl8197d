@@ -1,18 +1,18 @@
-# Upload limit in the switch
+# Лимит отдачи в коммутаторе
 
-When an upload takes the whole line, a queue grows in the modem or at the provider, and the ping grows with it. A limit a bit below the speed of the line keeps that queue empty. The switch of the RTL8197D can limit what a port sends, and it does so for hardware NAT too.
+Когда отдача занимает весь канал, у провайдера или в модеме растёт очередь, а с ней и пинг. Лимит немного ниже скорости канала не даёт этой очереди появиться. Коммутатор RTL8197D умеет ограничивать то, что отправляет порт, в том числе при аппаратном NAT.
 
-## Setup
+## Настройка
 
 ```sh
 apk update
 apk add luci-app-wan-shaper luci-i18n-wan-shaper-ru
 ```
 
-1. Measure the upload speed without the limit.
-2. "Network" → "Upload limit": enter 90–95 % of it, in kbit/s, and enable.
+1. Измерить скорость отдачи без лимита.
+2. «Сеть» → «Лимит отдачи»: вписать 90–95 % от неё, в кбит/с, и включить.
 
-The same without LuCI:
+То же без LuCI:
 
 ```sh
 uci set wan-shaper.main.upload=46000
@@ -21,43 +21,43 @@ uci commit wan-shaper
 service wan-shaper reload
 ```
 
-Nothing is limited until it is enabled.
+Пока лимит не включён, ничего не ограничивается.
 
-## Measured
+## Измерено
 
-Laptop → router → WAN through hardware NAT.
+Ноутбук → роутер → WAN через аппаратный NAT.
 
-| Limit | Upload | Ping during the upload | CPU |
+| Лимит | Отдача | Ping во время отдачи | Процессор |
 |---|---|---|---|
-| none | 97.1 Mbit/s | 8–91 ms | 17 % |
-| 30 Mbit/s | 29.3 Mbit/s | not measured | not measured |
-| 20 Mbit/s | 19.7 Mbit/s | 8–9 ms | 19 % |
-| 5 Mbit/s | 5.0 Mbit/s | 25–35 ms | 8 % |
+| нет | 97,1 Мбит/с | 8–91 мс | 17% |
+| 30 Мбит/с | 29,3 Мбит/с | не измерялся | не измерялся |
+| 20 Мбит/с | 19,7 Мбит/с | 8–9 мс | 19% |
+| 5 Мбит/с | 5,0 Мбит/с | 25–35 мс | 8% |
 
-The download stayed at 94.7 Mbit/s. The limit is there again after a lost link, a restart of the network and a reboot. A wrong value sets no limit and writes a line into the system log.
+Загрузка осталась 94,7 Мбит/с. Лимит возвращается после обрыва кабеля, перезапуска сети и перезагрузки. При неверном значении лимит не ставится, в системный журнал пишется строка.
 
-## Limit or SQM
+## Лимит или SQM
 
-| | Upload limit | SQM |
+| | Лимит отдачи | SQM |
 |---|---|---|
-| Works together with hardware NAT | yes | no |
-| Limits the download | no | yes |
-| Shares the speed fairly between devices | no | yes |
-| Work for the processor | none for hardware NAT | all the traffic |
+| Работает вместе с аппаратным NAT | да | нет |
+| Ограничивает загрузку | нет | да |
+| Делит скорость поровну между устройствами | нет | да |
+| Работа процессора | при аппаратном NAT никакой | весь трафик |
 
-Use only one of them on an interface. If SQM already has its queue there, the limit is not set and the system log says so.
+На одном интерфейсе нужно что-то одно. Если там уже стоит очередь SQM, лимит не ставится, об этом будет запись в системном журнале.
 
-## Limits
+## Ограничения
 
-- Steps of 64 kbit/s, rounded down, at least 64 kbit/s.
-- The whole port has one limit and one queue: a big upload and a call share it. At a few Mbit/s a full queue of the switch itself is noticeable, see the ping at 5 Mbit/s.
-- Traffic that passes the processor (Wi-Fi, VPN, the router itself) is limited to the same speed by the kernel first, its queue holds up to 50 ms.
-- With PPPoE the port is still `wan`, not `pppoe-wan`.
-- The packages with their dependencies take about 0.25 MB of flash: `tc-tiny` 0.16 MB, `kmod-sched-core` 0.09 MB. The modules of `kmod-sched-core` take about 0.15 MB of RAM. SQM needs both as well.
+- Шаг 64 кбит/с с округлением вниз, минимум 64 кбит/с.
+- На весь порт один лимит и одна очередь: большая отдача и звонок делят её. На скорости в несколько Мбит/с заметна и полная очередь самого коммутатора, см. пинг при 5 Мбит/с.
+- Трафик через процессор (Wi-Fi, VPN, сам роутер) сначала ограничивает до той же скорости ядро, в его очереди до 50 мс.
+- При PPPoE порт всё равно `wan`, а не `pppoe-wan`.
+- Пакеты с зависимостями занимают около 0,25 МБ флеша: `tc-tiny` 0,16 МБ, `kmod-sched-core` 0,09 МБ. Модули `kmod-sched-core` занимают около 0,15 МБ памяти. SQM нужны они же.
 
-## Without the package
+## Без пакета
 
-The driver offloads the usual TBF of `tc`, on every port. `offloaded` in the output means that the switch does it:
+Драйвер передаёт коммутатору обычный TBF из `tc`, на любом порту. Слово `offloaded` в выводе значит, что работает коммутатор:
 
 ```sh
 tc qdisc replace dev wan root handle 1: tbf rate 20mbit burst 25000 latency 50ms
@@ -66,4 +66,4 @@ ethtool -S wan | grep wfqrcrp
 tc qdisc del dev wan root
 ```
 
-The low 14 bits of `asic_wfqrcrp` are the rate in units of 64 kbit/s, 16383 is "no limit". Only a TBF at the root is offloaded, without `overhead`, `mpu` and `linklayer atm`. `peakrate` and `burst` apply to the processor only. The counters of `tc -s` do not contain the traffic of hardware NAT, `ip -s link show wan` does.
+Младшие 14 бит `asic_wfqrcrp` — скорость в единицах по 64 кбит/с, 16383 значит «без лимита». Коммутатору передаётся только корневой TBF, без `overhead`, `mpu` и `linklayer atm`. `peakrate` и `burst` действуют только на процессор. В счётчиках `tc -s` нет трафика аппаратного NAT, он есть в `ip -s link show wan`.

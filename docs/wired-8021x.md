@@ -1,45 +1,45 @@
-# 802.1X on Ethernet ports
+# 802.1X на портах Ethernet
 
-[Русский](wired-8021x.ru.md)
+[English](wired-8021x.en.md)
 
-802.1X is a login for a network cable. The packages `wired-8021x` and `luci-app-wired-8021x` give the router two roles:
+802.1X — это вход по имени и паролю для сетевого кабеля. Пакеты `wired-8021x` и `luci-app-wired-8021x` дают роутеру две роли:
 
-- **Client.** The router logs in to the network of a provider or an office through its WAN port.
-- **Protected port.** A device on a LAN port gets into your network only after a RADIUS server has accepted it.
+- **Клиент.** Роутер сам входит в сеть провайдера или офиса через порт WAN.
+- **Защищённый порт.** Устройство на порту LAN попадает в вашу сеть, только когда его принял сервер RADIUS.
 
-Nothing is switched on after the installation.
+После установки ничего не включено.
 
 ```sh
 apk update
 apk add luci-app-wired-8021x luci-i18n-wired-8021x-ru
 ```
 
-`hostapd` and `wpa_supplicant` are in the image already (`wpad-mesh-mbedtls`). The small `wpad-basic` variants are not enough.
+`hostapd` и `wpa_supplicant` уже есть в образе (`wpad-mesh-mbedtls`). Маленьких вариантов `wpad-basic` недостаточно.
 
-## Setup in LuCI
+## Настройка в LuCI
 
-Open **Network → Wired 802.1X**. The table at the top shows the state of every port.
+Откройте **Сеть → 802.1X по кабелю**. Таблица вверху показывает состояние каждого порта.
 
-**The router logs in:** choose the port, usually `wan`, the method (PEAP in most networks), the user name and the password. Upload the CA certificate if you have it. Without it the router cannot tell a false server from the real one, and a false server can get the password.
+**Роутер входит в сеть:** выберите порт, обычно `wan`, способ (чаще всего PEAP), имя и пароль. Загрузите сертификат CA, если он у вас есть. Без него роутер не отличит поддельный сервер от настоящего, и поддельный может получить пароль.
 
-**Devices log in on a port:**
+**Устройства входят на порту:**
 
-1. Open LuCI over Wi-Fi or another port. **Do not choose the port you manage the router through**: it closes as soon as you save.
-2. Add a port, choose it in the list, and enter the address and the secret of the RADIUS server. The server must be reachable without this port.
-3. Add the router as a client of the RADIUS server, with the same secret.
-4. Switch it on and save.
+1. Откройте LuCI по Wi-Fi или через другой порт. **Не выбирайте порт, через который управляете роутером**: он закроется сразу после сохранения.
+2. Добавьте порт, выберите его в списке, укажите адрес и секрет сервера RADIUS. Сервер должен быть доступен не через этот порт.
+3. На сервере RADIUS добавьте роутер как клиента с тем же секретом.
+4. Включите и сохраните.
 
-If you lose access to the page while you save, wait for a minute and a half: LuCI takes the change back when the browser cannot reach the router any more.
+Если при сохранении страница перестала открываться, подождите полторы минуты: LuCI отменит изменение, когда браузер потеряет связь с роутером.
 
-## Setup with uci
+## Настройка через uci
 
-Client:
+Клиент:
 
 ```sh
 uci set wired8021x.wan=client
 uci set wired8021x.wan.enabled='1'
 uci set wired8021x.wan.ifname='wan'
-uci set wired8021x.wan.eap='PEAP'          # PEAP, TTLS, TLS or MD5
+uci set wired8021x.wan.eap='PEAP'          # PEAP, TTLS, TLS или MD5
 uci set wired8021x.wan.phase2='MSCHAPV2'
 uci set wired8021x.wan.identity='user'
 uci set wired8021x.wan.password='password'
@@ -48,9 +48,9 @@ uci commit wired8021x
 /etc/init.d/wired-8021x reload
 ```
 
-TLS takes `client_cert`, `priv_key` and `priv_key_pwd` instead of the password. `anonymous_identity` is the name sent without encryption.
+Для TLS вместо пароля нужны `client_cert`, `priv_key` и `priv_key_pwd`. `anonymous_identity` — имя, которое передаётся без шифрования.
 
-Protected port:
+Защищённый порт:
 
 ```sh
 uci set wired8021x.lan4=port
@@ -60,44 +60,45 @@ uci set wired8021x.lan4.network='lan'
 uci set wired8021x.lan4.auth_server='192.168.1.10'
 uci set wired8021x.lan4.auth_port='1812'
 uci set wired8021x.lan4.auth_secret='secret'
-uci set wired8021x.lan4.reauth_period='3600'   # seconds, 0: never
+uci set wired8021x.lan4.reauth_period='3600'   # секунды, 0: никогда
 uci commit wired8021x
 /etc/init.d/wired-8021x reload
 ```
 
-State and log:
+Состояние и журнал:
 
 ```sh
 ubus call wired8021x status
 logread | grep -E 'wired-8021x|hostapd|wpa_supplicant'
 ```
 
-To open all ports without 802.1X again: `/etc/init.d/wired-8021x release`, then `/etc/init.d/wired-8021x disable`. While the ports are switched on in the config, `release` alone lasts only until the next start of the service.
+Снова открыть все порты без 802.1X: `/etc/init.d/wired-8021x release`, затем `/etc/init.d/wired-8021x disable`. Пока порты включены в настройках, одного `release` хватает только до следующего запуска службы.
 
-## How it works
+## Как это работает
 
-The switch forwards frames between LAN ports by itself and cannot lock a port, so a closed port has to be out of the bridge. netifd has a setting for this, `option auth '1'` of a device: it keeps the port out of its bridge until somebody says that the login was successful, and takes it out again when the link is lost. The port stays in the port list of the bridge.
+Коммутатор сам пересылает кадры между портами LAN и не умеет запирать порт, поэтому закрытый порт надо держать вне моста. Для этого в netifd есть настройка устройства `option auth '1'`: порт не попадает в мост, пока netifd не сообщат об успешном входе, и выходит из моста при потере связи. В списке портов моста он остаётся.
 
-- The init script sets this option in `/etc/config/network` for every port that is switched on, with the mark `dot1x`, and removes it when the port is switched off. An `auth` option of your own is not touched.
-- `hostapd` talks to the device and to the RADIUS server.
-- A small program (`watch.uc`) gets the events of `hostapd` over ubus, checks the state every 2 seconds, and tells netifd. It also asks a new device to log in, because `hostapd` itself waits until the device speaks first.
-- An nftables rule drops everything that a closed port sends to the router itself.
+- Скрипт запуска ставит эту настройку в `/etc/config/network` для каждого включённого порта, с пометкой `dot1x`, и убирает её, когда порт выключают. Ваша собственная настройка `auth` не меняется.
+- `hostapd` общается с устройством и с сервером RADIUS.
+- Небольшая программа (`watch.uc`) получает события `hostapd` через ubus, раз в 2 секунды проверяет состояние и сообщает его netifd. Она же просит новое устройство войти: сам `hostapd` ждёт, пока устройство заговорит первым.
+- Правило nftables отбрасывает всё, что закрытый порт шлёт самому роутеру.
 
-A port is closed at boot, when the cable is pulled out, after a logoff, after a failed repeated check, when `hostapd` or `watch.uc` dies, and when the service is stopped. It is also closed when it is switched on but its settings are wrong, for example without a secret.
+Порт закрыт при загрузке, после отключения кабеля, после выхода устройства, после неудачной повторной проверки, при падении `hostapd` или `watch.uc` и при остановке службы. Он закрыт и тогда, когда включён, но настроен неверно, например без секрета.
 
-## Limits
+## Ограничения
 
-- **The first device opens the port for everybody behind it.** With a switch or a hub on the port, all its devices are in the network. This is port-based 802.1X. The port closes when no logged-in device is left.
-- A device behind such a switch can leave without a loss of the link. The port notices this only at the next repeated check, so keep `reauth_period` short there.
-- If the RADIUS server does not answer at a repeated check, the port closes, about 70 seconds after the check began. A device that has gone away closes the port after about 90 seconds.
-- If `watch.uc` is killed, a logoff is not noticed for about a second, until it runs again. netifd still closes the port on a loss of the link.
-- Only ports of a bridge without VLAN filtering can be protected. For any other port the service writes `NOT protected` to the log and LuCI shows it in red. That port is left as it was.
-- VLANs assigned by the RADIUS server, a guest network and a login by MAC address are not supported.
-- 802.1X does not encrypt the cable. Somebody who puts a hub between the device and the router can use the open port.
-- A change of one port starts `hostapd` again, so the devices on all protected ports have to log in again.
-- Devices log in by themselves after a restart. After a wrong password the next attempt can take a minute.
-- The MD5 method has no encrypted channel and does not check the server.
+- **Первое устройство открывает порт для всех, кто за ним.** Если на порту коммутатор или хаб, в сеть попадут все его устройства. Это 802.1X на уровне порта. Порт закроется, когда не останется ни одного вошедшего устройства.
+- Устройство за таким коммутатором может уйти без потери связи на порту. Роутер заметит это только при следующей повторной проверке, поэтому `reauth_period` там нужен короткий.
+- Если при повторной проверке сервер RADIUS не ответил, порт закроется примерно через 70 секунд после её начала. Если ушло само устройство, порт закроется примерно через 90 секунд.
+- Если убить `watch.uc`, выход устройства останется незамеченным около секунды, пока программа не запустится снова. При потере связи порт всё равно закроет netifd.
+- Защитить можно только порт моста без фильтрации VLAN. Для других портов служба пишет в журнал `NOT protected`, а LuCI показывает это красным. Такой порт остаётся как был.
+- VLAN от сервера RADIUS, гостевая сеть и вход по MAC-адресу не поддерживаются.
+- 802.1X не шифрует кабель. Тот, кто поставит хаб между устройством и роутером, сможет пользоваться открытым портом.
+- Изменение одного порта перезапускает `hostapd`, и устройствам на всех защищённых портах придётся войти снова.
+- После перезапуска устройства входят сами. После неверного пароля следующая попытка может занять минуту.
+- Способ MD5 не создаёт зашифрованный канал и не проверяет сервер.
+- Подробности ошибок в LuCI и в журнале пишутся по-английски.
 
-## Tested
+## Проверено
 
-On a Smart Box One with PEAP and FreeRADIUS 3.2: no login, wrong password, rechecks with traffic, unplugging, a killed hostapd, a password changed on the server, a reboot, and the router as a client on WAN. After a reboot the port opens only when the RADIUS server can be reached: over the Wi-Fi client of the router this took about 80 seconds. TTLS, TLS and MD5 were tested only in containers.
+На Smart Box One с PEAP и FreeRADIUS 3.2: без входа, неверный пароль, повторные проверки под нагрузкой, отключение кабеля, аварийное завершение `hostapd`, смена пароля на сервере, перезагрузка и роутер в роли клиента на WAN. После перезагрузки порт открывается, только когда доступен сервер RADIUS: через Wi-Fi-клиент роутера это заняло около 80 секунд. TTLS, TLS и MD5 проверены только в контейнерах.

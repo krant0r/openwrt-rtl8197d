@@ -1,84 +1,84 @@
 # zapret2
 
-[Русский](zapret2.ru.md)
+[English](zapret2.en.md)
 
-[zapret2](https://github.com/bol-van/zapret2) changes the first packets of a connection so that the DPI of the provider does not recognize it. It is not a VPN: your address stays the same and no server is needed. If the provider blocks the address of a site, zapret2 does not help, use a VPN.
+[zapret2](https://github.com/bol-van/zapret2) меняет первые пакеты соединения, чтобы DPI провайдера его не распознал. Это не VPN: адрес остаётся вашим, сторонний сервер не нужен. Если провайдер блокирует сам адрес сайта, zapret2 не поможет, нужен VPN.
 
-The package has the original program by bol-van, version 1.0.9, with its own scripts. The LuCI page was made in this fork. After the installation zapret2 is off.
+В пакете оригинальная программа автора bol-van, версия 1.0.9, с его скриптами. Страница в LuCI сделана в этом форке. После установки zapret2 выключен.
 
-## Install
+## Установить
 
-Needs firmware 0.0.7 or newer. In LuCI: System → Software, update the lists, install `luci-app-zapret2`. Or over SSH:
+Нужна прошивка 0.0.7 или новее. В LuCI: «Система» → «Менеджер пакетов», обновить списки, поставить `luci-app-zapret2` и `luci-i18n-zapret2-ru`. Или по SSH:
 
 ```sh
 apk update
-apk add luci-app-zapret2
+apk add luci-app-zapret2 luci-i18n-zapret2-ru
 ```
 
-The page: Services → zapret2. If it is missing, log out of LuCI and log in again.
+Страница: «Службы» → «zapret2». Если её нет, выйти из LuCI и войти снова.
 
-![The zapret2 page](images/zapret2.en.png)
+![Страница zapret2](images/zapret2.ru.png)
 
-## Find a strategy
+## Подобрать стратегию
 
-The strategy depends on the provider, there is none that fits everyone.
+Стратегия зависит от провайдера, готовой для всех нет.
 
-1. At the bottom of the page enter a site that is blocked for you, without `https://`. Press **Find a strategy**.
-2. Working strategies show up in the list at once. Wait for the end, from some minutes to an hour, or press **Stop** when some are found. zapret2 is stopped meanwhile, the internet works.
-3. Press **Use** next to a strategy. It goes to the "Strategy" field for port 443.
-4. Tick **Enable** and press **Save**.
-5. Open the site on a device behind the router. If it does not open, try another strategy. One strategy does not fit every site.
+1. Внизу страницы вписать сайт, который у вас заблокирован, без `https://`. Нажать **Подобрать стратегию**.
+2. Рабочие стратегии появляются в списке сразу. Можно дождаться конца, это от нескольких минут до часа, или нажать **Остановить**, когда нашлось несколько. На это время zapret2 останавливается, интернет работает.
+3. У найденной стратегии нажать **Взять**. Она встанет в поле «Стратегия» для порта 443.
+4. Отметить **Включить**, нажать **Сохранить**.
+5. Открыть сайт с устройства за роутером. Не открылся: взять другую стратегию из списка. Одна стратегия подходит не ко всем сайтам.
 
-The first packet of a browser is longer than that of the search, so some of the found strategies do not work with it. Of those tested here `multidisorder` was the best. This one opened YouTube, Instagram and X with the provider where the router was tested, you can put it into the profile of port 443 instead:
+Браузер отправляет более длинный первый пакет, чем подбор, поэтому часть найденных стратегий с ним не работает. Из проверенных лучше других оказались `multidisorder`. Эта открыла YouTube, Instagram и X у провайдера, где проверялся роутер, её можно вписать в профиль порта 443 вместо найденной:
 
 ```
 --filter-tcp=443 <HOSTLIST> --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid:repeats=4 --lua-desync=multidisorder:pos=1,midsld --new
 ```
 
-The search checks HTTPS with TLS 1.2. For HTTP, TLS 1.3 and QUIC run `/opt/zapret2/blockcheck2.sh` over SSH, after `/etc/init.d/zapret2 stop`.
+Подбор проверяет HTTPS с TLS 1.2. Для HTTP, TLS 1.3 и QUIC запустить по SSH `/opt/zapret2/blockcheck2.sh`, сначала остановив zapret2: `/etc/init.d/zapret2 stop`.
 
-## Which sites
+## К каким сайтам применять
 
-| Mode | What it does |
+| Режим | Что делает |
 |---|---|
-| all sites | the simplest one, but it can break sites that worked before |
-| only the sites of the list | changes connections to these sites and their subdomains only. **An empty list means all sites** |
-| the list, and add blocked sites automatically | adds a site after some failed connections |
-| only the IP addresses of `zapret-ip.txt` | other sites go directly. **With an empty list zapret2 does nothing**, see below |
+| ко всем сайтам | проще всего, но может сломать сайты, которые и так работали |
+| только к сайтам из списка | меняет соединения только с этими сайтами и их поддоменами. **Пустой список означает все сайты** |
+| к списку, заблокированные добавлять автоматически | добавляет сайт после нескольких неудачных соединений |
+| только к адресам из `zapret-ip.txt` | остальные сайты идут напрямую. **С пустым списком zapret2 ничего не делает**, см. ниже |
 
-The exceptions are not used with "all sites".
+В режиме «ко всем сайтам» исключения не действуют.
 
-For the last mode put your addresses and networks, one per line, into `/opt/zapret2/ipset/zapret-ip-user.txt` and load them:
+Свои адреса и подсети для последнего режима вписать по одному на строке в `/opt/zapret2/ipset/zapret-ip-user.txt` и загрузить:
 
 ```sh
 /opt/zapret2/ipset/create_ipset.sh
 ```
 
-A plain restart of zapret2 does not read a changed list. After a reboot of the router the list is loaded by itself. A firmware update keeps `zapret-ip-user.txt`, but not `zapret-ip.txt`, which the scripts of the author make.
+Простой перезапуск zapret2 изменённый список не перечитывает. После перезагрузки роутера список загружается сам. `zapret-ip-user.txt` сохраняется при обновлении прошивки, `zapret-ip.txt`, который готовят скрипты автора, нет.
 
-## Hardware NAT
+## Аппаратный NAT
 
-Leave it on. The first 20 packets of a TCP connection and the first 5 UDP packets on ports 80 and 443 go through the processor, then the chip takes the connection.
+Выключать его не нужно. Через процессор идут первые 20 пакетов соединения TCP и первые 5 пакетов UDP, на портах 80 и 443, дальше соединение ведёт чип.
 
-Leave `FLOWOFFLOAD` in the file as `donttouch`.
+Настройку `FLOWOFFLOAD` в файле оставить `donttouch`.
 
-## Limits
+## Ограничения
 
-- Many new connections at once load the CPU: with zapret2 the router opens about 40 HTTPS connections per second, without it more than 300. Open connections are not slowed down. The `ipset` mode has less load: other addresses do not go through the program.
-- `oob` strategies change the start of a connection, when the name of the site is not known yet. They work only with "all sites" and `ipset`.
-- IPv6 is not processed by default, as in the original: `DISABLE_IPV6=1`.
-- LuaJIT does not work on this processor, the package uses the plain Lua 5.4.
-- A firmware update removes the package, install it again. The settings stay, also after the package is removed: they are in `/opt/zapret2`.
-- Video, QUIC, phones and Podkop at the same time are not tested.
+- Много новых соединений сразу загружают процессор: с zapret2 роутер открывает около 40 соединений HTTPS в секунду, без него больше 300. Уже открытые соединения не замедляются. Меньше нагрузка в режиме `ipset`: остальные адреса через программу не идут.
+- Стратегии `oob` меняют начало соединения, когда имя сайта ещё не известно. Они работают только в режимах «ко всем сайтам» и `ipset`.
+- IPv6 по умолчанию не обрабатывается, как и у автора: `DISABLE_IPV6=1`.
+- LuaJIT на этом процессоре не работает, поэтому стоит обычный Lua 5.4.
+- Обновление прошивки удаляет пакет, его надо поставить снова. Настройки остаются, после удаления пакета тоже: они лежат в `/opt/zapret2`.
+- Видео, QUIC, телефоны и работа вместе с Podkop не проверены.
 
-## Files and commands
+## Файлы и команды
 
-| What | Where |
+| Что | Где |
 |---|---|
-| Settings | `/opt/zapret2/config`, the original ones in `config.default` |
-| Sites and exceptions | `/opt/zapret2/ipset/zapret-hosts-user.txt`, `zapret-hosts-user-exclude.txt` |
-| Stop, start | `/etc/init.d/zapret2 stop`, `start` |
-| Firewall rules | `nft list table inet zapret2` |
-| Remove | `apk del luci-app-zapret2 zapret2` |
+| Настройки | `/opt/zapret2/config`, исходные в `config.default` |
+| Сайты и исключения | `/opt/zapret2/ipset/zapret-hosts-user.txt`, `zapret-hosts-user-exclude.txt` |
+| Остановить, запустить | `/etc/init.d/zapret2 stop`, `start` |
+| Правила firewall | `nft list table inet zapret2` |
+| Удалить | `apk del luci-i18n-zapret2-ru luci-app-zapret2 zapret2` |
 
-All options: [manual of the author](https://github.com/bol-van/zapret2/blob/master/docs/manual.en.md).
+Все параметры: [руководство автора](https://github.com/bol-van/zapret2/blob/master/docs/manual.md).
