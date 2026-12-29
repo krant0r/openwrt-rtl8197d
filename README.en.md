@@ -1,12 +1,30 @@
 # OpenWrt 25.12 for Realtek RTL8197D (Beeline Smart Box One and Smart Box N300)
 
-[![Latest release](https://img.shields.io/github/v/release/krant0r/openwrt-rtl8197d?label=release)](https://github.com/krant0r/openwrt-rtl8197d/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/krant0r/openwrt-rtl8197d?label=)](https://github.com/krant0r/openwrt-rtl8197d/releases/latest)
 
 [Русская версия](README.md)
 
 This repository contains the sources, patches, custom packages and helper scripts for an OpenWrt 25.12 port to routers based on the Realtek RTL8197D / RTL8197DL SoC with a Lexra RLX5281 CPU.
 
 <img src="docs/images/luci-status.en.png" alt="LuCI status page on the Smart Box One" width="480">
+
+## Contents
+
+- [Supported devices](#supported-devices)
+  - [Radar detection (DFS)](#radar-detection-dfs)
+- [What works](#what-works)
+- [Packages and their sources](#packages-and-their-sources)
+- [Features](#features)
+- [Repository layout](#repository-layout)
+- [Build from source](#build-from-source)
+- [Smart Box One bootloaders](#smart-box-one-bootloaders)
+- [Flashing](#flashing)
+  - [Smart Box One](#smart-box-one)
+  - [Smart Box N300](#smart-box-n300)
+  - [Where the packages come from](#where-the-packages-come-from)
+- [GitHub Actions](#github-actions)
+- [Credits / References](#credits--references)
+- [License](#license)
 
 ## Supported devices
 

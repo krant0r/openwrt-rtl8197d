@@ -1,12 +1,30 @@
 # OpenWrt 25.12 для Realtek RTL8197D (Beeline Smart Box One и Smart Box N300)
 
-[![Последний релиз](https://img.shields.io/github/v/release/krant0r/openwrt-rtl8197d?label=%D1%80%D0%B5%D0%BB%D0%B8%D0%B7)](https://github.com/krant0r/openwrt-rtl8197d/releases/latest)
+[![Последний релиз](https://img.shields.io/github/v/release/krant0r/openwrt-rtl8197d?label=)](https://github.com/krant0r/openwrt-rtl8197d/releases/latest)
 
 [English version](README.en.md)
 
 В этом репозитории собраны исходники, патчи, собственные пакеты и скрипты порта OpenWrt 25.12 для роутеров на Realtek RTL8197D / RTL8197DL с процессором Lexra RLX5281.
 
 <img src="docs/images/luci-status.ru.png" alt="Главная страница LuCI на Smart Box One" width="480">
+
+## Оглавление
+
+- [Поддерживаемые устройства](#поддерживаемые-устройства)
+  - [Поиск радаров (DFS)](#поиск-радаров-dfs)
+- [Что работает](#что-работает)
+- [Пакеты и их исходники](#пакеты-и-их-исходники)
+- [Возможности](#возможности)
+- [Структура репозитория](#структура-репозитория)
+- [Сборка из исходников](#сборка-из-исходников)
+- [Загрузчики Smart Box One](#загрузчики-smart-box-one)
+- [Прошивка](#прошивка)
+  - [Smart Box One](#smart-box-one)
+  - [Smart Box N300](#smart-box-n300)
+  - [Откуда ставятся пакеты](#откуда-ставятся-пакеты)
+- [GitHub Actions](#github-actions)
+- [Использованные проекты](#использованные-проекты)
+- [Лицензия](#лицензия)
 
 ## Поддерживаемые устройства
 
