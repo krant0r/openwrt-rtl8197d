@@ -4,8 +4,6 @@
 
 ## How to connect
 
-Since version 0.0.9:
-
 | What you connect | What is in the firmware | What to install | What to set up |
 |---|---|---|---|
 | Huawei HiLink, ZTE with `cdc_ether`, RNDIS modems | everything | nothing | nothing, the interface `modem` is ready |
@@ -51,11 +49,11 @@ The driver shows the mode of the modem: `logread | grep -iE "ncm|qmi|mbim|option
 
 ## Models
 
-Reported by users to work with these drivers on plain OpenWrt:
+These work with the same drivers on plain OpenWrt:
 
 | Vendor | Models | On the Smart Box One |
 |---|---|---|
-| ZTE | MF823 | ✅ works, reported by a user |
+| ZTE | MF823 | ✅ works |
 | ZTE | MF825, MF79, MF920RU | 🧪 not tested |
 | Huawei | E3372, E8372, E5573, E8278, E5785 | 🧪 not tested |
 
@@ -65,16 +63,16 @@ E5573, E5785 and MF920RU are pocket routers with their own Wi-Fi and battery, th
 
 ✅ worked on the router. 🧪 the driver lists the model or fits it, not tested on the router.
 
-| | Chip or vendor | Modems | Driver | Packages for 0.0.8 and older |
-|---|---|---|---|---|
-| ✅ | Qualcomm MDM9215 | ZTE MF823, reported by a user | `cdc_ether` | `kmod-usb-net-cdc-ether`, `usb-modeswitch` |
-| 🧪 | HiSilicon Balong | Huawei E3372h with the HiLink firmware | `cdc_ether` | the same |
-| 🧪 | Qualcomm, QMI mode | ZTE MF820D, MF821D, MF667; Quectel EC21, EC25, EP06, EM12, RM500Q; SIMCom SIM7600; Sierra MC7304, MC7354, MC7455; Dell DW5821e | `qmi_wwan` | `luci-proto-qmi`, `usb-modeswitch` |
-| 🧪 | any, RNDIS mode | modems and phones that look like an RNDIS network card | `rndis_host` | `kmod-usb-net-rndis`, `usb-modeswitch` |
-| 🧪 | any, PPP mode | old 3G modems by ZTE, Huawei and others | `option` | `luci-proto-3g`, `usb-modeswitch` |
-| 🧪 | any, MBIM mode | LTE and 5G modules for laptops in the MBIM mode | `cdc_mbim` | `luci-proto-mbim`, `usb-modeswitch`, since 0.0.8 |
-| 🧪 | any, NCM mode | Huawei E3372s | `huawei_cdc_ncm`, `cdc_ncm` | `luci-proto-ncm`, `usb-modeswitch`, since 0.0.8 |
-| 🧪 | Apple | iPhone with Personal Hotspot | `ipheth` | `kmod-usb-net-ipheth`, `usbmuxd`, since 0.0.8 |
+| | Chip or vendor | Modems | Driver |
+|---|---|---|---|
+| ✅ | Qualcomm MDM9215 | ZTE MF823 | `cdc_ether` |
+| 🧪 | HiSilicon Balong | Huawei E3372h with the HiLink firmware | `cdc_ether` |
+| 🧪 | Qualcomm, QMI mode | ZTE MF820D, MF821D, MF667; Quectel EC21, EC25, EP06, EM12, RM500Q; SIMCom SIM7600; Sierra MC7304, MC7354, MC7455; Dell DW5821e | `qmi_wwan` |
+| 🧪 | any, RNDIS mode | modems and phones that look like an RNDIS network card | `rndis_host` |
+| 🧪 | any, PPP mode | old 3G modems by ZTE, Huawei and others | `option` |
+| 🧪 | any, MBIM mode | LTE and 5G modules for laptops in the MBIM mode | `cdc_mbim` |
+| 🧪 | any, NCM mode | Huawei E3372s | `huawei_cdc_ncm`, `cdc_ncm` |
+| 🧪 | Apple | iPhone with Personal Hotspot | `ipheth` |
 
 The `option` driver knows about 1600 variants of modems, `qmi_wwan` about 450.
 
@@ -91,11 +89,11 @@ The firmware of an E3372 can be changed, so go by the page of the modem, not by 
 
 ## iPhone
 
-The packages are available since 0.0.8. Not tested on a router. They are not in the firmware: they need OpenSSL, 1.8 MB. Take the internet for the installation by cable or Wi-Fi. An iPhone has its own driver `ipheth`, and `usbmuxd` is needed for the "Trust" step.
+Not tested on a router. The packages are not in the firmware: they need OpenSSL, 1.8 MB. Take the internet for the installation by cable or Wi-Fi. An iPhone has its own driver `ipheth`, and `usbmuxd` is needed for the "Trust" step.
 
 1. `apk update`, then `apk add kmod-usb-net-ipheth usbmuxd`.
 2. On the iPhone switch on Personal Hotspot, plug in the cable, unlock it and tap "Trust".
-3. The interface `modem` works by itself. In 0.0.8 add one: protocol "DHCP client", device `eth` with a new number, zone `wan`.
+3. The interface `modem` works by itself.
 
 If there is no network: install `libimobiledevice-utils`, unlock the iPhone and run `idevicepair pair`.
 
@@ -103,19 +101,8 @@ If there is no network: install `libimobiledevice-utils`, unlock the iPhone and 
 
 1. `logread | grep -iE "usb|cdc|rndis|ncm|ipheth"`: shows whether the router found the device and which driver took it.
 2. `ip link`: there must be a `modem0`, `wwan0`, `usb0` or a new `eth`.
-3. The device is seen only as storage: unplug the modem and plug it in again. In 0.0.8 and older check that `usb-modeswitch` is installed.
+3. The device is seen only as storage: unplug the modem and plug it in again.
 4. With a phone check that USB tethering is on and that the cable carries data, not only power.
-
-## Firmware 0.0.8 and older
-
-There is no ready interface, and the packages have to be installed. This needs internet by cable or Wi-Fi:
-
-```
-apk update
-apk add kmod-usb-net-rndis usb-modeswitch kmod-usb-net-huawei-cdc-ncm
-```
-
-Then Network → Interfaces → Add new interface: protocol "DHCP client", device `usb0` or `eth` with a new number, firewall zone `wan`. Without internet take the packages from the file `…_packages.zip` of the same release, the command is in the [release notes](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.8). Install them again after a firmware update.
 
 ## Power
 

@@ -1,5 +1,7 @@
 # OpenWrt 25.12 / Linux 6.18 Porting Plan: Beeline Smart Box N300 & One (Realtek RTL8197D/DL, Lexra RLX5281)
 
+> The first plan of the port, kept for its register and memory maps. The roadmap, the driver names and the layout below are not the current state: see the [README](../README.en.md) for it.
+
 ## 1. Target Hardware
 
 | Parameter | Beeline Smart Box (N300) | Beeline Smart Box One (AN600 / Sercomm S1010 twin) |
@@ -10,8 +12,8 @@
 | Cache / TLB | 64 KiB I-cache, 32 KiB D-cache, 32 B line, 32 TLB entries (vs RLX4181: 16 KiB / 8 KiB / 16 B line) | Same |
 | RAM | 64 MiB DDR2 (`0x00000000 - 0x03FFFFFF`) | 64 MiB DDR2 (`0x00000000 - 0x03FFFFFF`) |
 | Flash | 16 MiB SPI-NOR (Macronix) | 16 MiB SPI-NOR (Winbond) |
-| Radio 1 (2.4 GHz) | RTL8192CE (PCIe0, `10ec:8178`/`8176`, 2x2 b/g/n) | RTL8192CE (PCIe0, `10ec:8178`/`8176`, 2x2 b/g/n) |
-| Radio 2 (5 GHz) | None | RTL8192DR (PCIe1, `10ec:8193`, 2x2 a/n) |
+| Radio 1 (2.4 GHz) | RTL8192CE (PCIe0, `10ec:8178`/`8176`, 2x2 b/g/n) | RTL8192ER (2x2 b/g/n) |
+| Radio 2 (5 GHz) | None | RTL8812AR-VN (2x2 a/n, 40 MHz) |
 | Ethernet | Integrated RTL8197D 5-port 100M switch (4 LAN + 1 WAN) | Same |
 | USB | 1× USB 2.0 Host (EHCI + OHCI) — **first-class requirement for extroot** | Same |
 | UART | UART0 @ `0x18002000`, 38400 8N1 (`ttyS0,38400`) | Same |

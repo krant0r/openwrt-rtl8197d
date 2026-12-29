@@ -8,7 +8,7 @@ The package has the original program by bol-van, version 1.0.9, with its own scr
 
 ## Install
 
-Needs firmware 0.0.7 or newer. In LuCI: System → Software, update the lists, install `luci-app-zapret2`. Or over SSH:
+In LuCI: System → Software, update the lists, install `luci-app-zapret2`. Or over SSH:
 
 ```sh
 apk update

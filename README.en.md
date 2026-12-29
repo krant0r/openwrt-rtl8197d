@@ -18,14 +18,24 @@ This repository contains the sources, patches, custom packages and helper script
 - Use `HT20` or `HT40`. The link rate is up to 300 Mbit/s.
 - Do not set `VHT80`: the access point is visible but goes away when the first 802.11ac client connects.
 - Channels for an access point with the default country RU: 36–64, 132–140 and 149–165; channels 140 and 165 with 20 MHz only. Channels 36, 52, 132, 140, 149 and 165 are tested. Channels 100–128 are not allowed in Russia.
-- In countries with radar rules (most of Europe, for example) the channels which need radar detection are not offered: the driver has none. In another country choose it in the Wi-Fi settings of both radios.
+- If the router is not in Russia, choose your country in the Wi-Fi settings of both radios: the list of channels changes.
+- 802.11ac and ax phones and laptops connect in 802.11n mode.
 
 **Transmit power is not reduced for RU.** The country sets the list of channels only. The chips transmit with the power of the factory calibration, whatever the country is. The driver does not know it in dBm, so the web interface shows no power and has no setting for it. The Russian rules allow 100 mW on 2.4 GHz and 5150–5350 MHz, and 200 mW on 5650–5850 MHz.
-- 802.11ac and ax phones and laptops connect in 802.11n mode.
 
 RLX5281 does not implement the unaligned load/store instructions `lwl`, `lwr`, `swl` and `swr`, and it has no `rdhwr`. The toolchain and the kernel emulation path are built around that restriction.
 
-The base OpenWrt commit is `b5d9aadbded572a880250b823718d247c4238c0a` (OpenWrt 25.12). The kernel is Linux 6.18.68. Published images and packages are at [https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/).
+The base OpenWrt commit is `b5d9aadbded572a880250b823718d247c4238c0a` (OpenWrt 25.12). The kernel is Linux 6.18.68. Images and packages: [releases](https://github.com/krant0r/openwrt-rtl8197d/releases).
+
+### Radar detection (DFS)
+
+Weather and military radars share a part of the 5 GHz channels, 52–64 and 100–144. To keep Wi-Fi from disturbing them, many countries require the router to listen on such a channel for at least a minute first, and to move to another one when it hears a radar. This function is called DFS. It does not detect people or movement in a room, and it does not improve speed or range.
+
+**Our driver has no DFS.** What this means:
+
+- The simplest choice is channel 36–48 or 149–165, if your country allows it: no radar detection is needed there.
+- With the country RU channels 52–64 and 132–140 work, but the router does not notice a radar and does not change the channel. Do not use them near an airport or a weather station.
+- In countries that require DFS, most of Europe for example, these channels are not offered.
 
 ## What works
 
@@ -42,13 +52,13 @@ State of the builds of this fork, [release 0.0.9](https://github.com/krant0r/ope
 | ✅ | Internet over Wi-Fi (WISP) | 2.4 GHz client, returns by itself after a break | no hardware NAT over Wi-Fi |
 | ✅ | Backup internet | cable first, Wi-Fi as a backup, switches in 1–6 s |  |
 | ✅ | Access point behind another router | no NAT, the network of the main router, 94 and 97 Mbit/s | set up by hand: WAN port into `br-lan`, own DHCP off |
-| ✅ | 802.1X over a cable (`wired-8021x`) | package with a LuCI page, since 0.0.6; the router logs in to the network of a provider or an office through WAN, and a LAN port opens only after a RADIUS login; without a login or with a wrong password the port is closed, after the login 11.9 MB/s; [how to](docs/wired-8021x.en.md) | needs your own RADIUS server; the first device opens the port for everything behind it; do not protect the port you manage the router through; PEAP is tested on the router, the other methods only in containers; no bridges with VLAN filtering |
+| ✅ | 802.1X over a cable (`wired-8021x`) | package with a LuCI page; the router logs in to the network of a provider or an office through WAN, and a LAN port opens only after a RADIUS login; without a login or with a wrong password the port is closed, after the login 11.9 MB/s; [how to](docs/wired-8021x.en.md) | needs your own RADIUS server; the first device opens the port for everything behind it; do not protect the port you manage the router through; PEAP is tested on the router, the other methods only in containers; no bridges with VLAN filtering |
 | ✅ | Firewall | all ports closed from outside: IPv4, and all 65535 TCP ports over IPv6 | see hardware NAT; devices at home answer to an IPv6 ping from outside |
 | ✅ | IPv6 | DHCPv6 with a network for the clients, 87 Mbit/s both ways, CPU 54–70% | in software: the chip has no IPv6 tables |
-| ✅ | Guest network, WAN over VLAN | WAN in VLAN 20 with hardware NAT: 94 Mbit/s both ways, CPU 13%; guest VLAN: none of 3956 foreign packets got into the home network | guests do not use hardware NAT; with a separate MAC on the WAN VLAN hardware NAT must be off in 0.0.5; fixed in 0.0.6: 94 Mbit/s, CPU 12% |
-| ✅ | IPTV: `igmpproxy`, `udpxy` | packages; a test stream of 10 Mbit/s arrived without loss, CPU 33% | in 0.0.5 `igmpproxy` loses streams that forbid fragments (flag DF), fixed in 0.0.6: 7600 of 7600 packets arrived; right after `igmpproxy` starts, the first channel loses one second; `udpxy` needs a firewall rule that accepts UDP to 224.0.0.0/4; not tested with real IPTV |
+| ✅ | Guest network, WAN over VLAN | WAN in VLAN 20 with hardware NAT: 94 Mbit/s both ways, CPU 13%, a separate MAC on the VLAN works too; guest VLAN: none of 3956 foreign packets got into the home network | guests do not use hardware NAT |
+| ✅ | IPTV: `igmpproxy`, `udpxy` | packages; a test stream of 10 Mbit/s arrived without loss, CPU 33% | right after `igmpproxy` starts, the first channel loses one second; `udpxy` needs a firewall rule that accepts UDP to 224.0.0.0/4; not tested with real IPTV |
 | ✅ | SQM/QoS | packages, CAKE queue | up to about 50 Mbit/s, then the CPU is the limit; hardware NAT must be off, its traffic bypasses the queue |
-| ✅ | Upload limit in the switch (`wan-shaper`) | package with a LuCI page, since 0.0.6; works with hardware NAT: a limit of 20 Mbit/s gives 19.7, ping under load 8–9 ms instead of 8–91, CPU up to 19%; [how to](docs/wan-shaper.en.md) | upload only, the download is not limited; one queue for the whole port, no fair share between devices; ping 25–35 ms at 5 Mbit/s; not together with SQM on one port |
+| ✅ | Upload limit in the switch (`wan-shaper`) | package with a LuCI page; works with hardware NAT: a limit of 20 Mbit/s gives 19.7, ping under load 8–9 ms instead of 8–91, CPU up to 19%; [how to](docs/wan-shaper.en.md) | upload only, the download is not limited; one queue for the whole port, no fair share between devices; ping 25–35 ms at 5 Mbit/s; not together with SQM on one port |
 | ✅ | DNS over HTTPS (`https-dns-proxy`) and TLS (`stubby`) | packages | `stubby` must be set in the DNS settings after the installation; TLS takes about 2 MB (OpenSSL); `https-dns-proxy` changes the DNS settings and may conflict with Podkop |
 | ✅ | Routing by site and address (`pbr`, `dnsmasq-full`) | packages, tested by address and by site name: one site over the cable, the rest over Wi-Fi | with the internet over Wi-Fi, set its interface, for example `wwan`, instead of `wan` in the `pbr` settings; `dnsmasq-full` replaces `dnsmasq` by itself, built without DNSSEC |
 |  | **Wi-Fi** |  |  |
@@ -60,13 +70,13 @@ State of the builds of this fork, [release 0.0.9](https://github.com/krant0r/ope
 | ✅ | Mesh (802.11s) on 2.4 or 5 GHz together with access points on both bands | WPA3 (SAE); the mesh and an access point work on the same radio, all in one LAN; the peer was a computer with an Atheros card. From the mesh to a cable: 9.4 MB/s on 2.4 GHz, 5.8 MB/s on 5 GHz (the peer could only do 20 MHz). No loss with the mesh and the access point loaded at once, 9.6 and 10.0 MB/s in total | set the channel to a number, the mesh does not start with `auto`; a mesh and a connection to another Wi-Fi do not work on one radio at the same time; one access point and one mesh per radio; they share the speed; more than one peer is not tested |
 | ✅ | Wi-Fi login by user name (802.1X, WPA2 and WPA3-Enterprise) | with a FreeRADIUS server, methods PEAP and TTLS; a wrong password is refused | needs your own RADIUS server; tested on 2.4 GHz; no 192-bit mode |
 | ✅ | Recovery after a Wi-Fi failure | `wifi-recover` restarts the radio, the router only as a last resort |  |
-| 🧪 | Wi-Fi calibration repeated when the chip warms up | 2.4 and 5 GHz, since 0.0.6; tested under load on 2.4 GHz | on 5 GHz tested with a lowered threshold only; the gain in speed is not measured |
+| 🧪 | Wi-Fi calibration repeated when the chip warms up | 2.4 and 5 GHz; tested under load on 2.4 GHz | on 5 GHz tested with a lowered threshold only; the gain in speed is not measured |
 | 🧪 | Sleeping phones | frames for all clients are kept until they wake up | not tested with a real sleeping phone |
-| ❌ | Radar detection (DFS) |  | the driver has none |
+| ⬜ | Radar detection (DFS) | keeps Wi-Fi from disturbing weather and military radars on channels 52–64 and 100–144; [details](#radar-detection-dfs) | the driver has none; channels 36–48 and 149–165 work without it |
 |  | **VPN** |  |  |
 | ✅ | AmneziaWG | package, 9–10 Mbit/s for a laptop | the CPU limits the speed |
 | ✅ | Podkop | packages; VLESS with REALITY and Vision: 1.5 MB/s down, 1.3–1.5 MB/s up, CPU 50–85% | TCP only; DNS does not answer for some seconds while it starts |
-| ✅ | [zapret2](https://github.com/bol-van/zapret2) | package with a LuCI page, since 0.0.7; the original by its author, version 1.0.9; the page can search for a strategy; [how to](docs/zapret2.en.md). With a real provider a laptop behind the router opened YouTube, Instagram and X, without zapret2 they did not open. Hardware NAT stays on: 94 Mbit/s, CPU up to 12% | off by default, the strategy depends on the provider; some of the found ones do not work with every site and browser; about 40 new HTTPS connections per second instead of more than 300; IPv4 only; video and QUIC not tested |
+| ✅ | [zapret2](https://github.com/bol-van/zapret2) | package with a LuCI page; the original by its author, version 1.0.9; the page can search for a strategy; [how to](docs/zapret2.en.md). With a real provider a laptop behind the router opened YouTube, Instagram and X, without zapret2 they did not open. Hardware NAT stays on: 94 Mbit/s, CPU up to 12% | off by default, the strategy depends on the provider; some of the found ones do not work with every site and browser; about 40 new HTTPS connections per second instead of more than 300; IPv4 only; video and QUIC not tested |
 | ✅ | `wireproxy-awg` | package, SOCKS5 and HTTP proxy over AmneziaWG; 0.09 MB/s, CPU 100% | very slow and takes 5 MB, better use AmneziaWG |
 | ✅ | WireGuard | package; 2.8–3.0 MB/s down, 2.4–2.8 MB/s up, CPU 98% | reboot after installing the package |
 | ✅ | L2TP | package; 4.0 MB/s down, 5.5 MB/s up, CPU 97% | tested without encryption, IPsec not tested; reboot after installing |
@@ -76,20 +86,20 @@ State of the builds of this fork, [release 0.0.9](https://github.com/krant0r/ope
 |  | How these five VPNs were measured | one at a time, internet over the cable; without VPN on the same link: 11.9 and 12.1 MB/s, CPU 8% | about half as fast with the internet over 2.4 GHz Wi-Fi |
 |  | **USB** |  |  |
 | ✅ | USB drive | ext4, reads 18 MB/s, writes 13 MB/s |  |
-| ✅ | USB modems | as a user reported, a ZTE MF823 (Qualcomm MDM9215) works on the router; [list of modems and chips](docs/usb-modems.en.md). Since 0.0.9 the drivers are in the image, a modem with DHCP connects by itself | the other models of the list are not tested on the router |
+| ✅ | USB modems | a ZTE MF823 (Qualcomm MDM9215) works; [list of modems and chips](docs/usb-modems.en.md). The drivers are in the image, the interface `modem` is ready for modems with DHCP | the other models of the list, and the ready interface with a real modem, are not tested; an iPhone needs [two packages](docs/usb-modems.en.md#iphone) |
 | 🧪 | USB printer (`p910nd`) | package with a LuCI page | not tested with a real printer |
 | ✅ | Packages on a USB drive (extroot) | the router starts without the drive too; [how to](docs/smartbox-one.md#пакеты-и-настройки-на-флешке) (in Russian) | the drive holds the passwords of the router; `sysupgrade` with it not tested |
 |  | **System** |  |  |
 | ✅ | Web interface LuCI | Russian and English |  |
 | ✅ | Update with `sysupgrade` | keeps the settings |  |
 | ✅ | Packages with `apk` | own signed repository for every build | about 7 MB free, not enough for all packages at once, use a USB drive for that |
-| ✅ | `unzip` | in the image, since 0.0.7; an archive was downloaded and unpacked on the router | the list of files (`unzip -l`) shows names in Cyrillic as `?`, they are unpacked correctly |
+| ✅ | `unzip` | in the image; an archive was downloaded and unpacked on the router | the list of files (`unzip -l`) shows names in Cyrillic as `?`, they are unpacked correctly |
 | ✅ | Exact time (NTP) | error about 0.01 s | no clock of its own: after power-on the time is wrong until there is internet |
 | ✅ | MAC and Wi-Fi calibration | own values from the flash |  |
 | ✅ | Factory reset with the button | hold it for 10 s; the router restarts and is back after 1.5 min; the MAC addresses and the Wi-Fi calibration stay | a short press only restarts the router |
 | 🧪 | Images for the Sercomm bootloader |  | tested on a PC only |
-| ✅ | Images for the MouseBOOT v4 bootloader | [how to install (Russian)](docs/smartbox-one.md#загрузчик-mouseboot-v4) | installed on a router from the page of the bootloader, reported by a user. The update from OpenWrt was tested in an emulator of the board. |
-| 🧪 | Images for the MouseBOOT v5 bootloader | [how to install (Russian)](docs/smartbox-one.md#загрузчик-mouseboot-v5) | not tested on a router, there was no built v5 to test with. The format was checked with the code of its author, the start in an emulator of the board. About 6 MB are left for settings and packages |
+| ✅ | Images for the MouseBOOT v4 bootloader | [how to install (Russian)](docs/smartbox-one.md#загрузчик-mouseboot-v4) | the installation from the page of the bootloader is tested on a router, the update from OpenWrt only in an emulator of the board |
+| 🧪 | Images for the MouseBOOT v5 bootloader | [how to install (Russian)](docs/smartbox-one.md#загрузчик-mouseboot-v5) | not tested on a router. The format was checked with the code of its author, the start in an emulator of the board. About 6 MB are left for settings and packages |
 
 ## Packages and their sources
 
@@ -135,7 +145,7 @@ State of the builds of this fork, [release 0.0.9](https://github.com/krant0r/ope
 - Native Lexra toolchain: binutils 2.45.1, GCC 15.2.0 and musl, plus Go and Rust patches for RLX5281. Generated code is checked for `lwl`/`lwr`/`swl`/`swr`.
 - 5-port DSA switch driver (`kmod-rtl8196e-dsa`) for `lan1`–`lan4` and `wan`: hardware VLAN, FDB, MIB counters, mirroring, IGMP MDB, pause and EEE, ingress policer, storm control, and `BMCR_PDOWN` so `ip link set <port> down` powers the PHY down.
 - `kmod-rtl8196e-dsa` is built into the images and autoloaded. The same module is also published as a separate `.apk`.
-- ASIC hardware NAT. Measured forwarding is about 95–97 Mbit/s with CPU load under 3%.
+- ASIC hardware NAT. Measured: 94–95 Mbit/s both ways, CPU load 3–10%.
 - Mainline `mac80211` / `rtlwifi` support, including RTL8192EE fixes for big-endian MIPS and AP mode.
 - Optional `podkop-vlessd`: a C11 VLESS client, plus the LuCI application from the podkop packages. It is not part of the default image. Limits of this client:
   - TCP only, over TLS or REALITY. UDP to the listed addresses is rejected, not proxied.
@@ -143,7 +153,7 @@ State of the builds of this fork, [release 0.0.9](https://github.com/krant0r/ope
   - Plain UDP DNS upstream only (`dns_type` `udp`), no DoH or DoT.
   - One proxy section. Exclusion and block sections, `routing_excluded_ips`, WebSocket and gRPC are refused with a message in the log. `urltest` uses the first server.
   - The cryptography is its own code. It passes public test vectors but has had no independent audit and is not hardened against cache timing.
-- Factory images for stock Beeline firmware, for the D-Link DIR-815/AC bootloader variant of Smart Box One, and Realtek `cs6c` images for the N300. `sysupgrade` images are included for both devices.
+- Smart Box One images for the Sercomm, D-Link DIR-815/AC, MouseBOOT v4 and v5 bootloaders, Realtek `cs6c` images for the N300. `sysupgrade` images for both devices.
 
 ## Repository layout
 
@@ -156,17 +166,21 @@ scripts/
   build.sh                build the target, kmod-rtl8196e-dsa, sysupgrade and factory images
   check-imem.py           every function of the I-MEM list is in the I-MEM of the built kernel
   check-lexra.sh          scan built ELF files for lwl/lwr/swl/swr
+  check-images.py         check the finished images
+  collect-images.sh       Smart Box One files with clear names, by bootloader
+  publish-feed.sh         package repository on GitHub Pages
+  smartbox-flash.py       MAC, calibration and a full flash image on your own PC
   make-factory-images.sh  rebuild images from an already compiled tree
 target/linux/rtl8197d/    target, DTS, kernel files, image builders
 target/linux/generic/     Linux 6.18 generic backports, hacks, pending patches and config
-package/                  kmod-rtl8196e-dsa, podkop-vlessd, podkop-lexra, kernel and Wi-Fi patches
+package/                  kmod-rtl8196e-dsa, zapret2, wan-shaper, wired-8021x, wireproxy-awg, podkop, kernel and Wi-Fi patches
 toolchain/                Lexra patches for binutils, GCC 15 and musl
 feeds-overlay/packages/   Lexra patches for Go, Rust and a few packages
 patches/                  diffs against the pinned OpenWrt commit and feed commits
 configs/                  pinned commits, feeds and build configurations
-docs/                     porting plan and DSA design / test matrix
+docs/                     guides, package lists, DSA design / test matrix
 .github/workflows/build.yml  checks, Smart Box One images and packages
-public-key.pem            public key of the package repository, if present
+public-key.pem            public key of the package repository
 ```
 
 `patches/openwrt/0001-openwrt-rtl8197d-base.part*.patch` is the diff of tracked OpenWrt files against `b5d9aadb`. It includes the Linux 6.18 updates of generic kernel packaging and the removal of the old 6.12 generic patches.
@@ -176,7 +190,7 @@ public-key.pem            public key of the package repository, if present
 Host packages are the usual OpenWrt build dependencies: `build-essential`, `clang`, `flex`, `bison`, `gawk`, `gettext`, `git`, `libncurses-dev`, `libssl-dev`, `python3`, `rsync`, `unzip`, `wget`, `zlib1g-dev`, `file`, `swig`, `time`.
 
 ```sh
-git clone https://github.com/veranson-cyber/openwrt-rtl8197d.git
+git clone https://github.com/krant0r/openwrt-rtl8197d.git
 cd openwrt-rtl8197d
 scripts/setup-openwrt.sh
 scripts/prepare-toolchain.sh
@@ -204,14 +218,14 @@ OpenWrt works with three bootloaders. There is no need to change yours, but each
 | | Sercomm | D-Link DIR-815/AC | MouseBOOT v4 |
 |---|---|---|---|
 | Where it is found | factory one, with the Beeline firmware | with the D-Link firmware | with the unofficial Keenetic port |
-| OpenWrt images tested | 🧪 on a PC only | ✅ on the router | ✅ installed on a router, reported by a user |
+| OpenWrt images tested | 🧪 on a PC only | ✅ on the router | ✅ installation on a router, update in an emulator |
 | Bootloader itself | 128 KB, with the MAC and the calibration inside | 64 KB | 64 KB |
 | Separate factory recovery | **3584 KB (3.5 MB)** | none, the recovery page is in the bootloader | none, the recovery page is in the bootloader |
 | MAC, settings, reserved | 640 KB | 128 KB | 256 KB |
 | **Used in total, of 16 MB** | **4352 KB (4.25 MB)** | **192 KB (0.2 MB)** | **320 KB (0.3 MB)** |
 | **Left for OpenWrt** | **11.75 MB** | **15.8 MB** | **15.7 MB** |
 | Of that taken by firmware 0.0.9 | 7.9 MB | 7.9 MB | 7.9 MB |
-| **Free for packages and settings**, calculated | **about 4 MB** | **about 8 MB** | **about 7.9 MB** |
+| **Free for packages and settings**, calculated | **about 3.9 MB** | **about 7.9 MB** | **about 7.8 MB** |
 | Recovery in a browser | no page on a button; if the firmware is damaged, it starts the factory recovery on `192.168.1.1` by itself | `192.168.0.1`, hold Reset for 25 seconds at power on | `192.168.1.1`, hold Reset at power on |
 | Flash backup from a browser | no | no | yes, by partition |
 | Checked at start | kernel and rootfs | kernel | header only |
@@ -223,35 +237,24 @@ OpenWrt works with three bootloaders. There is no need to change yours, but each
 
 Sercomm leaves less space for OpenWrt because of the separate recovery, not because of the bootloader itself: it is a second small firmware, and the bootloader starts it when the main one is damaged. Its space must not be used. The file system takes about 0.4 MB of the free space for itself.
 
-The [update](docs/smartbox-one.md#обновить-openwrt) is the same for all. How Sercomm and MouseBOOT behave after a failure was tested in an emulator only. MouseBOOT v4 and v5 have different flash layouts, so the files differ. The releases do not contain the bootloaders.
+The [update](docs/smartbox-one.md#обновить-openwrt) is the same for all. How Sercomm and MouseBOOT behave after a failure was tested in an emulator only. MouseBOOT v5 has another flash layout and [its own file](docs/smartbox-one.md#загрузчик-mouseboot-v5), not tested on a router. The releases do not contain the bootloaders.
 
 ## Flashing
 
-Builds of this fork: [releases](https://github.com/krant0r/openwrt-rtl8197d/releases).
+### Smart Box One
 
-Published files of the original project:
+The files are in the [releases](https://github.com/krant0r/openwrt-rtl8197d/releases/latest), the steps in the [guide (Russian)](docs/smartbox-one.md): installation, recovery, MAC and calibration. The [table above](#smart-box-one-bootloaders) shows the file for your bootloader.
 
-- [Smart Box One sysupgrade](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-sysupgrade.bin)
-- [Smart Box One factory, stock Beeline](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-factory-beeline.img)
-- [Smart Box One factory, D-Link DIR-815/AC](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-factory-dir815ac.bin)
-- [Smart Box N300 sysupgrade](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-n300-squashfs-sysupgrade.bin)
-- [Smart Box N300 factory, cs6c](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-n300-squashfs-factory-cs6c.bin)
+Update from OpenWrt: System → Backup / Flash Firmware, the file `…_sysupgrade.bin` for your bootloader. The settings are kept.
 
-### From stock Beeline firmware (Smart Box One)
+### Smart Box N300
 
-Upload `factory-beeline.img` from the stock web UI firmware update page. That image is a Sercomm/Beeline web-upgrade container around the OpenWrt flash image.
+This fork publishes no N300 images. [Build them](#build-from-source) or take those of the original project, which do not have the fixes of this fork:
 
-### From D-Link DIR-815/AC firmware (Smart Box One)
+- [sysupgrade](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-n300-squashfs-sysupgrade.bin), update from OpenWrt
+- [factory, cs6c](https://cloud.remo-tex.ru/openwrt/25.12-rtl8197d/targets/rtl8197d/generic/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-n300-squashfs-factory-cs6c.bin), first installation
 
-Upload `factory-dir815ac.bin` from the DIR-815/AC web UI firmware update page.
-
-The D-Link bootloader starts only images whose header magic is `cr6b`. Check the first four bytes before flashing: an older `factory-dir815ac.bin` with `cs6c` is accepted and written by the web UI, but does not boot.
-
-Use the same `factory-dir815ac.bin` for later `sysupgrade` runs on this variant. `sysupgrade.bin` is for the Sercomm bootloader.
-
-Recovery: set the PC to `192.168.0.2/24`, hold Reset while powering on for about 15 seconds (at least 8), then open `http://192.168.0.1` and upload the image on the "Emergency Web Server" page. Releasing Reset after 4-7 seconds erases the D-Link configuration instead.
-
-### Realtek bootloader recovery (cs6c)
+Installation and recovery with the Realtek bootloader:
 
 1. Connect the PC to a LAN port and set a static address `192.168.1.2/24`.
 2. Hold Reset while powering the router on, about 5–10 seconds, until the Realtek TFTP recovery answers on `192.168.1.6`.
@@ -263,17 +266,11 @@ binary
 put openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-n300-squashfs-factory-cs6c.bin
 ```
 
-Only for the N300. Do not flash a `cs6c` image to the Smart Box One: it is written from 0x10000, over the calibration data and settings of the D-Link layout or over the Sercomm bootloader.
-
 4. Wait for the flash write and reboot. The default LAN address is `192.168.1.1`.
 
-### sysupgrade from OpenWrt
+**Do not flash a `cs6c` image to the Smart Box One:** it is written from 0x10000, over the calibration data and settings of the D-Link layout or over the Sercomm bootloader.
 
-```sh
-sysupgrade -n /tmp/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_smartbox-one-squashfs-sysupgrade.bin
-```
-
-Drop `-n` to keep the current configuration. Use the N300 sysupgrade image on N300.
+### Where the packages come from
 
 Images built by `.github/workflows/build.yml` install packages from GitHub Pages of the same fork, `https://<owner>.github.io/<repository>/<commit>/`. Every build has its own directory (`scripts/publish-feed.sh`), and its indexes are signed with the key in the `APK_PRIVATE_KEY` secret, whose public part is `public-key.pem`.
 
@@ -284,7 +281,7 @@ Images built by `.github/workflows/build.yml` install packages from GitHub Pages
 | Job | When | What |
 |---|---|---|
 | `check` | every push to `main`, every pull request | `bash -n`, shellcheck, repository layout, secret scan |
-| `build` | a push to `main` that changes more than the documentation, or the "Run workflow" button | Smart Box One images for all three bootloaders and the packages, `scripts/check-lexra.sh` |
+| `build` | a push to `main` that changes more than the documentation, or the "Run workflow" button | Smart Box One images for all bootloaders and the packages, `scripts/check-lexra.sh` |
 | `publish` | after a good build | packages on GitHub Pages |
 
 N300 images are not built there, use `scripts/build.sh`. Dependabot (`.github/dependabot.yml`) checks the versions of the actions once a week.
