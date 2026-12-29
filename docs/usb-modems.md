@@ -1,0 +1,28 @@
+# USB modems
+
+[Русский](usb-modems.ru.md)
+
+✅ worked on the router. 🧪 the driver lists the model or fits it, not tested on the router.
+
+| | Chip or vendor | Modems | Driver | Packages |
+|---|---|---|---|---|
+| ✅ | Qualcomm MDM9215 | ZTE MF823, reported by a user, version 0.0.3 | `cdc_ether` | `kmod-usb-net-cdc-ether`, `usb-modeswitch` |
+| 🧪 | HiSilicon Balong | Huawei E3372h with the HiLink firmware | `cdc_ether` | the same |
+| 🧪 | Qualcomm, QMI mode | ZTE MF820D, MF821D, MF667; Quectel EC21, EC25, EP06, EM12, RM500Q; SIMCom SIM7600; Sierra MC7304, MC7354, MC7455; Dell DW5821e | `qmi_wwan` | `luci-proto-qmi`, `usb-modeswitch` |
+| 🧪 | any, RNDIS mode | modems and phones that look like an RNDIS network card | `rndis_host` | `kmod-usb-net-rndis`, `usb-modeswitch` |
+| 🧪 | any, PPP mode | old 3G modems by ZTE, Huawei and others | `option` | `luci-proto-3g`, `usb-modeswitch` |
+| ⬜ | MBIM and NCM modes, also Huawei E3372s | | the drivers are there | the programs that connect (`umbim`, `comgt-ncm`) are not in the build |
+
+The `option` driver knows about 1600 variants of modems, `qmi_wwan` about 450.
+
+## A modem with `cdc_ether` or RNDIS
+
+Such a modem connects by itself and gives out an address like a small router.
+
+1. Install the packages: `apk update`, then `apk add kmod-usb-net-cdc-ether usb-modeswitch`, for RNDIS `kmod-usb-net-rndis` instead of the first one.
+2. Plug in the modem, wait a minute.
+3. Network → Interfaces → Add new interface: protocol "DHCP client", device `usb0` or `eth` with a new number, firewall zone `wan`.
+
+If the address of the modem is `192.168.1.1`, change the address of the router: the networks must differ.
+
+A modem takes much current. If it disappears under load, connect it through a USB hub with its own power supply.
