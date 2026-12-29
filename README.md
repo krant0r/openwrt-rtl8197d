@@ -122,6 +122,8 @@ The main things built together with the firmware. "Package" means that it is ins
 | `uqmi` | USB modems | package | [github.com/openwrt/uqmi](https://github.com/openwrt/uqmi) |
 | `umbim` | USB modems in the MBIM mode | package | [github.com/openwrt/umbim](https://github.com/openwrt/umbim) |
 | `comgt-ncm` | USB modems in the NCM mode | package | [github.com/openwrt/openwrt](https://github.com/openwrt/openwrt/tree/main/package/network/utils/comgt) |
+| `usbmuxd` | iPhone as a USB modem | package | [github.com/libimobiledevice/usbmuxd](https://github.com/libimobiledevice/usbmuxd) |
+| `libimobiledevice-utils` | pairing with an iPhone | package | [github.com/libimobiledevice/libimobiledevice](https://github.com/libimobiledevice/libimobiledevice) |
 | `p910nd` | USB printer | package | [sourceforge.net/projects/p910nd](https://sourceforge.net/projects/p910nd/) |
 | `curl` | downloads, needed by zapret2 | package | [github.com/curl/curl](https://github.com/curl/curl) |
 | `wan-shaper`, `wired-8021x` | upload limit, 802.1X over a cable | package | this repository: [wan-shaper](package/wan-shaper), [wired-8021x](package/network/services/wired-8021x) |
