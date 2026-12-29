@@ -130,6 +130,11 @@ CONFIG_PACKAGE_wired-8021x=m
 CONFIG_PACKAGE_luci-app-wired-8021x=m
 CONFIG_PACKAGE_luci-i18n-wired-8021x-ru=m
 
+# As packages: zapret2 by its author, it does nothing until it is enabled in /opt/zapret2/config.
+CONFIG_PACKAGE_zapret2=m
+CONFIG_PACKAGE_kmod-nft-queue=m
+CONFIG_PACKAGE_curl=m
+
 # A page that is missing in memory costs unpacking of a whole block, so with 64 MiB
 # of RAM smaller blocks make the boot faster. The image grows by a few percent.
 CONFIG_TARGET_SQUASHFS_BLOCK_SIZE=64

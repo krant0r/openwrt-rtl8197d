@@ -1,0 +1,33 @@
+# Hardware NAT takes a connection away right after the TCP handshake, before nfqws2 has seen
+# the first data packet. Mark the first packets of the connections that nfqws2 looks at. fw4
+# does not offload a marked packet, and offloads the connection as soon as the marks end.
+# With FLOWOFFLOAD=software or hardware zapret2 has its own flow table and does not need this.
+
+HOLD_MARK=0x08000000
+
+hold_offload()
+{
+	# $1 - tcp,udp
+	# $2 - ports
+	# $3 - number of packets, or 'keepalive' for all
+
+	local first
+	[ -n "$2" -a -n "$3" -a "$3" != 0 ] || return
+	first="$(nft_first_packets $3)"
+	nft_add_rule forward_hook oifname @wanif $1 dport "{$2}" $first meta mark set meta mark or $HOLD_MARK
+	nft_add_rule forward_hook iifname @wanif $1 sport "{$2}" $first meta mark set meta mark or $HOLD_MARK
+}
+
+zapret_custom_firewall_nft()
+{
+	# stop logic is not required
+
+	[ "$NFQWS2_ENABLE" = 1 ] || return
+	case "$FLOWOFFLOAD" in
+		software|hardware) return ;;
+	esac
+	hold_offload tcp "$NFQWS2_PORTS_TCP" "$NFQWS2_TCP_PKT_OUT"
+	hold_offload tcp "$NFQWS2_PORTS_TCP_KEEPALIVE" keepalive
+	hold_offload udp "$NFQWS2_PORTS_UDP" "$NFQWS2_UDP_PKT_OUT"
+	hold_offload udp "$NFQWS2_PORTS_UDP_KEEPALIVE" keepalive
+}
