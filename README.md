@@ -85,6 +85,7 @@ State of the builds of this fork, [release 0.0.6](https://github.com/krant0r/ope
 | ✅ | MAC and Wi-Fi calibration | own values from the flash |  |
 | ✅ | Factory reset with the button | hold it for 10 s; the router restarts and is back after 1.5 min; the MAC addresses and the Wi-Fi calibration stay | a short press only restarts the router |
 | 🧪 | Images for the Sercomm bootloader |  | tested on a PC only |
+| 🧪 | Images for the MouseBOOT v4 bootloader | [how to install (Russian)](docs/smartbox-one.ru.md#загрузчик-mouseboot-v4) | tested in an emulator of the board only. The kernel is split in two parts |
 
 ## Features
 
