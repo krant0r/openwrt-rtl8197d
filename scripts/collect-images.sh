@@ -26,8 +26,8 @@ cp "$dlink" "$out/dlink/smartbox-one_${rev}_dlink_sysupgrade.bin"
 head -c -20 "$dlink" > "$out/dlink/smartbox-one_${rev}_dlink_emergency.bin"
 cp "$sercomm" "$out/sercomm/smartbox-one_${rev}_sercomm_sysupgrade.bin"
 cp "$beeline" "$out/sercomm/smartbox-one_${rev}_sercomm_beeline-web.img"
-# For the update page of MouseBOOT, partition 3, and for sysupgrade
-cp "$mouseboot" "$out/mouseboot/smartbox-one_${rev}_mouseboot_sysupgrade.bin"
+# For the update page of MouseBOOT v4 (not v5: other layout), partition 3, and for sysupgrade
+cp "$mouseboot" "$out/mouseboot/smartbox-one_${rev}_mouseboot-v4_sysupgrade.bin"
 
 for dir in dlink sercomm mouseboot; do
 	cp "$src"/*.manifest "$out/$dir/"

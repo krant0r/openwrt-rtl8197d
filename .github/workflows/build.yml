@@ -277,10 +277,10 @@ jobs:
           path: out/sercomm
           retention-days: 90
 
-      - name: Upload images for the MouseBOOT bootloader
+      - name: Upload images for the MouseBOOT v4 bootloader
         uses: actions/upload-artifact@v7
         with:
-          name: smartbox-one-mouseboot
+          name: smartbox-one-mouseboot-v4
           path: out/mouseboot
           retention-days: 90
 

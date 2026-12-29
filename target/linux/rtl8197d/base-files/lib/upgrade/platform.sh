@@ -111,7 +111,7 @@ platform_check_image() {
 		# MouseBOOT layout. MBF1 is the image, MBP1 the same with a header for the page of MouseBOOT
 		if [ -n "$(find_mtd_index u-state)" ]; then
 			[ "$magic" != "4d424631" ] && {
-				echo "Invalid image magic '$magic' for $board with MouseBOOT (expected MBF1 = 4d424631, file *_mouseboot_sysupgrade.bin)."
+				echo "Invalid image magic '$magic' for $board with MouseBOOT v4 (expected MBF1 = 4d424631, file *_mouseboot-v4_sysupgrade.bin)."
 				return 1
 			}
 			check_mouseboot_image "$1"

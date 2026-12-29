@@ -11,9 +11,9 @@
 | 🧪 | Qualcomm, режим QMI | ZTE MF820D, MF821D, MF667; Quectel EC21, EC25, EP06, EM12, RM500Q; SIMCom SIM7600; Sierra MC7304, MC7354, MC7455; Dell DW5821e | `qmi_wwan` | `luci-proto-qmi`, `usb-modeswitch` |
 | 🧪 | любые, режим RNDIS | модемы и телефоны, которые видны как сетевая карта RNDIS | `rndis_host` | `kmod-usb-net-rndis`, `usb-modeswitch` |
 | 🧪 | любые, режим PPP | старые 3G-модемы ZTE, Huawei и других | `option` | `luci-proto-3g`, `usb-modeswitch` |
-| 🧪 | любые, режим MBIM | модули LTE и 5G для ноутбуков в режиме MBIM | `cdc_mbim` | `luci-proto-mbim`, `usb-modeswitch`, есть после 0.0.7 |
-| 🧪 | любые, режим NCM | Huawei E3372s | `huawei_cdc_ncm`, `cdc_ncm` | `luci-proto-ncm`, `usb-modeswitch`, есть после 0.0.7 |
-| 🧪 | Apple | iPhone в режиме модема | `ipheth` | `kmod-usb-net-ipheth`, `usbmuxd`, есть после 0.0.7 |
+| 🧪 | любые, режим MBIM | модули LTE и 5G для ноутбуков в режиме MBIM | `cdc_mbim` | `luci-proto-mbim`, `usb-modeswitch`, с версии 0.0.8 |
+| 🧪 | любые, режим NCM | Huawei E3372s | `huawei_cdc_ncm`, `cdc_ncm` | `luci-proto-ncm`, `usb-modeswitch`, с версии 0.0.8 |
+| 🧪 | Apple | iPhone в режиме модема | `ipheth` | `kmod-usb-net-ipheth`, `usbmuxd`, с версии 0.0.8 |
 
 Всего драйвер `option` знает около 1600 вариантов модемов, `qmi_wwan` около 450.
 
@@ -35,7 +35,7 @@ apk add kmod-usb-net-rndis usb-modeswitch kmod-usb-net-huawei-cdc-ncm
 Что важно знать:
 
 - **В прошивку эти пакеты не входят,** их надо поставить. Нужен интернет через кабель или Wi-Fi.
-- **Без интернета:** пакеты лежат в файле `…_packages.zip` того же релиза, команда для установки есть в [описании релиза](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.7). Подходят только пакеты своей версии прошивки.
+- **Без интернета:** пакеты лежат в файле `…_packages.zip` того же релиза, команда для установки есть в [описании релиза](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.8). Подходят только пакеты своей версии прошивки.
 - **После обновления прошивки** поставить пакеты заново. Настройки интерфейса сохраняются.
 
 ## Huawei: HiLink или NCM
@@ -45,7 +45,7 @@ apk add kmod-usb-net-rndis usb-modeswitch kmod-usb-net-huawei-cdc-ncm
 | Как узнать | у модема есть своя страница, обычно `http://192.168.8.1` | своей страницы нет |
 | Пример | E3372h | E3372s |
 | Кто устанавливает соединение | сам модем | роутер |
-| Что поставить | готового набора хватает | ещё `luci-proto-ncm`, вместе с ним ставится `comgt-ncm`. Есть после 0.0.7 |
+| Что поставить | готового набора хватает | ещё `luci-proto-ncm`, вместе с ним ставится `comgt-ncm`. С версии 0.0.8 |
 | Протокол интерфейса | «DHCP-клиент» | «NCM», указать APN оператора |
 
 На модемах E3372 прошивку можно сменить, поэтому смотреть надо на страницу модема, а не на название.
@@ -64,7 +64,7 @@ apk add kmod-usb-net-rndis usb-modeswitch kmod-usb-net-huawei-cdc-ncm
 
 ## iPhone
 
-Пакеты есть после 0.0.7. На роутере не проверено. Готовый набор выше для iPhone не подходит: у него свой драйвер `ipheth`, а `usbmuxd` нужен для подтверждения «Доверять».
+Пакеты есть с версии 0.0.8. На роутере не проверено. Готовый набор выше для iPhone не подходит: у него свой драйвер `ipheth`, а `usbmuxd` нужен для подтверждения «Доверять».
 
 1. `apk update`, затем `apk add kmod-usb-net-ipheth usbmuxd`.
 2. На iPhone включить «Режим модема», подключить его кабелем, разблокировать и нажать «Доверять».

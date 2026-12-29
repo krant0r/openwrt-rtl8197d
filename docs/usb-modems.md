@@ -11,9 +11,9 @@
 | 🧪 | Qualcomm, QMI mode | ZTE MF820D, MF821D, MF667; Quectel EC21, EC25, EP06, EM12, RM500Q; SIMCom SIM7600; Sierra MC7304, MC7354, MC7455; Dell DW5821e | `qmi_wwan` | `luci-proto-qmi`, `usb-modeswitch` |
 | 🧪 | any, RNDIS mode | modems and phones that look like an RNDIS network card | `rndis_host` | `kmod-usb-net-rndis`, `usb-modeswitch` |
 | 🧪 | any, PPP mode | old 3G modems by ZTE, Huawei and others | `option` | `luci-proto-3g`, `usb-modeswitch` |
-| 🧪 | any, MBIM mode | LTE and 5G modules for laptops in the MBIM mode | `cdc_mbim` | `luci-proto-mbim`, `usb-modeswitch`, after 0.0.7 |
-| 🧪 | any, NCM mode | Huawei E3372s | `huawei_cdc_ncm`, `cdc_ncm` | `luci-proto-ncm`, `usb-modeswitch`, after 0.0.7 |
-| 🧪 | Apple | iPhone with Personal Hotspot | `ipheth` | `kmod-usb-net-ipheth`, `usbmuxd`, after 0.0.7 |
+| 🧪 | any, MBIM mode | LTE and 5G modules for laptops in the MBIM mode | `cdc_mbim` | `luci-proto-mbim`, `usb-modeswitch`, since 0.0.8 |
+| 🧪 | any, NCM mode | Huawei E3372s | `huawei_cdc_ncm`, `cdc_ncm` | `luci-proto-ncm`, `usb-modeswitch`, since 0.0.8 |
+| 🧪 | Apple | iPhone with Personal Hotspot | `ipheth` | `kmod-usb-net-ipheth`, `usbmuxd`, since 0.0.8 |
 
 The `option` driver knows about 1600 variants of modems, `qmi_wwan` about 450.
 
@@ -35,7 +35,7 @@ apk add kmod-usb-net-rndis usb-modeswitch kmod-usb-net-huawei-cdc-ncm
 Good to know:
 
 - **These packages are not in the firmware,** they have to be installed. This needs internet by cable or Wi-Fi.
-- **Without internet:** the packages are in the file `…_packages.zip` of the same release, the command is in the [release notes](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.7). Only packages of the same firmware version fit.
+- **Without internet:** the packages are in the file `…_packages.zip` of the same release, the command is in the [release notes](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.8). Only packages of the same firmware version fit.
 - **After a firmware update** install the packages again. The settings of the interface are kept.
 
 ## Huawei: HiLink or NCM
@@ -45,7 +45,7 @@ Good to know:
 | How to tell | the modem has its own page, usually `http://192.168.8.1` | no page of its own |
 | Example | E3372h | E3372s |
 | Who makes the connection | the modem | the router |
-| What to install | the ready set is enough | also `luci-proto-ncm`, `comgt-ncm` comes with it. Available after 0.0.7 |
+| What to install | the ready set is enough | also `luci-proto-ncm`, `comgt-ncm` comes with it. Since 0.0.8 |
 | Protocol of the interface | "DHCP client" | "NCM", enter the APN of the operator |
 
 The firmware of an E3372 can be changed, so go by the page of the modem, not by its name.
@@ -64,7 +64,7 @@ If the address of the modem is `192.168.1.1`, change the address of the router: 
 
 ## iPhone
 
-The packages are available after 0.0.7. Not tested on a router. The ready set above does not fit an iPhone: it has its own driver `ipheth`, and `usbmuxd` is needed for the "Trust" step.
+The packages are available since 0.0.8. Not tested on a router. The ready set above does not fit an iPhone: it has its own driver `ipheth`, and `usbmuxd` is needed for the "Trust" step.
 
 1. `apk update`, then `apk add kmod-usb-net-ipheth usbmuxd`.
 2. On the iPhone switch on Personal Hotspot, plug in the cable, unlock it and tap "Trust".
