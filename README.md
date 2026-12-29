@@ -155,6 +155,27 @@ Factory formats are produced by `target/linux/rtl8197d/image/Makefile` and the P
 
 After a build, `scripts/check-lexra.sh` disassembles kernel modules and shared libraries and fails if `lwl`, `lwr`, `swl` or `swr` is present.
 
+## Smart Box One bootloaders
+
+OpenWrt works with three bootloaders. There is no need to change yours, but each one has its own files: **an image for another bootloader does not start**. [How to find out which one you have](docs/smartbox-one.ru.md#какой-загрузчик-стоит) (all guides linked here are in Russian).
+
+| | Sercomm | D-Link DIR-815/AC | MouseBOOT v4 |
+|---|---|---|---|
+| Where it is found | factory one, with the Beeline firmware | with the D-Link firmware | with the unofficial Keenetic port |
+| OpenWrt images tested | 🧪 on a PC only | ✅ on the router | 🧪 in an emulator of the board only |
+| Space for OpenWrt | 11.75 MB | 15.8 MB | 15.7 MB |
+| Of that for settings and packages, 0.0.6, calculated | about 4 MB | about 8 MB | 8 MB |
+| Recovery in a browser | no page on a button; if the firmware is damaged, it starts the factory recovery on `192.168.1.1` by itself | `192.168.0.1`, hold Reset for 25 seconds at power on | `192.168.1.1`, hold Reset at power on |
+| Flash backup from a browser | no | no | yes, by partition |
+| Checked at start | kernel and rootfs | kernel | header only |
+| Damage found after the start | already checked by the bootloader | `fwcheck` checks the kernel and the rootfs and writes to the log | `fwcheck` checks the kernel and the rootfs and writes to the log |
+| MAC and Wi-Fi calibration | taken automatically | write them to the `MAC` partition yourself | `MAC` partition, as with D-Link |
+| First installation | `…_sercomm_beeline-web.img` | `…_dlink_emergency.bin`, from the D-Link web interface `…_dlink_sysupgrade.bin` | `…_mouseboot_p3.mbp` |
+| Update from OpenWrt | `…_sercomm_sysupgrade.bin` | `…_dlink_sysupgrade.bin` | `…_mouseboot_sysupgrade.bin` |
+| Guide | [install](docs/smartbox-one.ru.md#заводской-загрузчик-sercomm) | [install](docs/smartbox-one.ru.md#загрузчик-d-link-аварийная-страница) | [install](docs/smartbox-one.ru.md#загрузчик-mouseboot-v4) |
+
+The [update](docs/smartbox-one.ru.md#обновить-openwrt) is the same for all. How Sercomm and MouseBOOT behave after a failure was tested in an emulator only. The releases do not contain the bootloaders.
+
 ## Flashing
 
 Builds of this fork: [releases](https://github.com/krant0r/openwrt-rtl8197d/releases).
