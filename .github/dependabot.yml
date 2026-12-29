@@ -1,0 +1,15 @@
+# Checks the versions of the actions in .github/workflows once a week, all updates in one pull request.
+# Dependabot does not know the OpenWrt package makefiles, their versions are updated by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ['*']
