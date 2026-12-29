@@ -76,7 +76,7 @@
 |  | Как измерены эти пять VPN | по очереди, включён только один, интернет по кабелю; без VPN там же: 11,9 и 12,1 МБ/с, процессор 8% | через интернет по Wi-Fi 2,4 ГГц примерно вдвое медленнее |
 |  | **USB** |  |  |
 | ✅ | USB-накопитель | ext4, чтение 18 МБ/с, запись 13 МБ/с |  |
-| ✅ | USB-модемы | со слов пользователя, ZTE MF823 (Qualcomm MDM9215) работает на роутере; [список модемов и чипов](docs/usb-modems.ru.md) | остальные модели из списка на роутере не проверены |
+| ✅ | USB-модемы | со слов пользователя, ZTE MF823 (Qualcomm MDM9215) работает на роутере; [список модемов и чипов](docs/usb-modems.ru.md). После 0.0.8 драйверы в прошивке, модем с DHCP подключается сам | остальные модели из списка на роутере не проверены |
 | 🧪 | USB-принтер (`p910nd`) | пакет со страницей в LuCI | с настоящим принтером не проверен |
 | ✅ | Пакеты на USB-накопителе (extroot) | без флешки роутер тоже загружается; [инструкция](docs/smartbox-one.ru.md#пакеты-и-настройки-на-флешке) | на флешке лежат пароли роутера; `sysupgrade` с флешкой не проверен |
 |  | **Система** |  |  |
@@ -119,10 +119,10 @@
 | `igmpproxy` | IPTV | пакет | [github.com/pali/igmpproxy](https://github.com/pali/igmpproxy) |
 | `udpxy` | IPTV | пакет | [github.com/pcherenkov/udpxy](https://github.com/pcherenkov/udpxy) |
 | `sqm-scripts` | SQM/QoS | пакет | [github.com/tohojo/sqm-scripts](https://github.com/tohojo/sqm-scripts) |
-| `usb-modeswitch` | USB-модемы | пакет | [www.draisberghof.de/usb_modeswitch](https://www.draisberghof.de/usb_modeswitch/) |
-| `uqmi` | USB-модемы | пакет | [github.com/openwrt/uqmi](https://github.com/openwrt/uqmi) |
-| `umbim` | USB-модемы в режиме MBIM | пакет | [github.com/openwrt/umbim](https://github.com/openwrt/umbim) |
-| `comgt-ncm` | USB-модемы в режиме NCM | пакет | [github.com/openwrt/openwrt](https://github.com/openwrt/openwrt/tree/main/package/network/utils/comgt) |
+| `usb-modeswitch` | USB-модемы | в прошивке | [www.draisberghof.de/usb_modeswitch](https://www.draisberghof.de/usb_modeswitch/) |
+| `uqmi` | USB-модемы | в прошивке | [github.com/openwrt/uqmi](https://github.com/openwrt/uqmi) |
+| `umbim` | USB-модемы в режиме MBIM | в прошивке | [github.com/openwrt/umbim](https://github.com/openwrt/umbim) |
+| `comgt-ncm` | USB-модемы в режиме NCM | в прошивке | [github.com/openwrt/openwrt](https://github.com/openwrt/openwrt/tree/main/package/network/utils/comgt) |
 | `usbmuxd` | iPhone как USB-модем | пакет | [github.com/libimobiledevice/usbmuxd](https://github.com/libimobiledevice/usbmuxd) |
 | `libimobiledevice-utils` | сопряжение с iPhone | пакет | [github.com/libimobiledevice/libimobiledevice](https://github.com/libimobiledevice/libimobiledevice) |
 | `p910nd` | USB-принтер | пакет | [sourceforge.net/projects/p910nd](https://sourceforge.net/projects/p910nd/) |

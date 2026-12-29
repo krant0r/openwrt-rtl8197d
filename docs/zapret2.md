@@ -44,9 +44,17 @@ The search checks HTTPS with TLS 1.2. For HTTP, TLS 1.3 and QUIC run `/opt/zapre
 | all sites | the simplest one, but it can break sites that worked before |
 | only the sites of the list | changes connections to these sites and their subdomains only. **An empty list means all sites** |
 | the list, and add blocked sites automatically | adds a site after some failed connections |
-| only the IP addresses of `zapret-ip.txt` | the scripts of the author in `/opt/zapret2/ipset` make this list |
+| only the IP addresses of `zapret-ip.txt` | other sites go directly. **With an empty list zapret2 does nothing**, see below |
 
 The exceptions are not used with "all sites".
+
+For the last mode put your addresses and networks, one per line, into `/opt/zapret2/ipset/zapret-ip-user.txt` and load them:
+
+```sh
+/opt/zapret2/ipset/create_ipset.sh
+```
+
+A plain restart of zapret2 does not read a changed list. After a reboot of the router the list is loaded by itself. A firmware update keeps `zapret-ip-user.txt`, but not `zapret-ip.txt`, which the scripts of the author make.
 
 ## Hardware NAT
 

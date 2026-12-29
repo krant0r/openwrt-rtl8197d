@@ -76,7 +76,7 @@ State of the builds of this fork, [release 0.0.8](https://github.com/krant0r/ope
 |  | How these five VPNs were measured | one at a time, internet over the cable; without VPN on the same link: 11.9 and 12.1 MB/s, CPU 8% | about half as fast with the internet over 2.4 GHz Wi-Fi |
 |  | **USB** |  |  |
 | ✅ | USB drive | ext4, reads 18 MB/s, writes 13 MB/s |  |
-| ✅ | USB modems | as a user reported, a ZTE MF823 (Qualcomm MDM9215) works on the router; [list of modems and chips](docs/usb-modems.md) | the other models of the list are not tested on the router |
+| ✅ | USB modems | as a user reported, a ZTE MF823 (Qualcomm MDM9215) works on the router; [list of modems and chips](docs/usb-modems.md). After 0.0.8 the drivers are in the image, a modem with DHCP connects by itself | the other models of the list are not tested on the router |
 | 🧪 | USB printer (`p910nd`) | package with a LuCI page | not tested with a real printer |
 | ✅ | Packages on a USB drive (extroot) | the router starts without the drive too; [how to](docs/smartbox-one.ru.md#пакеты-и-настройки-на-флешке) (in Russian) | the drive holds the passwords of the router; `sysupgrade` with it not tested |
 |  | **System** |  |  |
@@ -119,10 +119,10 @@ The main things built together with the firmware. "Package" means that it is ins
 | `igmpproxy` | IPTV | package | [github.com/pali/igmpproxy](https://github.com/pali/igmpproxy) |
 | `udpxy` | IPTV | package | [github.com/pcherenkov/udpxy](https://github.com/pcherenkov/udpxy) |
 | `sqm-scripts` | SQM/QoS | package | [github.com/tohojo/sqm-scripts](https://github.com/tohojo/sqm-scripts) |
-| `usb-modeswitch` | USB modems | package | [www.draisberghof.de/usb_modeswitch](https://www.draisberghof.de/usb_modeswitch/) |
-| `uqmi` | USB modems | package | [github.com/openwrt/uqmi](https://github.com/openwrt/uqmi) |
-| `umbim` | USB modems in the MBIM mode | package | [github.com/openwrt/umbim](https://github.com/openwrt/umbim) |
-| `comgt-ncm` | USB modems in the NCM mode | package | [github.com/openwrt/openwrt](https://github.com/openwrt/openwrt/tree/main/package/network/utils/comgt) |
+| `usb-modeswitch` | USB modems | in the image | [www.draisberghof.de/usb_modeswitch](https://www.draisberghof.de/usb_modeswitch/) |
+| `uqmi` | USB modems | in the image | [github.com/openwrt/uqmi](https://github.com/openwrt/uqmi) |
+| `umbim` | USB modems in the MBIM mode | in the image | [github.com/openwrt/umbim](https://github.com/openwrt/umbim) |
+| `comgt-ncm` | USB modems in the NCM mode | in the image | [github.com/openwrt/openwrt](https://github.com/openwrt/openwrt/tree/main/package/network/utils/comgt) |
 | `usbmuxd` | iPhone as a USB modem | package | [github.com/libimobiledevice/usbmuxd](https://github.com/libimobiledevice/usbmuxd) |
 | `libimobiledevice-utils` | pairing with an iPhone | package | [github.com/libimobiledevice/libimobiledevice](https://github.com/libimobiledevice/libimobiledevice) |
 | `p910nd` | USB printer | package | [sourceforge.net/projects/p910nd](https://sourceforge.net/projects/p910nd/) |

@@ -17,36 +17,45 @@
 
 The `option` driver knows about 1600 variants of modems, `qmi_wwan` about 450.
 
-## Ready set
+## What the firmware already has
 
-If the type of the modem is not known, install all of it. It fits most ZTE, Huawei and Android phones with USB tethering:
+After 0.0.8 the drivers and programs for all modes of the table, except the iPhone, are in the firmware. Nothing has to be installed.
+
+There is also a ready interface `modem`: DHCP, firewall zone `wan`. It fits Huawei HiLink, ZTE with `cdc_ether`, RNDIS modems and Android phones:
+
+1. Plug in the modem, wait a minute. With a phone plug in the cable first, then switch on USB tethering.
+2. Network → Interfaces: `modem` gets an address and the internet works.
+
+Without a modem LuCI says that the device of this interface is not present. This is normal.
+
+A modem without a page of its own (NCM, QMI, MBIM, PPP) needs the APN of the operator, so its interface is added by hand, see below.
+
+- **Cable and modem together:** the cable is first, `modem` has the metric 40. The router moves to the modem when WAN loses its address or its cable. If the provider just has no internet, it does not switch.
+- **A second modem** stays `usb0` or `eth` with a number, add an interface for it.
+- **Your own interface for `usb0` or `eth` with a number** works after an update as before: the router does not rename such a device.
+
+## Firmware 0.0.8 and older
+
+There is no ready interface, and the packages have to be installed. This needs internet by cable or Wi-Fi:
 
 ```
 apk update
 apk add kmod-usb-net-rndis usb-modeswitch kmod-usb-net-huawei-cdc-ncm
 ```
 
-| Package | What for |
-|---|---|
-| `kmod-usb-net-rndis` | an Android phone with USB tethering and RNDIS modems. `kmod-usb-net-cdc-ether` comes with it, ZTE MF823 and Huawei HiLink use that one |
-| `usb-modeswitch` | many modems first look like a USB stick or a CD with drivers. It switches them to the modem mode |
-| `kmod-usb-net-huawei-cdc-ncm` | driver for a Huawei in the NCM mode. Without `luci-proto-ncm` there is no connection, see below |
+Then Network → Interfaces → Add new interface: protocol "DHCP client", device `usb0` or `eth` with a new number, firewall zone `wan`. Without internet take the packages from the file `…_packages.zip` of the same release, the command is in the [release notes](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.8). Install them again after a firmware update.
 
-Models this set is used for on plain OpenWrt, reported by a user:
+## Models
+
+Reported by users to work with these drivers on plain OpenWrt:
 
 | Vendor | Models | On the Smart Box One |
 |---|---|---|
 | ZTE | MF823 | ✅ works, reported by a user |
 | ZTE | MF825, MF79, MF920RU | 🧪 not tested |
-| Huawei | E3372, E5573, E8278, E5785 | 🧪 not tested |
+| Huawei | E3372, E8372, E5573, E8278, E5785 | 🧪 not tested |
 
-E5573, E5785 and MF920RU are pocket routers with their own Wi-Fi and battery, they are connected with a USB cable. One model can have different firmware, so the driver may differ: the set installs all of the usual ones.
-
-Good to know:
-
-- **These packages are not in the firmware,** they have to be installed. This needs internet by cable or Wi-Fi.
-- **Without internet:** the packages are in the file `…_packages.zip` of the same release, the command is in the [release notes](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.8). Only packages of the same firmware version fit.
-- **After a firmware update** install the packages again. The settings of the interface are kept.
+E5573, E5785 and MF920RU are pocket routers with their own Wi-Fi and battery, they are connected with a USB cable. One model can have different firmware, so the driver may differ.
 
 ## Huawei: HiLink or NCM
 
@@ -55,38 +64,27 @@ Good to know:
 | How to tell | the modem has its own page, usually `http://192.168.8.1` | no page of its own |
 | Example | E3372h | E3372s |
 | Who makes the connection | the modem | the router |
-| What to install | the ready set is enough | also `luci-proto-ncm`, `comgt-ncm` comes with it. Since 0.0.8 |
-| Protocol of the interface | "DHCP client" | "NCM", enter the APN of the operator |
+| Interface | the ready `modem` | add one: protocol "NCM", device `/dev/cdc-wdm0` or `/dev/ttyUSB0`, APN of the operator, zone `wan` |
 
 The firmware of an E3372 can be changed, so go by the page of the modem, not by its name.
-
-## A modem with `cdc_ether` or RNDIS
-
-Such a modem connects by itself and gives out an address like a small router.
-
-1. Install the packages: `apk update`, then `apk add kmod-usb-net-cdc-ether usb-modeswitch`, for RNDIS `kmod-usb-net-rndis` instead of the first one.
-2. Plug in the modem, wait a minute.
-3. Network → Interfaces → Add new interface: protocol "DHCP client", device `usb0` or `eth` with a new number, firewall zone `wan`.
-
-On an Android phone plug in the cable first, then switch on USB tethering.
 
 If the address of the modem is `192.168.1.1`, change the address of the router: the networks must differ.
 
 ## iPhone
 
-The packages are available since 0.0.8. Not tested on a router. The ready set above does not fit an iPhone: it has its own driver `ipheth`, and `usbmuxd` is needed for the "Trust" step.
+The packages are available since 0.0.8. Not tested on a router. They are not in the firmware: they need OpenSSL, 1.8 MB. An iPhone has its own driver `ipheth`, and `usbmuxd` is needed for the "Trust" step.
 
 1. `apk update`, then `apk add kmod-usb-net-ipheth usbmuxd`.
 2. On the iPhone switch on Personal Hotspot, plug in the cable, unlock it and tap "Trust".
-3. Add an interface as in step 3 above: protocol "DHCP client", device `eth` with a new number, zone `wan`.
+3. The interface `modem` works by itself. In 0.0.8 add one: protocol "DHCP client", device `eth` with a new number, zone `wan`.
 
 If there is no network: install `libimobiledevice-utils`, unlock the iPhone and run `idevicepair pair`.
 
 ## The modem does not appear
 
 1. `logread | grep -iE "usb|cdc|rndis|ncm|ipheth"`: shows whether the router found the device and which driver took it.
-2. `ip link`: there must be a `usb0`, `wwan0` or a new `eth`.
-3. The device is seen only as storage: check that `usb-modeswitch` is installed, unplug the modem and plug it in again.
+2. `ip link`: there must be a `modem0`, `wwan0`, `usb0` or a new `eth`.
+3. The device is seen only as storage: unplug the modem and plug it in again. In 0.0.8 and older check that `usb-modeswitch` is installed.
 4. With a phone check that USB tethering is on and that the cable carries data, not only power.
 
 ## Power

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Interface for a USB modem that gives out addresses, see /etc/hotplug.d/net/20-usb-modem.
+# The metric keeps the cable first.
+uci -q get network.modem >/dev/null && exit 0
+
+i=0
+while name="$(uci -q get "firewall.@zone[$i].name")"; do
+	[ "$name" = wan ] && break
+	i=$((i + 1))
+done
+[ "$name" = wan ] || exit 0
+
+uci -q batch <<EOF
+set network.modem=interface
+set network.modem.proto=dhcp
+set network.modem.device=modem0
+set network.modem.metric=40
+add_list firewall.@zone[$i].network=modem
+commit network
+commit firewall
+EOF
+exit 0
