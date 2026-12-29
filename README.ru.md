@@ -211,7 +211,7 @@ OpenWrt работает с тремя загрузчиками. Менять з
 | Что проверяет при запуске | ядро и файлы | ядро | только заголовок |
 | Повреждение после загрузки | загрузчик уже проверил | `fwcheck` проверяет ядро и файлы, пишет в журнал | `fwcheck` проверяет ядро и файлы, пишет в журнал |
 | MAC и калибровка Wi-Fi | берутся сами | записать самому в раздел `MAC` | раздел `MAC`, как с D-Link |
-| Первая установка | `…_sercomm_beeline-web.img` | `…_dlink_emergency.bin`, из веб-интерфейса D-Link `…_dlink_sysupgrade.bin` | `…_mouseboot_p3.mbp` |
+| Первая установка | `…_sercomm_beeline-web.img` | `…_dlink_emergency.bin`, из веб-интерфейса D-Link `…_dlink_sysupgrade.bin` | `…_mouseboot_sysupgrade.bin` |
 | Обновление из OpenWrt | `…_sercomm_sysupgrade.bin` | `…_dlink_sysupgrade.bin` | `…_mouseboot_sysupgrade.bin` |
 | Инструкция | [установка](docs/smartbox-one.ru.md#заводской-загрузчик-sercomm) | [установка](docs/smartbox-one.ru.md#загрузчик-d-link-аварийная-страница) | [установка](docs/smartbox-one.ru.md#загрузчик-mouseboot-v4) |
 

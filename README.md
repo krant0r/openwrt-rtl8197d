@@ -211,7 +211,7 @@ OpenWrt works with three bootloaders. There is no need to change yours, but each
 | Checked at start | kernel and rootfs | kernel | header only |
 | Damage found after the start | already checked by the bootloader | `fwcheck` checks the kernel and the rootfs and writes to the log | `fwcheck` checks the kernel and the rootfs and writes to the log |
 | MAC and Wi-Fi calibration | taken automatically | write them to the `MAC` partition yourself | `MAC` partition, as with D-Link |
-| First installation | `…_sercomm_beeline-web.img` | `…_dlink_emergency.bin`, from the D-Link web interface `…_dlink_sysupgrade.bin` | `…_mouseboot_p3.mbp` |
+| First installation | `…_sercomm_beeline-web.img` | `…_dlink_emergency.bin`, from the D-Link web interface `…_dlink_sysupgrade.bin` | `…_mouseboot_sysupgrade.bin` |
 | Update from OpenWrt | `…_sercomm_sysupgrade.bin` | `…_dlink_sysupgrade.bin` | `…_mouseboot_sysupgrade.bin` |
 | Guide | [install](docs/smartbox-one.ru.md#заводской-загрузчик-sercomm) | [install](docs/smartbox-one.ru.md#загрузчик-d-link-аварийная-страница) | [install](docs/smartbox-one.ru.md#загрузчик-mouseboot-v4) |
 
