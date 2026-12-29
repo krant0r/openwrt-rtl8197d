@@ -95,6 +95,27 @@ def check_mouseboot(name, data, page_name, page):
     print(f"OK {name}: MBF1, {len(data)} bytes")
 
 
+def check_mouseboot_v5(name, data):
+    """The same checks as in mboot.c of MouseBOOT v5."""
+    kernel, klen, kcrc, rootfs, rlen, rcrc = struct.unpack_from(">6I", data, 8)
+    if data[:8] != b"MBF1\0\1\0\0" or data[0x20:0x28] != b"S1010\0\0\0" or any(data[0x30:0x3C]) or \
+            struct.unpack_from(">I", data, 0x3C)[0] != zlib.crc32(data[:0x3C]) or len(data) > 0xF50000:
+        fail(f"{name}: bad MBF1 header")
+    if rootfs != 0x170000 or kernel < rootfs + rlen or kernel + klen > len(data):
+        fail(f"{name}: bad place of the kernel or the rootfs")
+    if kcrc != zlib.crc32(data[kernel : kernel + klen]) or rcrc != zlib.crc32(data[rootfs : rootfs + rlen]):
+        fail(f"{name}: bad CRC32 of the kernel or the rootfs")
+    if data[kernel : kernel + 16] != struct.pack(">4sIII", b"cr6b", 0x80600000, 0x30000, klen - 16) or klen % 2 or klen > 0xA00000:
+        fail(f"{name}: bad cr6b header")
+    if data[rootfs : rootfs + 4] != b"hsqs" or struct.unpack_from("<Q", data, rootfs + 40)[0] > rlen:
+        fail(f"{name}: bad rootfs")
+    if (kernel + klen) % 0x10000 == 0 or len(data) % 0x10000 != 4 or data[-4:] != b"\xde\xad\xc0\xde":
+        fail(f"{name}: no end marker, or sysupgrade of v4 would accept it")
+    if any(struct.pack(">I", 0xA5A50000 + i) in data for i in range(1, 6)):
+        fail(f"{name}: addresses in the device tree are not filled in")
+    print(f"OK {name}: MBF1 for v5, {len(data)} bytes")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(f"Usage: {sys.argv[0]} <images-dir>")
@@ -102,6 +123,7 @@ def main():
     check_dlink(*one(directory, "factory-dir815ac.bin"))
     check_sercomm(*one(directory, "sysupgrade.bin"))
     check_mouseboot(*one(directory, "sysupgrade-mouseboot.bin"), *one(directory, "factory-mouseboot.mbp"))
+    check_mouseboot_v5(*one(directory, "sysupgrade-mouseboot-v5.bin"))
     name, data = one(directory, "factory-beeline.img")
     if data[:7] != b"sErCoMm" or sum(data) & 0xFF:
         fail(f"{name}: bad Beeline container")

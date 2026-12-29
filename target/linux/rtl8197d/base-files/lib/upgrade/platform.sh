@@ -84,11 +84,15 @@ check_sercomm_image() { # <file>
 
 # Header of mkmouseboot.py: offset, length and CRC32 of the kernel and of the rootfs
 check_mouseboot_image() { # <file>
-	local size=$(wc -c < "$1") field off len
+	local size=$(wc -c < "$1") field off len part
 
+	# v4 and v5 of MouseBOOT want the rootfs at different places. The partition
+	# "kernel" ends there.
+	part="$(sed -n 's/^mtd[0-9]*: \([0-9a-f]*\) .* "kernel"$/\1/p' /proc/mtd)"
+	[ "$(be32 "$1" 20)" -eq $((0x$part)) ] || { bad_image "it is for another version of MouseBOOT"; return 1; }
 	check_image_size "$size" || return 1
-	# End marker of the image: sysupgrade puts the saved configuration there
-	[ "$size" -eq $(($(be32 "$1" 8) + $(be32 "$1" 12) + 4)) ] &&
+	# The length of the kernel, on whole 64 KiB, and the end marker of the image: sysupgrade puts the saved configuration there
+	[ "$size" -eq $(((($(be32 "$1" 8) + $(be32 "$1" 12) + 65535) & ~65535) + 4)) ] &&
 	[ "$(tail -c 4 "$1" | hexdump -v -e '1/1 "%02x"')" = deadc0de ] || { bad_image "the file is cut short"; return 1; }
 	for field in "8 12 16" "20 24 28"; do
 		set -- "$1" $field
@@ -111,7 +115,7 @@ platform_check_image() {
 		# MouseBOOT layout. MBF1 is the image, MBP1 the same with a header for the page of MouseBOOT
 		if [ -n "$(find_mtd_index u-state)" ]; then
 			[ "$magic" != "4d424631" ] && {
-				echo "Invalid image magic '$magic' for $board with MouseBOOT v4 (expected MBF1 = 4d424631, file *_mouseboot-v4_sysupgrade.bin)."
+				echo "Invalid image magic '$magic' for $board with MouseBOOT (expected MBF1 = 4d424631, file *_mouseboot-v4_sysupgrade.bin or *_mouseboot-v5_sysupgrade.bin)."
 				return 1
 			}
 			check_mouseboot_image "$1"

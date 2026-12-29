@@ -260,6 +260,7 @@ jobs:
           cp "$RUNNER_TEMP/build.diffconfig" out/dlink/
           cp "$RUNNER_TEMP/build.diffconfig" out/sercomm/
           cp "$RUNNER_TEMP/build.diffconfig" out/mouseboot/
+          cp "$RUNNER_TEMP/build.diffconfig" out/mouseboot-v5/
           bash scripts/extra-packages.sh "$OPENWRT_DIR" out/packages
           df -h "$GITHUB_WORKSPACE"
 
@@ -282,6 +283,13 @@ jobs:
         with:
           name: smartbox-one-mouseboot-v4
           path: out/mouseboot
+          retention-days: 90
+
+      - name: Upload images for the MouseBOOT v5 bootloader
+        uses: actions/upload-artifact@v7
+        with:
+          name: smartbox-one-mouseboot-v5
+          path: out/mouseboot-v5
           retention-days: 90
 
       - name: Upload packages that are not in the image

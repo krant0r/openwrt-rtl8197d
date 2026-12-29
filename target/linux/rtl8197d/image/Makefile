@@ -40,9 +40,9 @@ define Build/dir815ac-factory
 	rm -f $@.dtb $@.vmlinuz $@.kernel
 endef
 
-# <sys|mbp>: the image for sysupgrade or for the update page of MouseBOOT
+# <sys|mbp> <v4|v5>: the image for sysupgrade or with the MBP1 header, version of MouseBOOT
 define Build/mouseboot
-	$(call Image/BuildDTB,$(DEVICE_DTS_DIR)/rtl8197d-beeline-smartbox-one-mouseboot.dts,$@.dtb)
+	$(call Image/BuildDTB,$(DEVICE_DTS_DIR)/rtl8197d-beeline-smartbox-one-mouseboot$(if $(filter v5,$(word 2,$(1))),-v5).dts,$@.dtb)
 	$(TARGET_CROSS)objcopy -O binary -R .reginfo -R .note -R .comment -R .mdebug -S $(KDIR)/vmlinuz $@.vmlinuz
 	cat $@.vmlinuz $@.dtb > $@.kernel
 	$(TARGET_CROSS)gcc -mno-abicalls -fno-pic -nostdlib -Wl,-Ttext=0x80600000 -Wl,--build-id=none \
@@ -50,8 +50,8 @@ define Build/mouseboot
 	$(TARGET_CROSS)objcopy -O binary -j .text $@.elf $@.stub
 	python3 $(CURDIR)/mkmouseboot.py $@.kernel \
 		$$($(TARGET_CROSS)readelf -h $(KDIR)/vmlinuz | awk '/Entry point/{print $$NF}') \
-		$@.stub $(IMAGE_ROOTFS) $@.sys $@.mbp
-	mv $@.$(1) $@
+		$@.stub $(IMAGE_ROOTFS) $@.sys $@.mbp $(word 2,$(1))
+	mv $@.$(word 1,$(1)) $@
 	rm -f $@.dtb $@.vmlinuz $@.kernel $@.elf $@.stub $@.sys $@.mbp
 endef
 
@@ -80,12 +80,13 @@ define Device/beeline_smartbox-one
   DEVICE_DTS := rtl8197d-beeline-smartbox-one
   DEVICE_DTS_DIR := ../files-6.18/arch/mips/boot/dts/realtek
   DEVICE_PACKAGES := kmod-gpio-button-hotplug kmod-rtl8192ee kmod-rtl8821ae kmod-usb-storage kmod-fs-vfat kmod-nls-cp437 kmod-nls-iso8859-1 kmod-nls-utf8 block-mount usbutils wpad-mesh-mbedtls
-  IMAGES := factory-beeline.img factory-dir815ac.bin factory-mouseboot.mbp sysupgrade.bin sysupgrade-mouseboot.bin
+  IMAGES := factory-beeline.img factory-dir815ac.bin factory-mouseboot.mbp sysupgrade.bin sysupgrade-mouseboot.bin sysupgrade-mouseboot-v5.bin
   IMAGE/factory-beeline.img := beeline-factory
   IMAGE/factory-dir815ac.bin := dir815ac-factory
-  IMAGE/factory-mouseboot.mbp := mouseboot mbp
+  IMAGE/factory-mouseboot.mbp := mouseboot mbp v4
   IMAGE/sysupgrade.bin := sercomm-mtd4
-  IMAGE/sysupgrade-mouseboot.bin := mouseboot sys
+  IMAGE/sysupgrade-mouseboot.bin := mouseboot sys v4
+  IMAGE/sysupgrade-mouseboot-v5.bin := mouseboot sys v5
 endef
 TARGET_DEVICES += beeline_smartbox-one
 

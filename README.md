@@ -88,7 +88,8 @@ State of the builds of this fork, [release 0.0.8](https://github.com/krant0r/ope
 | ✅ | MAC and Wi-Fi calibration | own values from the flash |  |
 | ✅ | Factory reset with the button | hold it for 10 s; the router restarts and is back after 1.5 min; the MAC addresses and the Wi-Fi calibration stay | a short press only restarts the router |
 | 🧪 | Images for the Sercomm bootloader |  | tested on a PC only |
-| ✅ | Images for the MouseBOOT v4 bootloader | [how to install (Russian)](docs/smartbox-one.ru.md#загрузчик-mouseboot-v4) | installed on a router from the page of the bootloader, reported by a user. The update from OpenWrt was tested in an emulator of the board. They do not fit MouseBOOT v5, its layout is different |
+| ✅ | Images for the MouseBOOT v4 bootloader | [how to install (Russian)](docs/smartbox-one.ru.md#загрузчик-mouseboot-v4) | installed on a router from the page of the bootloader, reported by a user. The update from OpenWrt was tested in an emulator of the board. |
+| 🧪 | Images for the MouseBOOT v5 bootloader | [how to install (Russian)](docs/smartbox-one.ru.md#загрузчик-mouseboot-v5) | not tested on a router, there was no built v5 to test with. The format was checked with the code of its author, the start in an emulator of the board. About 6 MB are left for settings and packages |
 
 ## Packages and their sources
 
@@ -222,7 +223,7 @@ OpenWrt works with three bootloaders. There is no need to change yours, but each
 
 Sercomm leaves less space for OpenWrt because of the separate recovery, not because of the bootloader itself: it is a second small firmware, and the bootloader starts it when the main one is damaged. Its space must not be used. The file system takes about 0.4 MB of the free space for itself.
 
-The [update](docs/smartbox-one.ru.md#обновить-openwrt) is the same for all. How Sercomm and MouseBOOT behave after a failure was tested in an emulator only. The releases do not contain the bootloaders.
+The [update](docs/smartbox-one.ru.md#обновить-openwrt) is the same for all. How Sercomm and MouseBOOT behave after a failure was tested in an emulator only. MouseBOOT v4 and v5 have different flash layouts, so the files differ. The releases do not contain the bootloaders.
 
 ## Flashing
 
