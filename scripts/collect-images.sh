@@ -7,7 +7,10 @@ src=$1 out=$2 rev=$3
 
 pick() { # <suffix>: the only image with this ending
 	local files=("$src"/*smartbox-one-squashfs-"$1")
-	[ "${#files[@]}" -eq 1 ] && [ -f "${files[0]}" ] || { echo "no single image *$1" >&2; return 1; }
+	if [ "${#files[@]}" -ne 1 ] || [ ! -f "${files[0]}" ]; then
+		echo "no single image *$1" >&2
+		return 1
+	fi
 	echo "${files[0]}"
 }
 

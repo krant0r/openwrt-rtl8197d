@@ -1,4 +1,4 @@
-# Added to configs/smartbox-images.config by .github/workflows/build-images.yml.
+# Added to configs/smartbox-images.config by .github/workflows/build.yml.
 # That config marks everything outside the base system as =m (samba, python,
 # tailscale, Rust and Go tools...), which does not fit into a hosted runner.
 # The workflow drops those lines and builds this list instead.
