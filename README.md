@@ -66,6 +66,7 @@ State of the builds of this fork, [release 0.0.6](https://github.com/krant0r/ope
 |  | **VPN** |  |  |
 | ✅ | AmneziaWG | package, 9–10 Mbit/s for a laptop | the CPU limits the speed |
 | ✅ | Podkop | packages; VLESS with REALITY and Vision: 1.5 MB/s down, 1.3–1.5 MB/s up, CPU 50–85% | TCP only; DNS does not answer for some seconds while it starts |
+| 🧪 | [zapret2](https://github.com/bol-van/zapret2) | package, after 0.0.6; the original by its author, version 1.0.9; hardware NAT stays on: only the first packets of a connection go through the CPU | built, not tested on the router yet; off by default, set up in `/opt/zapret2/config`, no LuCI page; the strategy depends on the provider |
 | ✅ | `wireproxy-awg` | package, SOCKS5 and HTTP proxy over AmneziaWG; 0.09 MB/s, CPU 100% | very slow and takes 5 MB, better use AmneziaWG |
 | ✅ | WireGuard | package; 2.8–3.0 MB/s down, 2.4–2.8 MB/s up, CPU 98% | reboot after installing the package |
 | ✅ | L2TP | package; 4.0 MB/s down, 5.5 MB/s up, CPU 97% | tested without encryption, IPsec not tested; reboot after installing |
@@ -81,11 +82,46 @@ State of the builds of this fork, [release 0.0.6](https://github.com/krant0r/ope
 | ✅ | Web interface LuCI | Russian and English |  |
 | ✅ | Update with `sysupgrade` | keeps the settings |  |
 | ✅ | Packages with `apk` | own signed repository for every build | about 7 MB free, not enough for all packages at once, use a USB drive for that |
+| 🧪 | `unzip` | in the image, after 0.0.6 | not tested on the router yet |
 | ✅ | Exact time (NTP) | error about 0.01 s | no clock of its own: after power-on the time is wrong until there is internet |
 | ✅ | MAC and Wi-Fi calibration | own values from the flash |  |
 | ✅ | Factory reset with the button | hold it for 10 s; the router restarts and is back after 1.5 min; the MAC addresses and the Wi-Fi calibration stay | a short press only restarts the router |
 | 🧪 | Images for the Sercomm bootloader |  | tested on a PC only |
 | 🧪 | Images for the MouseBOOT v4 bootloader | [how to install (Russian)](docs/smartbox-one.ru.md#загрузчик-mouseboot-v4) | tested in an emulator of the board only. The kernel is split in two parts |
+
+## Packages and their sources
+
+The main things built together with the firmware. "Package" means that it is installed with `apk` or LuCI. Exact versions: [build list](configs/github-build.packages) and [OpenWrt feeds](configs/feeds.buildinfo).
+
+| Package | Purpose | Where | Sources |
+|---|---|---|---|
+| `luci` | web interface | in the image | [github.com/openwrt/luci](https://github.com/openwrt/luci) |
+| `wpad` (hostapd, wpa_supplicant) | Wi-Fi and 802.1X | in the image | [w1.fi/cgit/hostap](https://w1.fi/cgit/hostap/) |
+| `dnsmasq`, `dnsmasq-full` | DNS and DHCP | `dnsmasq` in the image, `dnsmasq-full` as a package | [thekelleys.org.uk/dnsmasq](https://thekelleys.org.uk/dnsmasq/) |
+| `firewall4` | firewall | in the image | [github.com/openwrt/firewall4](https://github.com/openwrt/firewall4) |
+| `ppp` | PPPoE, PPTP, L2TP | in the image | [github.com/ppp-project/ppp](https://github.com/ppp-project/ppp) |
+| `unzip` | unpacks ZIP | in the image | [infozip.sourceforge.net/UnZip.html](https://infozip.sourceforge.net/UnZip.html) |
+| `zapret2` | DPI bypass | package | [github.com/bol-van/zapret2](https://github.com/bol-van/zapret2) |
+| `podkop` | routing by lists through a proxy | package | [github.com/itdoginfo/podkop](https://github.com/itdoginfo/podkop) |
+| `kmod-amneziawg` | AmneziaWG kernel module | package | [github.com/amnezia-vpn/amneziawg-linux-kernel-module](https://github.com/amnezia-vpn/amneziawg-linux-kernel-module) |
+| `amneziawg-tools` | AmneziaWG tools | package | [github.com/amnezia-vpn/amneziawg-tools](https://github.com/amnezia-vpn/amneziawg-tools) |
+| `luci-proto-amneziawg` | AmneziaWG page in LuCI | package | [github.com/karen07/amneziawg-openwrt-package](https://github.com/karen07/amneziawg-openwrt-package) |
+| `wireproxy-awg` | proxy over AmneziaWG | package | [github.com/artem-russkikh/wireproxy-awg](https://github.com/artem-russkikh/wireproxy-awg) |
+| `wireguard-tools` | WireGuard | package | [github.com/WireGuard/wireguard-tools](https://github.com/WireGuard/wireguard-tools) |
+| `openvpn-mbedtls` | OpenVPN | package | [github.com/OpenVPN/openvpn](https://github.com/OpenVPN/openvpn) |
+| `xl2tpd` | L2TP | package | [github.com/xelerance/xl2tpd](https://github.com/xelerance/xl2tpd) |
+| `sstp-client` | SSTP | package | [gitlab.com/sstp-project/sstp-client](https://gitlab.com/sstp-project/sstp-client) |
+| `https-dns-proxy` | DNS over HTTPS | package | [github.com/aarond10/https_dns_proxy](https://github.com/aarond10/https_dns_proxy) |
+| `stubby`, `getdns` | DNS over TLS | package | [github.com/getdnsapi/stubby](https://github.com/getdnsapi/stubby) |
+| `pbr` | routing by site and address | package | [github.com/mossdef-org/pbr](https://github.com/mossdef-org/pbr) |
+| `igmpproxy` | IPTV | package | [github.com/pali/igmpproxy](https://github.com/pali/igmpproxy) |
+| `udpxy` | IPTV | package | [github.com/pcherenkov/udpxy](https://github.com/pcherenkov/udpxy) |
+| `sqm-scripts` | SQM/QoS | package | [github.com/tohojo/sqm-scripts](https://github.com/tohojo/sqm-scripts) |
+| `usb-modeswitch` | USB modems | package | [www.draisberghof.de/usb_modeswitch](https://www.draisberghof.de/usb_modeswitch/) |
+| `uqmi` | USB modems | package | [github.com/openwrt/uqmi](https://github.com/openwrt/uqmi) |
+| `p910nd` | USB printer | package | [sourceforge.net/projects/p910nd](https://sourceforge.net/projects/p910nd/) |
+| `curl` | downloads, needed by zapret2 | package | [github.com/curl/curl](https://github.com/curl/curl) |
+| `wan-shaper`, `wired-8021x` | upload limit, 802.1X over a cable | package | this repository: [wan-shaper](package/wan-shaper), [wired-8021x](package/network/services/wired-8021x) |
 
 ## Features
 

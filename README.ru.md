@@ -66,6 +66,7 @@
 |  | **VPN** |  |  |
 | ✅ | AmneziaWG | пакет, 9–10 Мбит/с для ноутбука | скорость ограничивает процессор |
 | ✅ | Podkop | пакеты; VLESS с REALITY и Vision: приём 1,5, отдача 1,3–1,5 МБ/с, процессор 50–85% | только TCP; при запуске DNS не отвечает несколько секунд |
+| 🧪 | [zapret2](https://github.com/bol-van/zapret2) | пакет, есть после 0.0.6; оригинал автора, версия 1.0.9; аппаратный NAT остаётся включён: через процессор идут только первые пакеты соединения | собран, на роутере ещё не проверен; по умолчанию выключен, настройка в файле `/opt/zapret2/config`, страницы в LuCI нет; стратегию надо подбирать под провайдера |
 | ✅ | `wireproxy-awg` | пакет, прокси SOCKS5 и HTTP через AmneziaWG; 0,09 МБ/с, процессор 100% | очень медленно и занимает 5 МБ, лучше AmneziaWG |
 | ✅ | WireGuard | пакет; приём 2,8–3,0, отдача 2,4–2,8 МБ/с, процессор 98% | после установки пакета нужна перезагрузка |
 | ✅ | L2TP | пакет; приём 4,0, отдача 5,5 МБ/с, процессор 97% | проверен без шифрования, IPsec не проверялся; после установки нужна перезагрузка |
@@ -81,11 +82,46 @@
 | ✅ | Веб-интерфейс LuCI | русский и английский |  |
 | ✅ | Обновление через `sysupgrade` | настройки сохраняются |  |
 | ✅ | Пакеты через `apk` | свой подписанный репозиторий для каждой сборки | свободно около 7 МБ, все пакеты сразу не поместятся, для этого нужна флешка |
+| 🧪 | `unzip` | в прошивке, есть после 0.0.6 | на роутере ещё не проверен |
 | ✅ | Точное время (NTP) | ошибка около 0,01 с | своих часов нет: после включения время неверное, пока нет интернета |
 | ✅ | MAC и калибровка Wi-Fi | свои значения из флеша |  |
 | ✅ | Сброс настроек кнопкой | держать 10 с; роутер сам перезагружается, через 1,5 мин снова доступен; MAC и калибровка Wi-Fi сохраняются | короткое нажатие только перезагружает роутер |
 | 🧪 | Образы для загрузчика Sercomm |  | проверены только на ПК |
 | 🧪 | Образы для загрузчика MouseBOOT v4 | [установка](docs/smartbox-one.ru.md#загрузчик-mouseboot-v4) | проверены только в эмуляторе платы. Ядро разделено на две части |
+
+## Пакеты и их исходники
+
+Главное из того, что собирается вместе с прошивкой. «Пакет» значит, что его надо поставить через `apk` или LuCI. Точные версии: [список сборки](configs/github-build.packages) и [фиды OpenWrt](configs/feeds.buildinfo).
+
+| Пакет | Для чего | Где | Исходники |
+|---|---|---|---|
+| `luci` | веб-интерфейс | в прошивке | [github.com/openwrt/luci](https://github.com/openwrt/luci) |
+| `wpad` (hostapd, wpa_supplicant) | Wi-Fi и 802.1X | в прошивке | [w1.fi/cgit/hostap](https://w1.fi/cgit/hostap/) |
+| `dnsmasq`, `dnsmasq-full` | DNS и DHCP | `dnsmasq` в прошивке, `dnsmasq-full` пакет | [thekelleys.org.uk/dnsmasq](https://thekelleys.org.uk/dnsmasq/) |
+| `firewall4` | firewall | в прошивке | [github.com/openwrt/firewall4](https://github.com/openwrt/firewall4) |
+| `ppp` | PPPoE, PPTP, L2TP | в прошивке | [github.com/ppp-project/ppp](https://github.com/ppp-project/ppp) |
+| `unzip` | распаковка ZIP | в прошивке | [infozip.sourceforge.net/UnZip.html](https://infozip.sourceforge.net/UnZip.html) |
+| `zapret2` | обход DPI | пакет | [github.com/bol-van/zapret2](https://github.com/bol-van/zapret2) |
+| `podkop` | маршрут по спискам через прокси | пакет | [github.com/itdoginfo/podkop](https://github.com/itdoginfo/podkop) |
+| `kmod-amneziawg` | модуль ядра AmneziaWG | пакет | [github.com/amnezia-vpn/amneziawg-linux-kernel-module](https://github.com/amnezia-vpn/amneziawg-linux-kernel-module) |
+| `amneziawg-tools` | настройка AmneziaWG | пакет | [github.com/amnezia-vpn/amneziawg-tools](https://github.com/amnezia-vpn/amneziawg-tools) |
+| `luci-proto-amneziawg` | страница AmneziaWG в LuCI | пакет | [github.com/karen07/amneziawg-openwrt-package](https://github.com/karen07/amneziawg-openwrt-package) |
+| `wireproxy-awg` | прокси через AmneziaWG | пакет | [github.com/artem-russkikh/wireproxy-awg](https://github.com/artem-russkikh/wireproxy-awg) |
+| `wireguard-tools` | WireGuard | пакет | [github.com/WireGuard/wireguard-tools](https://github.com/WireGuard/wireguard-tools) |
+| `openvpn-mbedtls` | OpenVPN | пакет | [github.com/OpenVPN/openvpn](https://github.com/OpenVPN/openvpn) |
+| `xl2tpd` | L2TP | пакет | [github.com/xelerance/xl2tpd](https://github.com/xelerance/xl2tpd) |
+| `sstp-client` | SSTP | пакет | [gitlab.com/sstp-project/sstp-client](https://gitlab.com/sstp-project/sstp-client) |
+| `https-dns-proxy` | DNS через HTTPS | пакет | [github.com/aarond10/https_dns_proxy](https://github.com/aarond10/https_dns_proxy) |
+| `stubby`, `getdns` | DNS через TLS | пакет | [github.com/getdnsapi/stubby](https://github.com/getdnsapi/stubby) |
+| `pbr` | маршрут по сайтам и адресам | пакет | [github.com/mossdef-org/pbr](https://github.com/mossdef-org/pbr) |
+| `igmpproxy` | IPTV | пакет | [github.com/pali/igmpproxy](https://github.com/pali/igmpproxy) |
+| `udpxy` | IPTV | пакет | [github.com/pcherenkov/udpxy](https://github.com/pcherenkov/udpxy) |
+| `sqm-scripts` | SQM/QoS | пакет | [github.com/tohojo/sqm-scripts](https://github.com/tohojo/sqm-scripts) |
+| `usb-modeswitch` | USB-модемы | пакет | [www.draisberghof.de/usb_modeswitch](https://www.draisberghof.de/usb_modeswitch/) |
+| `uqmi` | USB-модемы | пакет | [github.com/openwrt/uqmi](https://github.com/openwrt/uqmi) |
+| `p910nd` | USB-принтер | пакет | [sourceforge.net/projects/p910nd](https://sourceforge.net/projects/p910nd/) |
+| `curl` | загрузка файлов, нужен zapret2 | пакет | [github.com/curl/curl](https://github.com/curl/curl) |
+| `wan-shaper`, `wired-8021x` | ограничение отдачи, 802.1X по кабелю | пакет | этот репозиторий: [wan-shaper](package/wan-shaper), [wired-8021x](package/network/services/wired-8021x) |
 
 ## Возможности
 
