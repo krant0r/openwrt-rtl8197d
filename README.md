@@ -66,7 +66,7 @@ State of the builds of this fork, [release 0.0.6](https://github.com/krant0r/ope
 |  | **VPN** |  |  |
 | ✅ | AmneziaWG | package, 9–10 Mbit/s for a laptop | the CPU limits the speed |
 | ✅ | Podkop | packages; VLESS with REALITY and Vision: 1.5 MB/s down, 1.3–1.5 MB/s up, CPU 50–85% | TCP only; DNS does not answer for some seconds while it starts |
-| 🧪 | [zapret2](https://github.com/bol-van/zapret2) | package with a LuCI page, after 0.0.6; the original by its author, version 1.0.9; the page can search for a strategy; hardware NAT stays on: only the first packets of a connection go through the CPU | built, not tested on the router yet; off by default, the strategy depends on the provider |
+| 🧪 | [zapret2](https://github.com/bol-van/zapret2) | package with a LuCI page, after 0.0.6; the original by its author, version 1.0.9; the page can search for a strategy; [how to](docs/zapret2.md); hardware NAT stays on: only the first packets of a connection go through the CPU | built, not tested on the router yet; off by default, the strategy depends on the provider |
 | ✅ | `wireproxy-awg` | package, SOCKS5 and HTTP proxy over AmneziaWG; 0.09 MB/s, CPU 100% | very slow and takes 5 MB, better use AmneziaWG |
 | ✅ | WireGuard | package; 2.8–3.0 MB/s down, 2.4–2.8 MB/s up, CPU 98% | reboot after installing the package |
 | ✅ | L2TP | package; 4.0 MB/s down, 5.5 MB/s up, CPU 97% | tested without encryption, IPsec not tested; reboot after installing |

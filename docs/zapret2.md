@@ -1,0 +1,66 @@
+# zapret2
+
+[Русский](zapret2.ru.md)
+
+[zapret2](https://github.com/bol-van/zapret2) changes the first packets of a connection so that the DPI of the provider does not recognize it. It is not a VPN: your address stays the same and no server is needed. If the provider blocks the address of a site, zapret2 does not help, use a VPN.
+
+The package has the original program by bol-van, version 1.0.9, with its own scripts. The LuCI page was made in this fork. After the installation zapret2 is off.
+
+## Install
+
+Needs a build newer than 0.0.6. In LuCI: System → Software, update the lists, install `luci-app-zapret2`. Or over SSH:
+
+```sh
+apk update
+apk add luci-app-zapret2
+```
+
+The page: Services → zapret2. If it is missing, log out of LuCI and log in again.
+
+## Find a strategy
+
+The strategy depends on the provider, there is none that fits everyone.
+
+1. At the bottom of the page enter a site that is blocked for you, without `https://`. Press **Find a strategy**.
+2. Wait from some minutes to an hour. zapret2 is stopped meanwhile, the internet works.
+3. Press **Use** next to a strategy. It goes to the "Strategy" field for port 443.
+4. Tick **Enable** and press **Save**.
+5. Open the site on a device behind the router. If it does not open, try another strategy.
+
+The search checks HTTPS with TLS 1.2. For HTTP, TLS 1.3 and QUIC run `/opt/zapret2/blockcheck2.sh` over SSH, after `/etc/init.d/zapret2 stop`.
+
+## Which sites
+
+| Mode | What it does |
+|---|---|
+| all sites | the simplest one, but it can break sites that worked before |
+| only the sites of the list | changes connections to these sites and their subdomains only. **An empty list means all sites** |
+| the list, and add blocked sites automatically | adds a site after some failed connections |
+| only the IP addresses of `zapret-ip.txt` | the scripts of the author in `/opt/zapret2/ipset` make this list |
+
+The exceptions are not used with "all sites".
+
+## Hardware NAT
+
+Leave it on. The first 20 packets of a TCP connection and the first 5 UDP packets on ports 80 and 443 go through the processor, then the chip takes the connection.
+
+Leave `FLOWOFFLOAD` in the file as `donttouch`.
+
+## Limits
+
+- IPv6 is not processed by default, as in the original: `DISABLE_IPV6=1`.
+- LuaJIT does not work on this processor, the package uses the plain Lua 5.4.
+- A firmware update removes the package, install it again. The settings stay.
+- Not tested together with Podkop.
+
+## Files and commands
+
+| What | Where |
+|---|---|
+| Settings | `/opt/zapret2/config`, the original ones in `config.default` |
+| Sites and exceptions | `/opt/zapret2/ipset/zapret-hosts-user.txt`, `zapret-hosts-user-exclude.txt` |
+| Stop, start | `/etc/init.d/zapret2 stop`, `start` |
+| Firewall rules | `nft list table inet zapret2` |
+| Remove | `apk del luci-app-zapret2 zapret2` |
+
+All options: [manual of the author](https://github.com/bol-van/zapret2/blob/master/docs/manual.en.md).
