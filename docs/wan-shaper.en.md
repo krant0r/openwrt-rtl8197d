@@ -1,5 +1,7 @@
 # Upload limit in the switch
 
+[Русский](wan-shaper.md)
+
 When an upload takes the whole line, a queue grows in the modem or at the provider, and the ping grows with it. A limit a bit below the speed of the line keeps that queue empty. The switch of the RTL8197D can limit what a port sends, and it does so for hardware NAT too.
 
 ## Setup
