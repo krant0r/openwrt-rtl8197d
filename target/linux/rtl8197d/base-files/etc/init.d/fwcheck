@@ -1,28 +1,39 @@
 #!/bin/sh /etc/rc.common
-# Compare kernel and rootfs in flash with the MD5 sums stored by mkdir815ac.py.
-# The D-Link bootloader does not check the rootfs. The result goes to the log.
+# Compare kernel and rootfs in flash with the MD5 sums stored by mkdir815ac.py
+# and mkmouseboot.py. The D-Link bootloader does not check the rootfs. The result goes to the log.
 
 START=99
 
-part_md5() { # <mtd index> <block size> <number of blocks>
-	nice -n 19 dd if="/dev/mtd$1" bs="$2" count="$3" 2>/dev/null | nice -n 19 md5sum | cut -d' ' -f1
+part_md5() { # <mtd index> <block size> <number of blocks> [blocks to skip]
+	nice -n 19 dd if="/dev/mtd$1" bs="$2" count="$3" skip="${4:-0}" 2>/dev/null | nice -n 19 md5sum | cut -d' ' -f1
 }
 
 fwcheck() {
-	local k r size blocks tag ksum rblocks rsum bad=
+	local k r k2 size blocks skip=0 tag ksum rblocks rsum k2blocks k2sum bad=
 
 	k="$(find_mtd_index kernel)"
 	r="$(find_mtd_index rootfs)"
+	# With MouseBOOT the kernel has two parts, and the rootfs partition another name
+	k2="$(find_mtd_index kernel2)"
+	[ -n "$k2" ] && r="$(find_mtd_index squashfs)"
 	[ -n "$k" ] && [ -n "$r" ] || return 0
 
 	size="$(sed -n "s/^mtd$k: \([0-9a-f]*\) .*/\1/p" /proc/mtd)"
 	blocks=$((0x$size / 256 - 1))
-	read -r tag ksum rblocks rsum <<-EOF
+	read -r tag ksum rblocks rsum k2blocks k2sum <<-EOF
 		$(dd if="/dev/mtd$k" bs=256 skip="$blocks" count=1 2>/dev/null | tr -d '\000')
 	EOF
-	[ "$tag" = FWSUM1 ] || return 0
+	case "$tag" in
+	FWSUM1) ;;
+	FWSUM2)
+		# The first 64 KiB are the header with the CRC32 of the parts, MouseBOOT checks it
+		skip=256
+		[ -n "$k2" ] && [ "$(part_md5 "$k2" 65536 "$k2blocks")" = "$k2sum" ] || bad="$bad kernel2"
+		;;
+	*) return 0 ;;
+	esac
 
-	[ "$(part_md5 "$k" 256 "$blocks")" = "$ksum" ] || bad="$bad kernel"
+	[ "$(part_md5 "$k" 256 "$((blocks - skip))" "$skip")" = "$ksum" ] || bad="$bad kernel"
 	[ "$(part_md5 "$r" 4096 "$rblocks")" = "$rsum" ] || bad="$bad rootfs"
 
 	if [ -n "$bad" ]; then

@@ -68,12 +68,40 @@ def check_sercomm(name, data):
     print(f"OK {name}: Ser\\0 + cs6c, entry {entry:#x}, {len(data)} bytes")
 
 
+def check_mouseboot(name, data, page_name, page):
+    """The same checks as in MouseBOOT v4 before it writes or starts an image."""
+    if page[32:] != data:
+        fail(f"{page_name}: not the same image as {name}")
+    magic, version, size, part, offset, length, crc, model, head_crc = struct.unpack_from(">4sHHIIII4sI", page)
+    if (magic, version, size, part, offset, model) != (b"MBP1", 1, 32, 3 << 24, 0x50000, b"S101"):
+        fail(f"{page_name}: bad MBP1 header")
+    if length != len(data) or length > 0xF00000 or crc != zlib.crc32(data) or head_crc != zlib.crc32(page[:28]):
+        fail(f"{page_name}: bad length or CRC32")
+    kernel, klen, kcrc, rootfs, rlen, rcrc = struct.unpack_from(">6I", data, 8)
+    if data[:8] != b"MBF1\0\1\0\0" or data[0x20:0x28] != b"S1010\0\0\0" or kernel != 0x10000 or rootfs != 0x1A0000:
+        fail(f"{name}: bad MBF1 header")
+    if struct.unpack_from(">I", data, 0x3C)[0] != zlib.crc32(data[:0x3C]) or any(data[0x30:0x3C]):
+        fail(f"{name}: bad CRC32 of the MBF1 header")
+    if kcrc != zlib.crc32(data[kernel : kernel + klen]) or rcrc != zlib.crc32(data[rootfs : rootfs + rlen]):
+        fail(f"{name}: bad CRC32 of the kernel or the rootfs")
+    if data[kernel : kernel + 16] != struct.pack(">4sIII", b"cr6b", 0x80600000, 0x30000, klen - 16) or klen > 0xA00000:
+        fail(f"{name}: bad cr6b header")
+    if klen < 0x190000 + rlen or data[rootfs : rootfs + 4] != b"hsqs" or struct.unpack_from("<Q", data, rootfs + 40)[0] > rlen:
+        fail(f"{name}: bad rootfs")
+    if data[kernel + klen :] != b"\xde\xad\xc0\xde":
+        fail(f"{name}: no end marker")
+    if any(struct.pack(">I", 0xA5A50000 + i) in data for i in range(1, 6)):
+        fail(f"{name}: addresses in the device tree are not filled in")
+    print(f"OK {name}: MBF1, {len(data)} bytes")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(f"Usage: {sys.argv[0]} <images-dir>")
     directory = Path(sys.argv[1])
     check_dlink(*one(directory, "factory-dir815ac.bin"))
     check_sercomm(*one(directory, "sysupgrade.bin"))
+    check_mouseboot(*one(directory, "sysupgrade-mouseboot.bin"), *one(directory, "factory-mouseboot.mbp"))
     name, data = one(directory, "factory-beeline.img")
     if data[:7] != b"sErCoMm" or sum(data) & 0xFF:
         fail(f"{name}: bad Beeline container")

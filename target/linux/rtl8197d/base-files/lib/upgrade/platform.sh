@@ -82,12 +82,42 @@ check_sercomm_image() { # <file>
 	done
 }
 
+# Header of mkmouseboot.py: offset, length and CRC32 of the kernel and of the rootfs
+check_mouseboot_image() { # <file>
+	local size=$(wc -c < "$1") field off len
+
+	check_image_size "$size" || return 1
+	# End marker of the image: sysupgrade puts the saved configuration there
+	[ "$size" -eq $(($(be32 "$1" 8) + $(be32 "$1" 12) + 4)) ] &&
+	[ "$(tail -c 4 "$1" | hexdump -v -e '1/1 "%02x"')" = deadc0de ] || { bad_image "the file is cut short"; return 1; }
+	for field in "8 12 16" "20 24 28"; do
+		set -- "$1" $field
+		off=$(be32 "$1" "$2")
+		len=$(be32 "$1" "$3")
+		[ "$(tail -c +$((off + 1)) "$1" | head -c "$len" | gzip -c | tail -c 8 | head -c 4 | hexdump -v -e '1/1 "%02x"' | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/')" = \
+		  "$(dd if="$1" bs=1 skip="$4" count=4 2>/dev/null | hexdump -v -e '1/1 "%02x"')" ] || {
+			bad_image "wrong checksum, the file is damaged"
+			return 1
+		}
+	done
+}
+
 platform_check_image() {
 	local board=$(board_name)
 	local magic="$(get_magic_long "$1")"
 
 	case "$board" in
 	beeline,smartbox-one)
+		# MouseBOOT layout. MBF1 is the image, MBP1 the same with a header for the page of MouseBOOT
+		if [ -n "$(find_mtd_index u-state)" ]; then
+			[ "$magic" != "4d424631" ] && {
+				echo "Invalid image magic '$magic' for $board with MouseBOOT (expected MBF1 = 4d424631, file *_mouseboot_sysupgrade.bin)."
+				return 1
+			}
+			check_mouseboot_image "$1"
+			return
+		fi
+
 		# D-Link DIR-815/AC bootloader layout (has a "MAC" partition):
 		# only the cr6b image (factory-dir815ac.bin) boots there.
 		if [ -n "$(find_mtd_index MAC)" ]; then

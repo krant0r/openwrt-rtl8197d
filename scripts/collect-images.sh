@@ -11,10 +11,12 @@ pick() { # <suffix>: the only image with this ending
 	echo "${files[0]}"
 }
 
-mkdir -p "$out/dlink" "$out/sercomm"
+mkdir -p "$out/dlink" "$out/sercomm" "$out/mouseboot"
 dlink=$(pick factory-dir815ac.bin)
 sercomm=$(pick sysupgrade.bin)
 beeline=$(pick factory-beeline.img)
+mouseboot=$(pick sysupgrade-mouseboot.bin)
+mouseboot_page=$(pick factory-mouseboot.mbp)
 
 # sysupgrade and the D-Link web UI take the same file
 cp "$dlink" "$out/dlink/smartbox-one_${rev}_dlink_sysupgrade.bin"
@@ -22,8 +24,11 @@ cp "$dlink" "$out/dlink/smartbox-one_${rev}_dlink_sysupgrade.bin"
 head -c -20 "$dlink" > "$out/dlink/smartbox-one_${rev}_dlink_emergency.bin"
 cp "$sercomm" "$out/sercomm/smartbox-one_${rev}_sercomm_sysupgrade.bin"
 cp "$beeline" "$out/sercomm/smartbox-one_${rev}_sercomm_beeline-web.img"
+# For the update page of MouseBOOT, partition 3, and for sysupgrade
+cp "$mouseboot_page" "$out/mouseboot/smartbox-one_${rev}_mouseboot_p3.mbp"
+cp "$mouseboot" "$out/mouseboot/smartbox-one_${rev}_mouseboot_sysupgrade.bin"
 
-for dir in dlink sercomm; do
+for dir in dlink sercomm mouseboot; do
 	cp "$src"/*.manifest "$out/$dir/"
 	(cd "$out/$dir" && sha256sum smartbox-one_* > SHA256SUMS)
 done

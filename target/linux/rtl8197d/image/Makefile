@@ -40,6 +40,21 @@ define Build/dir815ac-factory
 	rm -f $@.dtb $@.vmlinuz $@.kernel
 endef
 
+# <sys|mbp>: the image for sysupgrade or for the update page of MouseBOOT
+define Build/mouseboot
+	$(call Image/BuildDTB,$(DEVICE_DTS_DIR)/rtl8197d-beeline-smartbox-one-mouseboot.dts,$@.dtb)
+	$(TARGET_CROSS)objcopy -O binary -R .reginfo -R .note -R .comment -R .mdebug -S $(KDIR)/vmlinuz $@.vmlinuz
+	cat $@.vmlinuz $@.dtb > $@.kernel
+	$(TARGET_CROSS)gcc -mno-abicalls -fno-pic -nostdlib -Wl,-Ttext=0x80600000 -Wl,--build-id=none \
+		-o $@.elf $(CURDIR)/mouseboot-stub.S
+	$(TARGET_CROSS)objcopy -O binary -j .text $@.elf $@.stub
+	python3 $(CURDIR)/mkmouseboot.py $@.kernel \
+		$$($(TARGET_CROSS)readelf -h $(KDIR)/vmlinuz | awk '/Entry point/{print $$NF}') \
+		$@.stub $(IMAGE_ROOTFS) $@.sys $@.mbp
+	mv $@.$(1) $@
+	rm -f $@.dtb $@.vmlinuz $@.kernel $@.elf $@.stub $@.sys $@.mbp
+endef
+
 define Device/Default
   PROFILES := Default
   KERNEL_NAME := vmlinux
@@ -65,10 +80,12 @@ define Device/beeline_smartbox-one
   DEVICE_DTS := rtl8197d-beeline-smartbox-one
   DEVICE_DTS_DIR := ../files-6.18/arch/mips/boot/dts/realtek
   DEVICE_PACKAGES := kmod-gpio-button-hotplug kmod-rtl8192ee kmod-rtl8821ae kmod-usb-storage kmod-fs-vfat kmod-nls-cp437 kmod-nls-iso8859-1 kmod-nls-utf8 block-mount usbutils wpad-mesh-mbedtls
-  IMAGES := factory-beeline.img factory-dir815ac.bin sysupgrade.bin
+  IMAGES := factory-beeline.img factory-dir815ac.bin factory-mouseboot.mbp sysupgrade.bin sysupgrade-mouseboot.bin
   IMAGE/factory-beeline.img := beeline-factory
   IMAGE/factory-dir815ac.bin := dir815ac-factory
+  IMAGE/factory-mouseboot.mbp := mouseboot mbp
   IMAGE/sysupgrade.bin := sercomm-mtd4
+  IMAGE/sysupgrade-mouseboot.bin := mouseboot sys
 endef
 TARGET_DEVICES += beeline_smartbox-one
 
