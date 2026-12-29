@@ -163,8 +163,13 @@ OpenWrt works with three bootloaders. There is no need to change yours, but each
 |---|---|---|---|
 | Where it is found | factory one, with the Beeline firmware | with the D-Link firmware | with the unofficial Keenetic port |
 | OpenWrt images tested | 🧪 on a PC only | ✅ on the router | 🧪 in an emulator of the board only |
-| Space for OpenWrt | 11.75 MB | 15.8 MB | 15.7 MB |
-| Of that for settings and packages, 0.0.6, calculated | about 4 MB | about 8 MB | 8 MB |
+| Bootloader itself | 128 KB, with the MAC and the calibration inside | 64 KB | 64 KB |
+| Separate factory recovery | **3584 KB (3.5 MB)** | none, the recovery page is in the bootloader | none, the recovery page is in the bootloader |
+| MAC, settings, reserved | 640 KB | 128 KB | 256 KB |
+| **Used in total, of 16 MB** | **4352 KB (4.25 MB)** | **192 KB (0.2 MB)** | **320 KB (0.3 MB)** |
+| **Left for OpenWrt** | **11.75 MB** | **15.8 MB** | **15.7 MB** |
+| Of that taken by firmware 0.0.6 | 7.6 MB | 7.6 MB | 7.7 MB |
+| **Free for packages and settings**, calculated | **about 4.1 MB** | **about 8.2 MB** | **about 8 MB** |
 | Recovery in a browser | no page on a button; if the firmware is damaged, it starts the factory recovery on `192.168.1.1` by itself | `192.168.0.1`, hold Reset for 25 seconds at power on | `192.168.1.1`, hold Reset at power on |
 | Flash backup from a browser | no | no | yes, by partition |
 | Checked at start | kernel and rootfs | kernel | header only |
@@ -173,6 +178,8 @@ OpenWrt works with three bootloaders. There is no need to change yours, but each
 | First installation | `…_sercomm_beeline-web.img` | `…_dlink_emergency.bin`, from the D-Link web interface `…_dlink_sysupgrade.bin` | `…_mouseboot_p3.mbp` |
 | Update from OpenWrt | `…_sercomm_sysupgrade.bin` | `…_dlink_sysupgrade.bin` | `…_mouseboot_sysupgrade.bin` |
 | Guide | [install](docs/smartbox-one.ru.md#заводской-загрузчик-sercomm) | [install](docs/smartbox-one.ru.md#загрузчик-d-link-аварийная-страница) | [install](docs/smartbox-one.ru.md#загрузчик-mouseboot-v4) |
+
+Sercomm leaves less space for OpenWrt because of the separate recovery, not because of the bootloader itself: it is a second small firmware, and the bootloader starts it when the main one is damaged. Its space must not be used. The file system takes about 0.4 MB of the free space for itself.
 
 The [update](docs/smartbox-one.ru.md#обновить-openwrt) is the same for all. How Sercomm and MouseBOOT behave after a failure was tested in an emulator only. The releases do not contain the bootloaders.
 
