@@ -32,6 +32,16 @@ apk add kmod-usb-net-rndis usb-modeswitch kmod-usb-net-huawei-cdc-ncm
 | `usb-modeswitch` | many modems first look like a USB stick or a CD with drivers. It switches them to the modem mode |
 | `kmod-usb-net-huawei-cdc-ncm` | driver for a Huawei in the NCM mode. Without `luci-proto-ncm` there is no connection, see below |
 
+Models this set is used for on plain OpenWrt, reported by a user:
+
+| Vendor | Models | On the Smart Box One |
+|---|---|---|
+| ZTE | MF823 | ✅ works, reported by a user |
+| ZTE | MF825, MF79, MF920RU | 🧪 not tested |
+| Huawei | E3372, E5573, E8278, E5785 | 🧪 not tested |
+
+E5573, E5785 and MF920RU are pocket routers with their own Wi-Fi and battery, they are connected with a USB cable. One model can have different firmware, so the driver may differ: the set installs all of the usual ones.
+
 Good to know:
 
 - **These packages are not in the firmware,** they have to be installed. This needs internet by cable or Wi-Fi.
