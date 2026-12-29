@@ -26,7 +26,29 @@ apk update
 apk add kmod-usb-net-rndis usb-modeswitch kmod-usb-net-huawei-cdc-ncm
 ```
 
-`kmod-usb-net-cdc-ether` comes with `kmod-usb-net-rndis`. A Huawei in the NCM mode, such as E3372s, also needs `luci-proto-ncm`, available after 0.0.7. A Huawei with the HiLink firmware does not.
+| Package | What for |
+|---|---|
+| `kmod-usb-net-rndis` | an Android phone with USB tethering and RNDIS modems. `kmod-usb-net-cdc-ether` comes with it, ZTE MF823 and Huawei HiLink use that one |
+| `usb-modeswitch` | many modems first look like a USB stick or a CD with drivers. It switches them to the modem mode |
+| `kmod-usb-net-huawei-cdc-ncm` | driver for a Huawei in the NCM mode. Without `luci-proto-ncm` there is no connection, see below |
+
+Good to know:
+
+- **These packages are not in the firmware,** they have to be installed. This needs internet by cable or Wi-Fi.
+- **Without internet:** the packages are in the file `…_packages.zip` of the same release, the command is in the [release notes](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.7). Only packages of the same firmware version fit.
+- **After a firmware update** install the packages again. The settings of the interface are kept.
+
+## Huawei: HiLink or NCM
+
+| | HiLink | NCM |
+|---|---|---|
+| How to tell | the modem has its own page, usually `http://192.168.8.1` | no page of its own |
+| Example | E3372h | E3372s |
+| Who makes the connection | the modem | the router |
+| What to install | the ready set is enough | also `luci-proto-ncm`, `comgt-ncm` comes with it. Available after 0.0.7 |
+| Protocol of the interface | "DHCP client" | "NCM", enter the APN of the operator |
+
+The firmware of an E3372 can be changed, so go by the page of the modem, not by its name.
 
 ## A modem with `cdc_ether` or RNDIS
 
@@ -42,13 +64,20 @@ If the address of the modem is `192.168.1.1`, change the address of the router: 
 
 ## iPhone
 
-The packages are available after 0.0.7. Not tested on a router.
+The packages are available after 0.0.7. Not tested on a router. The ready set above does not fit an iPhone: it has its own driver `ipheth`, and `usbmuxd` is needed for the "Trust" step.
 
 1. `apk update`, then `apk add kmod-usb-net-ipheth usbmuxd`.
 2. On the iPhone switch on Personal Hotspot, plug in the cable, unlock it and tap "Trust".
 3. Add an interface as in step 3 above: protocol "DHCP client", device `eth` with a new number, zone `wan`.
 
 If there is no network: install `libimobiledevice-utils`, unlock the iPhone and run `idevicepair pair`.
+
+## The modem does not appear
+
+1. `logread | grep -iE "usb|cdc|rndis|ncm|ipheth"`: shows whether the router found the device and which driver took it.
+2. `ip link`: there must be a `usb0`, `wwan0` or a new `eth`.
+3. The device is seen only as storage: check that `usb-modeswitch` is installed, unplug the modem and plug it in again.
+4. With a phone check that USB tethering is on and that the cable carries data, not only power.
 
 ## Power
 
