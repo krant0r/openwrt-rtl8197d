@@ -76,7 +76,7 @@ State of the builds of this fork, [release 0.0.7](https://github.com/krant0r/ope
 |  | How these five VPNs were measured | one at a time, internet over the cable; without VPN on the same link: 11.9 and 12.1 MB/s, CPU 8% | about half as fast with the internet over 2.4 GHz Wi-Fi |
 |  | **USB** |  |  |
 | ✅ | USB drive | ext4, reads 18 MB/s, writes 13 MB/s |  |
-| 🧪 | USB modems and printers | packages with LuCI pages | not tested with real devices |
+| 🧪 | USB modems and printers | packages with LuCI pages; as a user reported, an MF823 modem was connected with 0.0.3 | we did not test real devices |
 | ✅ | Packages on a USB drive (extroot) | the router starts without the drive too; [how to](docs/smartbox-one.ru.md#пакеты-и-настройки-на-флешке) (in Russian) | the drive holds the passwords of the router; `sysupgrade` with it not tested |
 |  | **System** |  |  |
 | ✅ | Web interface LuCI | Russian and English |  |
