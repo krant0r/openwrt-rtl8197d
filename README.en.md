@@ -1,5 +1,7 @@
 # OpenWrt 25.12 for Realtek RTL8197D (Beeline Smart Box One and Smart Box N300)
 
+[![Latest release](https://img.shields.io/github/v/release/krant0r/openwrt-rtl8197d?label=release)](https://github.com/krant0r/openwrt-rtl8197d/releases/latest)
+
 [Русская версия](README.md)
 
 This repository contains the sources, patches, custom packages and helper scripts for an OpenWrt 25.12 port to routers based on the Realtek RTL8197D / RTL8197DL SoC with a Lexra RLX5281 CPU.
@@ -39,7 +41,7 @@ Weather and military radars share a part of the 5 GHz channels, 52–64 and 100�
 
 ## What works
 
-State of the builds of this fork, [release 0.0.9](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.9), on a Smart Box One with the D-Link bootloader. The N300 was not tested here.
+State of the [latest release](https://github.com/krant0r/openwrt-rtl8197d/releases/latest) on a Smart Box One with the D-Link bootloader. The N300 was not tested here.
 
 ✅ tested on the router, 🧪 built but not fully tested, ⬜ not done, ❌ not possible.
 
@@ -224,7 +226,7 @@ OpenWrt works with three bootloaders. There is no need to change yours, but each
 | MAC, settings, reserved | 640 KB | 128 KB | 256 KB |
 | **Used in total, of 16 MB** | **4352 KB (4.25 MB)** | **192 KB (0.2 MB)** | **320 KB (0.3 MB)** |
 | **Left for OpenWrt** | **11.75 MB** | **15.8 MB** | **15.7 MB** |
-| Of that taken by firmware 0.0.9 | 7.9 MB | 7.9 MB | 7.9 MB |
+| Of that taken by the firmware | 7.9 MB | 7.9 MB | 7.9 MB |
 | **Free for packages and settings**, calculated | **about 3.9 MB** | **about 7.9 MB** | **about 7.8 MB** |
 | Recovery in a browser | no page on a button; if the firmware is damaged, it starts the factory recovery on `192.168.1.1` by itself | `192.168.0.1`, hold Reset for 25 seconds at power on | `192.168.1.1`, hold Reset at power on |
 | Flash backup from a browser | no | no | yes, by partition |

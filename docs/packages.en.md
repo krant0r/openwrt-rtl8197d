@@ -2,7 +2,7 @@
 
 [Русский](packages.md)
 
-Version 0.0.9, Smart Box One. These are the main packages, libraries and other dependencies are installed by themselves. The full list of what is in the firmware, with versions: the file `packages.manifest` in the [release](https://github.com/krant0r/openwrt-rtl8197d/releases/latest).
+For the Smart Box One. These are the main packages, libraries and other dependencies are installed by themselves. The full list of what is in the firmware, with versions: the file `packages.manifest` in the [release](https://github.com/krant0r/openwrt-rtl8197d/releases/latest).
 
 - [Already in the firmware](#already-in-the-firmware)
 - [Can be added](#can-be-added)
