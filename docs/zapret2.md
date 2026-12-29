@@ -27,6 +27,12 @@ The strategy depends on the provider, there is none that fits everyone.
 4. Tick **Enable** and press **Save**.
 5. Open the site on a device behind the router. If it does not open, try another strategy. One strategy does not fit every site.
 
+The first packet of a browser is longer than that of the search, so some of the found strategies do not work with it. Of those tested here `multidisorder` was the best. This one opened YouTube, Instagram and X with the provider where the router was tested, you can put it into the profile of port 443 instead:
+
+```
+--filter-tcp=443 <HOSTLIST> --payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:tls_mod=rnd,dupsid:repeats=4 --lua-desync=multidisorder:pos=1,midsld --new
+```
+
 The search checks HTTPS with TLS 1.2. For HTTP, TLS 1.3 and QUIC run `/opt/zapret2/blockcheck2.sh` over SSH, after `/etc/init.d/zapret2 stop`.
 
 ## Which sites
@@ -49,10 +55,11 @@ Leave `FLOWOFFLOAD` in the file as `donttouch`.
 ## Limits
 
 - Many new connections at once load the CPU: with zapret2 the router opens about 40 HTTPS connections per second, without it more than 300. Open connections are not slowed down. The `ipset` mode has less load: other addresses do not go through the program.
+- `oob` strategies change the start of a connection, when the name of the site is not known yet. They work only with "all sites" and `ipset`.
 - IPv6 is not processed by default, as in the original: `DISABLE_IPV6=1`.
 - LuaJIT does not work on this processor, the package uses the plain Lua 5.4.
 - A firmware update removes the package, install it again. The settings stay.
-- Not tested together with Podkop.
+- Video, QUIC, phones and Podkop at the same time are not tested.
 
 ## Files and commands
 

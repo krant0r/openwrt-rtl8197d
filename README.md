@@ -66,7 +66,7 @@ State of the builds of this fork, [release 0.0.7](https://github.com/krant0r/ope
 |  | **VPN** |  |  |
 | ✅ | AmneziaWG | package, 9–10 Mbit/s for a laptop | the CPU limits the speed |
 | ✅ | Podkop | packages; VLESS with REALITY and Vision: 1.5 MB/s down, 1.3–1.5 MB/s up, CPU 50–85% | TCP only; DNS does not answer for some seconds while it starts |
-| ✅ | [zapret2](https://github.com/bol-van/zapret2) | package with a LuCI page, since 0.0.7; the original by its author, version 1.0.9; the page can search for a strategy; [how to](docs/zapret2.md). With a real provider a laptop behind the router opened YouTube and Instagram, without zapret2 they did not open. Hardware NAT stays on: 94 Mbit/s, CPU up to 12% | off by default, the strategy depends on the provider and does not fit every site: `x.com` did not open with it; about 40 new HTTPS connections per second instead of more than 300; IPv4 only; video and QUIC not tested |
+| ✅ | [zapret2](https://github.com/bol-van/zapret2) | package with a LuCI page, since 0.0.7; the original by its author, version 1.0.9; the page can search for a strategy; [how to](docs/zapret2.md). With a real provider a laptop behind the router opened YouTube, Instagram and X, without zapret2 they did not open. Hardware NAT stays on: 94 Mbit/s, CPU up to 12% | off by default, the strategy depends on the provider; some of the found ones do not work with every site and browser; about 40 new HTTPS connections per second instead of more than 300; IPv4 only; video and QUIC not tested |
 | ✅ | `wireproxy-awg` | package, SOCKS5 and HTTP proxy over AmneziaWG; 0.09 MB/s, CPU 100% | very slow and takes 5 MB, better use AmneziaWG |
 | ✅ | WireGuard | package; 2.8–3.0 MB/s down, 2.4–2.8 MB/s up, CPU 98% | reboot after installing the package |
 | ✅ | L2TP | package; 4.0 MB/s down, 5.5 MB/s up, CPU 97% | tested without encryption, IPsec not tested; reboot after installing |
@@ -204,8 +204,8 @@ OpenWrt works with three bootloaders. There is no need to change yours, but each
 | MAC, settings, reserved | 640 KB | 128 KB | 256 KB |
 | **Used in total, of 16 MB** | **4352 KB (4.25 MB)** | **192 KB (0.2 MB)** | **320 KB (0.3 MB)** |
 | **Left for OpenWrt** | **11.75 MB** | **15.8 MB** | **15.7 MB** |
-| Of that taken by firmware 0.0.6 | 7.6 MB | 7.6 MB | 7.7 MB |
-| **Free for packages and settings**, calculated | **about 4.1 MB** | **about 8.2 MB** | **about 8 MB** |
+| Of that taken by firmware 0.0.7 | 7.75 MB | 7.75 MB | 7.8 MB |
+| **Free for packages and settings**, calculated | **about 4 MB** | **about 8 MB** | **about 7.9 MB** |
 | Recovery in a browser | no page on a button; if the firmware is damaged, it starts the factory recovery on `192.168.1.1` by itself | `192.168.0.1`, hold Reset for 25 seconds at power on | `192.168.1.1`, hold Reset at power on |
 | Flash backup from a browser | no | no | yes, by partition |
 | Checked at start | kernel and rootfs | kernel | header only |

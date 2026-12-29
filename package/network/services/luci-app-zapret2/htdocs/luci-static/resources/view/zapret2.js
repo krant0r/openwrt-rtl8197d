@@ -50,9 +50,12 @@ function parseStatus(text) {
 	};
 }
 
-/* One profile per port, they are separated by --new */
+/*
+ * One profile per port, they are separated by --new. No --filter-l7=tls: some strategies change
+ * the TCP handshake, where nobody knows about TLS yet, and the search does not use it either.
+ */
 function useStrategy(options, strategy) {
-	const profile = '--filter-tcp=443 --filter-l7=tls <HOSTLIST> ' + strategy;
+	const profile = '--filter-tcp=443 <HOSTLIST> ' + strategy;
 	const profiles = options.split(/\s--new(?=\s|$)/).map((p) => p.trim()).filter((p) => p);
 	const index = profiles.findIndex((p) => /--filter-tcp=443(\s|$)/.test(p));
 
