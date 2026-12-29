@@ -6,7 +6,7 @@
 
 | | Chip or vendor | Modems | Driver | Packages |
 |---|---|---|---|---|
-| ✅ | Qualcomm MDM9215 | ZTE MF823, reported by a user, version 0.0.3 | `cdc_ether` | `kmod-usb-net-cdc-ether`, `usb-modeswitch` |
+| ✅ | Qualcomm MDM9215 | ZTE MF823, reported by a user | `cdc_ether` | `kmod-usb-net-cdc-ether`, `usb-modeswitch` |
 | 🧪 | HiSilicon Balong | Huawei E3372h with the HiLink firmware | `cdc_ether` | the same |
 | 🧪 | Qualcomm, QMI mode | ZTE MF820D, MF821D, MF667; Quectel EC21, EC25, EP06, EM12, RM500Q; SIMCom SIM7600; Sierra MC7304, MC7354, MC7455; Dell DW5821e | `qmi_wwan` | `luci-proto-qmi`, `usb-modeswitch` |
 | 🧪 | any, RNDIS mode | modems and phones that look like an RNDIS network card | `rndis_host` | `kmod-usb-net-rndis`, `usb-modeswitch` |
