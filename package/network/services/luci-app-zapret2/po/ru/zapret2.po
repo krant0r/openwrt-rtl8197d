@@ -105,8 +105,8 @@ msgid "Search for a strategy"
 msgstr "Подбор стратегии"
 
 #: htdocs/luci-static/resources/view/zapret2.js:189
-msgid "Tries many strategies for one blocked site (blockcheck2, HTTPS with TLS 1.2). It takes from some minutes to an hour. Press \"Use\" next to a result, then save."
-msgstr "Пробует много стратегий на одном заблокированном сайте (blockcheck2, HTTPS с TLS 1.2). Занимает от нескольких минут до часа. Нажмите «Взять» рядом с результатом, потом сохраните."
+msgid "Tries many strategies for one blocked site (blockcheck2, HTTPS with TLS 1.2). It takes from some minutes to an hour. Working strategies show up at once, you can stop at the first one. Press \"Use\" next to it, then save."
+msgstr "Пробует много стратегий на одном заблокированном сайте (blockcheck2, HTTPS с TLS 1.2). Занимает от нескольких минут до часа. Рабочие стратегии появляются сразу, можно остановить на первой. Нажмите «Взять» рядом с ней, потом сохраните."
 
 #: htdocs/luci-static/resources/view/zapret2.js:190
 msgid "Blocked site"

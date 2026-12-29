@@ -39,7 +39,10 @@ status)
 	[ -e $BUSY ] && echo busy
 	finding && echo finding
 	echo ---
-	grep -E '^[a-z_0-9]+ ipv[46] [^ ]+ : ' $LOG 2>/dev/null | sort -u | tail -n 40
+	# "- test ipv4 site : nfqws2 options" and then the result, so a strategy shows up as soon as it works
+	awk '/^- .* : nfqws2 /{ line = substr($0, 3); next }
+		/^!!!!! AVAILABLE/ && line != "" { print line }
+		/AVAILABLE/ { line = "" }' $LOG 2>/dev/null | awk '!seen[$0]++' | head -n 40
 	echo ---
 	tail -n 12 $LOG 2>/dev/null | cut -c1-300
 	;;
@@ -49,13 +52,17 @@ apply)
 	out="$(test_config)" || { echo "$out" | tail -n 5; rm -f $BASE/config.new; exit 1; }
 	mv $BASE/config.new $BASE/config
 	touch $BUSY
-	service_restart </dev/null >/dev/null 2>&1 &
+	# With the pipe of rpcd open even for a moment, rpcd misses the end and waits 30 seconds
+	start-stop-daemon -S -b -x "$0" -- run-restart </dev/null >/dev/null 2>&1
+	;;
+run-restart)
+	service_restart >/dev/null 2>&1
 	;;
 find)
 	echo "$2" | grep -qE '^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$' || { echo "Wrong name"; exit 1; }
 	finding && { echo "The search is running"; exit 1; }
 	: > $LOG
-	start-stop-daemon -S -b -m -p $PID -x "$0" -- run-find "$2"
+	start-stop-daemon -S -b -m -p $PID -x "$0" -- run-find "$2" </dev/null >/dev/null 2>&1
 	;;
 run-find)
 	# The other rules would change the result

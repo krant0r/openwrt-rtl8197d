@@ -123,7 +123,7 @@ return view.extend({
 					'class': 'btn cbi-button-action',
 					'click': (ev) => {
 						ev.preventDefault();
-						this.options.value = useStrategy(this.options.value, found[1]);
+						this.options.value = useStrategy(this.options.value, found[1]).trim();
 						this.options.scrollIntoView({ block: 'center' });
 					}
 				}, _('Use')) : ''
@@ -186,7 +186,7 @@ return view.extend({
 			]),
 			E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, _('Search for a strategy')),
-				E('div', { 'class': 'cbi-section-descr' }, _('Tries many strategies for one blocked site (blockcheck2, HTTPS with TLS 1.2). It takes from some minutes to an hour. Press "Use" next to a result, then save.')),
+				E('div', { 'class': 'cbi-section-descr' }, _('Tries many strategies for one blocked site (blockcheck2, HTTPS with TLS 1.2). It takes from some minutes to an hour. Working strategies show up at once, you can stop at the first one. Press "Use" next to it, then save.')),
 				this.field(_('Blocked site'), E('div', {}, [ this.domain, ' ', this.findButton, ' ', this.stopButton ])),
 				this.results,
 				this.log

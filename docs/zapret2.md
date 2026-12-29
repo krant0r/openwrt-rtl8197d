@@ -8,7 +8,7 @@ The package has the original program by bol-van, version 1.0.9, with its own scr
 
 ## Install
 
-Needs a build newer than 0.0.6. In LuCI: System → Software, update the lists, install `luci-app-zapret2`. Or over SSH:
+Needs firmware 0.0.7 or newer. In LuCI: System → Software, update the lists, install `luci-app-zapret2`. Or over SSH:
 
 ```sh
 apk update
@@ -22,10 +22,10 @@ The page: Services → zapret2. If it is missing, log out of LuCI and log in aga
 The strategy depends on the provider, there is none that fits everyone.
 
 1. At the bottom of the page enter a site that is blocked for you, without `https://`. Press **Find a strategy**.
-2. Wait from some minutes to an hour. zapret2 is stopped meanwhile, the internet works.
+2. Working strategies show up in the list at once. Wait for the end, from some minutes to an hour, or press **Stop** when some are found. zapret2 is stopped meanwhile, the internet works.
 3. Press **Use** next to a strategy. It goes to the "Strategy" field for port 443.
 4. Tick **Enable** and press **Save**.
-5. Open the site on a device behind the router. If it does not open, try another strategy.
+5. Open the site on a device behind the router. If it does not open, try another strategy. One strategy does not fit every site.
 
 The search checks HTTPS with TLS 1.2. For HTTP, TLS 1.3 and QUIC run `/opt/zapret2/blockcheck2.sh` over SSH, after `/etc/init.d/zapret2 stop`.
 
@@ -48,6 +48,7 @@ Leave `FLOWOFFLOAD` in the file as `donttouch`.
 
 ## Limits
 
+- Many new connections at once load the CPU: with zapret2 the router opens about 40 HTTPS connections per second, without it more than 300. Open connections are not slowed down. The `ipset` mode has less load: other addresses do not go through the program.
 - IPv6 is not processed by default, as in the original: `DISABLE_IPV6=1`.
 - LuaJIT does not work on this processor, the package uses the plain Lua 5.4.
 - A firmware update removes the package, install it again. The settings stay.

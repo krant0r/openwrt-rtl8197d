@@ -29,7 +29,7 @@ The base OpenWrt commit is `b5d9aadbded572a880250b823718d247c4238c0a` (OpenWrt 2
 
 ## What works
 
-State of the builds of this fork, [release 0.0.6](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.6), on a Smart Box One with the D-Link bootloader. The N300 was not tested here.
+State of the builds of this fork, [release 0.0.7](https://github.com/krant0r/openwrt-rtl8197d/releases/tag/v0.0.7), on a Smart Box One with the D-Link bootloader. The N300 was not tested here.
 
 ✅ tested on the router, 🧪 built but not fully tested, ⬜ not done, ❌ not possible.
 
@@ -66,7 +66,7 @@ State of the builds of this fork, [release 0.0.6](https://github.com/krant0r/ope
 |  | **VPN** |  |  |
 | ✅ | AmneziaWG | package, 9–10 Mbit/s for a laptop | the CPU limits the speed |
 | ✅ | Podkop | packages; VLESS with REALITY and Vision: 1.5 MB/s down, 1.3–1.5 MB/s up, CPU 50–85% | TCP only; DNS does not answer for some seconds while it starts |
-| 🧪 | [zapret2](https://github.com/bol-van/zapret2) | package with a LuCI page, after 0.0.6; the original by its author, version 1.0.9; the page can search for a strategy; [how to](docs/zapret2.md); hardware NAT stays on: only the first packets of a connection go through the CPU | built, not tested on the router yet; off by default, the strategy depends on the provider |
+| ✅ | [zapret2](https://github.com/bol-van/zapret2) | package with a LuCI page, since 0.0.7; the original by its author, version 1.0.9; the page can search for a strategy; [how to](docs/zapret2.md). With a real provider a laptop behind the router opened YouTube and Instagram, without zapret2 they did not open. Hardware NAT stays on: 94 Mbit/s, CPU up to 12% | off by default, the strategy depends on the provider and does not fit every site: `x.com` did not open with it; about 40 new HTTPS connections per second instead of more than 300; IPv4 only; video and QUIC not tested |
 | ✅ | `wireproxy-awg` | package, SOCKS5 and HTTP proxy over AmneziaWG; 0.09 MB/s, CPU 100% | very slow and takes 5 MB, better use AmneziaWG |
 | ✅ | WireGuard | package; 2.8–3.0 MB/s down, 2.4–2.8 MB/s up, CPU 98% | reboot after installing the package |
 | ✅ | L2TP | package; 4.0 MB/s down, 5.5 MB/s up, CPU 97% | tested without encryption, IPsec not tested; reboot after installing |
@@ -82,7 +82,7 @@ State of the builds of this fork, [release 0.0.6](https://github.com/krant0r/ope
 | ✅ | Web interface LuCI | Russian and English |  |
 | ✅ | Update with `sysupgrade` | keeps the settings |  |
 | ✅ | Packages with `apk` | own signed repository for every build | about 7 MB free, not enough for all packages at once, use a USB drive for that |
-| 🧪 | `unzip` | in the image, after 0.0.6 | not tested on the router yet |
+| ✅ | `unzip` | in the image, since 0.0.7; an archive was downloaded and unpacked on the router | the list of files (`unzip -l`) shows names in Cyrillic as `?`, they are unpacked correctly |
 | ✅ | Exact time (NTP) | error about 0.01 s | no clock of its own: after power-on the time is wrong until there is internet |
 | ✅ | MAC and Wi-Fi calibration | own values from the flash |  |
 | ✅ | Factory reset with the button | hold it for 10 s; the router restarts and is back after 1.5 min; the MAC addresses and the Wi-Fi calibration stay | a short press only restarts the router |
