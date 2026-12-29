@@ -120,6 +120,8 @@
 | `sqm-scripts` | SQM/QoS | пакет | [github.com/tohojo/sqm-scripts](https://github.com/tohojo/sqm-scripts) |
 | `usb-modeswitch` | USB-модемы | пакет | [www.draisberghof.de/usb_modeswitch](https://www.draisberghof.de/usb_modeswitch/) |
 | `uqmi` | USB-модемы | пакет | [github.com/openwrt/uqmi](https://github.com/openwrt/uqmi) |
+| `umbim` | USB-модемы в режиме MBIM | пакет | [github.com/openwrt/umbim](https://github.com/openwrt/umbim) |
+| `comgt-ncm` | USB-модемы в режиме NCM | пакет | [github.com/openwrt/openwrt](https://github.com/openwrt/openwrt/tree/main/package/network/utils/comgt) |
 | `p910nd` | USB-принтер | пакет | [sourceforge.net/projects/p910nd](https://sourceforge.net/projects/p910nd/) |
 | `curl` | загрузка файлов, нужен zapret2 | пакет | [github.com/curl/curl](https://github.com/curl/curl) |
 | `wan-shaper`, `wired-8021x` | ограничение отдачи, 802.1X по кабелю | пакет | этот репозиторий: [wan-shaper](package/wan-shaper), [wired-8021x](package/network/services/wired-8021x) |

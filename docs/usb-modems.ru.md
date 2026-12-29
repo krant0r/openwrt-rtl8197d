@@ -11,7 +11,8 @@
 | 🧪 | Qualcomm, режим QMI | ZTE MF820D, MF821D, MF667; Quectel EC21, EC25, EP06, EM12, RM500Q; SIMCom SIM7600; Sierra MC7304, MC7354, MC7455; Dell DW5821e | `qmi_wwan` | `luci-proto-qmi`, `usb-modeswitch` |
 | 🧪 | любые, режим RNDIS | модемы и телефоны, которые видны как сетевая карта RNDIS | `rndis_host` | `kmod-usb-net-rndis`, `usb-modeswitch` |
 | 🧪 | любые, режим PPP | старые 3G-модемы ZTE, Huawei и других | `option` | `luci-proto-3g`, `usb-modeswitch` |
-| ⬜ | режимы MBIM и NCM, в том числе Huawei E3372s | | драйверы есть | программ для подключения (`umbim`, `comgt-ncm`) в сборке нет |
+| 🧪 | любые, режим MBIM | модули LTE и 5G для ноутбуков в режиме MBIM | `cdc_mbim` | `luci-proto-mbim`, `usb-modeswitch`, есть после 0.0.7 |
+| 🧪 | любые, режим NCM | Huawei E3372s | `huawei_cdc_ncm`, `cdc_ncm` | `luci-proto-ncm`, `usb-modeswitch`, есть после 0.0.7 |
 
 Всего драйвер `option` знает около 1600 вариантов модемов, `qmi_wwan` около 450.
 

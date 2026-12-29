@@ -120,6 +120,8 @@ The main things built together with the firmware. "Package" means that it is ins
 | `sqm-scripts` | SQM/QoS | package | [github.com/tohojo/sqm-scripts](https://github.com/tohojo/sqm-scripts) |
 | `usb-modeswitch` | USB modems | package | [www.draisberghof.de/usb_modeswitch](https://www.draisberghof.de/usb_modeswitch/) |
 | `uqmi` | USB modems | package | [github.com/openwrt/uqmi](https://github.com/openwrt/uqmi) |
+| `umbim` | USB modems in the MBIM mode | package | [github.com/openwrt/umbim](https://github.com/openwrt/umbim) |
+| `comgt-ncm` | USB modems in the NCM mode | package | [github.com/openwrt/openwrt](https://github.com/openwrt/openwrt/tree/main/package/network/utils/comgt) |
 | `p910nd` | USB printer | package | [sourceforge.net/projects/p910nd](https://sourceforge.net/projects/p910nd/) |
 | `curl` | downloads, needed by zapret2 | package | [github.com/curl/curl](https://github.com/curl/curl) |
 | `wan-shaper`, `wired-8021x` | upload limit, 802.1X over a cable | package | this repository: [wan-shaper](package/wan-shaper), [wired-8021x](package/network/services/wired-8021x) |
