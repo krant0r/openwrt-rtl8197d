@@ -17,6 +17,8 @@ apk add luci-app-zapret2
 
 The page: Services → zapret2. If it is missing, log out of LuCI and log in again.
 
+![The zapret2 page](images/zapret2.en.png)
+
 ## Find a strategy
 
 The strategy depends on the provider, there is none that fits everyone.
@@ -58,7 +60,7 @@ Leave `FLOWOFFLOAD` in the file as `donttouch`.
 - `oob` strategies change the start of a connection, when the name of the site is not known yet. They work only with "all sites" and `ipset`.
 - IPv6 is not processed by default, as in the original: `DISABLE_IPV6=1`.
 - LuaJIT does not work on this processor, the package uses the plain Lua 5.4.
-- A firmware update removes the package, install it again. The settings stay.
+- A firmware update removes the package, install it again. The settings stay, also after the package is removed: they are in `/opt/zapret2`.
 - Video, QUIC, phones and Podkop at the same time are not tested.
 
 ## Files and commands
