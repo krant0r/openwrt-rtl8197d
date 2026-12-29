@@ -1,0 +1,77 @@
+#!/bin/sh
+# Helper of the LuCI page: rpcd kills a command after 30 seconds, so the slow ones go to the background.
+
+BASE=/opt/zapret2
+LOG=/tmp/zapret2-find.log
+PID=/var/run/zapret2-find.pid
+BUSY=/var/run/zapret2-restart
+
+finding() {
+	[ -s $PID ] && kill -0 "$(cat $PID)" 2>/dev/null
+}
+
+service_restart() {
+	touch $BUSY
+	if (. $BASE/config; [ "$NFQWS2_ENABLE" = 1 ]); then
+		/etc/init.d/zapret2 enable
+		/etc/init.d/zapret2 restart
+	else
+		/etc/init.d/zapret2 stop
+		/etc/init.d/zapret2 disable
+	fi
+	rm -f $BUSY
+}
+
+# nfqws2 with the options from the new file, without starting it
+test_config() {
+	(
+		ZAPRET_CONFIG=$BASE/config.new
+		. $BASE/init.d/openwrt/functions
+		filter_apply_hostlist_target NFQWS2_OPT
+		$BASE/nfq2/nfqws2 --dry-run --qnum=300 --user="$WS_USER" --lua-init=@$BASE/lua/zapret-lib.lua \
+			--lua-init=@$BASE/lua/zapret-antidpi.lua --lua-init=@$BASE/lua/zapret-auto.lua $NFQWS2_OPT
+	) 2>&1
+}
+
+case "$1" in
+status)
+	if pidof nfqws2 >/dev/null; then echo running; else echo stopped; fi
+	[ -e $BUSY ] && echo busy
+	finding && echo finding
+	echo ---
+	grep -E '^[a-z_0-9]+ ipv[46] [^ ]+ : ' $LOG 2>/dev/null | sort -u | tail -n 40
+	echo ---
+	tail -n 12 $LOG 2>/dev/null | cut -c1-300
+	;;
+apply)
+	finding && { echo "The search is running"; exit 1; }
+	sh -n $BASE/config.new 2>&1 || exit 1
+	out="$(test_config)" || { echo "$out" | tail -n 5; rm -f $BASE/config.new; exit 1; }
+	mv $BASE/config.new $BASE/config
+	touch $BUSY
+	service_restart </dev/null >/dev/null 2>&1 &
+	;;
+find)
+	echo "$2" | grep -qE '^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$' || { echo "Wrong name"; exit 1; }
+	finding && { echo "The search is running"; exit 1; }
+	: > $LOG
+	start-stop-daemon -S -b -m -p $PID -x "$0" -- run-find "$2"
+	;;
+run-find)
+	# The other rules would change the result
+	/etc/init.d/zapret2 stop >/dev/null 2>&1
+	child=
+	trap '[ -n "$child" ] && kill "$child"' TERM INT
+	BATCH=1 DOMAINS="$2" IPVS=4 ENABLE_HTTP=0 ENABLE_HTTPS_TLS12=1 ENABLE_HTTPS_TLS13=0 ENABLE_HTTP3=0 \
+		SCANLEVEL=quick $BASE/blockcheck2.sh </dev/null >$LOG 2>&1 &
+	child=$!
+	wait $child
+	# a signal ends the first wait at once, the script still removes its rules
+	wait $child
+	rm -f $PID
+	service_restart >/dev/null 2>&1
+	;;
+stop-find)
+	finding && kill "$(cat $PID)"
+	;;
+esac

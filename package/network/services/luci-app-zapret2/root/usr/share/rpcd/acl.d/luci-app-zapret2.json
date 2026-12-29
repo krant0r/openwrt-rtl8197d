@@ -1,0 +1,24 @@
+{
+	"luci-app-zapret2": {
+		"description": "Grant access to zapret2",
+		"read": {
+			"file": {
+				"/opt/zapret2/config": [ "read" ],
+				"/opt/zapret2/config.default": [ "read" ],
+				"/opt/zapret2/ipset/zapret-hosts-user.txt": [ "read" ],
+				"/opt/zapret2/ipset/zapret-hosts-user-exclude.txt": [ "read" ],
+				"/usr/libexec/zapret2-page status": [ "exec" ]
+			}
+		},
+		"write": {
+			"file": {
+				"/opt/zapret2/config.new": [ "write" ],
+				"/opt/zapret2/ipset/zapret-hosts-user.txt": [ "write" ],
+				"/opt/zapret2/ipset/zapret-hosts-user-exclude.txt": [ "write" ],
+				"/usr/libexec/zapret2-page apply": [ "exec" ],
+				"/usr/libexec/zapret2-page find *": [ "exec" ],
+				"/usr/libexec/zapret2-page stop-find": [ "exec" ]
+			}
+		}
+	}
+}

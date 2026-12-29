@@ -1,0 +1,14 @@
+{
+	"admin/services/zapret2": {
+		"title": "zapret2",
+		"order": 61,
+		"action": {
+			"type": "view",
+			"path": "zapret2"
+		},
+		"depends": {
+			"acl": [ "luci-app-zapret2" ],
+			"fs": { "/etc/init.d/zapret2": "executable" }
+		}
+	}
+}

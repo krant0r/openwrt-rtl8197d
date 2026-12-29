@@ -1,0 +1,125 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ru\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#: htdocs/luci-static/resources/view/zapret2.js:34
+msgid "Unknown error"
+msgstr "Неизвестная ошибка"
+
+#: htdocs/luci-static/resources/view/zapret2.js:101
+msgid "The search for a strategy is running, zapret2 is stopped until it ends"
+msgstr "Идёт подбор стратегии, до его конца zapret2 остановлен"
+
+#: htdocs/luci-static/resources/view/zapret2.js:102
+msgid "Restarting…"
+msgstr "Перезапускается…"
+
+#: htdocs/luci-static/resources/view/zapret2.js:103
+msgid "Running"
+msgstr "Работает"
+
+#: htdocs/luci-static/resources/view/zapret2.js:103
+msgid "Stopped"
+msgstr "Остановлен"
+
+#: htdocs/luci-static/resources/view/zapret2.js:129
+msgid "Use"
+msgstr "Взять"
+
+#: htdocs/luci-static/resources/view/zapret2.js:145
+msgid "all sites"
+msgstr "ко всем сайтам"
+
+#: htdocs/luci-static/resources/view/zapret2.js:146
+msgid "only the sites of the list"
+msgstr "только к сайтам из списка"
+
+#: htdocs/luci-static/resources/view/zapret2.js:147
+msgid "the list, and add blocked sites automatically"
+msgstr "к списку, заблокированные добавлять автоматически"
+
+#: htdocs/luci-static/resources/view/zapret2.js:148
+msgid "only the IP addresses of zapret-ip.txt"
+msgstr "только к адресам из zapret-ip.txt"
+
+#: htdocs/luci-static/resources/view/zapret2.js:164
+msgid "Find a strategy"
+msgstr "Подобрать стратегию"
+
+#: htdocs/luci-static/resources/view/zapret2.js:168
+msgid "Stop"
+msgstr "Остановить"
+
+#: htdocs/luci-static/resources/view/zapret2.js:176
+msgid "Changes the first packets of a connection so that the DPI of the provider does not recognize it. Hardware NAT stays on, the rest of the connection does not take processor time."
+msgstr "Меняет первые пакеты соединения, чтобы DPI провайдера его не распознал. Аппаратный NAT остаётся включён, дальше соединение не занимает процессор."
+
+#: htdocs/luci-static/resources/view/zapret2.js:177
+msgid "Manual of the author"
+msgstr "Руководство автора"
+
+#: htdocs/luci-static/resources/view/zapret2.js:180
+msgid "State"
+msgstr "Состояние"
+
+#: htdocs/luci-static/resources/view/zapret2.js:181
+msgid "Enable"
+msgstr "Включить"
+
+#: htdocs/luci-static/resources/view/zapret2.js:182
+msgid "Apply to"
+msgstr "Применять"
+
+#: htdocs/luci-static/resources/view/zapret2.js:182
+msgid "An empty list means all sites."
+msgstr "Пустой список означает все сайты."
+
+#: htdocs/luci-static/resources/view/zapret2.js:183
+msgid "Sites"
+msgstr "Сайты"
+
+#: htdocs/luci-static/resources/view/zapret2.js:183
+msgid "One name per line, subdomains are included."
+msgstr "По одному имени в строке, поддомены учитываются."
+
+#: htdocs/luci-static/resources/view/zapret2.js:184
+msgid "Exceptions"
+msgstr "Исключения"
+
+#: htdocs/luci-static/resources/view/zapret2.js:184
+msgid "These sites are never changed. Not used for \"all sites\"."
+msgstr "Эти сайты не трогать. В режиме «ко всем сайтам» не действует."
+
+#: htdocs/luci-static/resources/view/zapret2.js:185
+msgid "Strategy"
+msgstr "Стратегия"
+
+#: htdocs/luci-static/resources/view/zapret2.js:185
+msgid "Options of nfqws2. They depend on the provider, use the search below."
+msgstr "Параметры nfqws2. Они зависят от провайдера, подобрать можно ниже."
+
+#: htdocs/luci-static/resources/view/zapret2.js:188
+msgid "Search for a strategy"
+msgstr "Подбор стратегии"
+
+#: htdocs/luci-static/resources/view/zapret2.js:189
+msgid "Tries many strategies for one blocked site (blockcheck2, HTTPS with TLS 1.2). It takes from some minutes to an hour. Press \"Use\" next to a result, then save."
+msgstr "Пробует много стратегий на одном заблокированном сайте (blockcheck2, HTTPS с TLS 1.2). Занимает от нескольких минут до часа. Нажмите «Взять» рядом с результатом, потом сохраните."
+
+#: htdocs/luci-static/resources/view/zapret2.js:190
+msgid "Blocked site"
+msgstr "Заблокированный сайт"
+
+#: htdocs/luci-static/resources/view/zapret2.js:209
+msgid "The strategy must not contain any of these characters: %s"
+msgstr "В стратегии нельзя использовать символы: %s"
+
+#: htdocs/luci-static/resources/view/zapret2.js:230
+msgid "Saved, zapret2 is restarting."
+msgstr "Сохранено, zapret2 перезапускается."
+
+#: htdocs/luci-static/resources/view/zapret2.js:234
+msgid "Not saved: %s"
+msgstr "Не сохранено: %s"
