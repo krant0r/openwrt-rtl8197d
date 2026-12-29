@@ -1,0 +1,11 @@
+# apk protects changed files only in /etc, so the package does not own its settings.
+# This makes the missing ones, before the service starts.
+
+Z=/opt/zapret2
+
+[ -e $Z/config ] || cp $Z/config.default $Z/config
+[ -e $Z/ipset/zapret-hosts-user-exclude.txt ] ||
+	cp $Z/ipset/zapret-hosts-user-exclude.txt.default $Z/ipset/zapret-hosts-user-exclude.txt
+touch $Z/ipset/zapret-hosts-user.txt $Z/ipset/zapret-ip-user.txt
+
+exit 0

@@ -4,7 +4,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=zapret2
 PKG_VERSION:=1.0.9
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/bol-van/zapret2/tar.gz/refs/tags/v$(PKG_VERSION)?
@@ -33,14 +33,6 @@ define Package/zapret2/description
   NFQWS2_ENABLE=1 is set in /opt/zapret2/config.
 endef
 
-define Package/zapret2/conffiles
-$(ZDIR)/config
-$(ZDIR)/ipset/zapret-hosts-user.txt
-$(ZDIR)/ipset/zapret-hosts-user-exclude.txt
-$(ZDIR)/ipset/zapret-hosts-auto.txt
-$(ZDIR)/ipset/zapret-ip-user.txt
-endef
-
 # LuaJIT has no port for MIPS-I, so this is the plain Lua. The flags go through the environment,
 # because the makefiles add their own to them.
 ZENV:=$(TARGET_CONFIGURE_OPTS) CFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS)" LDFLAGS="$(TARGET_LDFLAGS)"
@@ -64,9 +56,10 @@ define Package/zapret2/install
 	$(CP) $(PKG_BUILD_DIR)/init.d/custom.d.examples.linux $(1)$(ZDIR)/init.d/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/blockcheck2.sh $(1)$(ZDIR)/
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/config.default $(1)$(ZDIR)/
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/config.default $(1)$(ZDIR)/config
-	touch $(1)$(ZDIR)/ipset/zapret-hosts-user.txt $(1)$(ZDIR)/ipset/zapret-ip-user.txt
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/ipset/zapret-hosts-user-exclude.txt.default $(1)$(ZDIR)/ipset/zapret-hosts-user-exclude.txt
+	# The settings are not in the package, see files/zapret2.defaults
+	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d $(1)/etc/uci-defaults
+	$(INSTALL_DATA) ./files/zapret2.keep $(1)/lib/upgrade/keep.d/zapret2
+	$(INSTALL_BIN) ./files/zapret2.defaults $(1)/etc/uci-defaults/90-zapret2
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/init.d/openwrt/functions $(1)$(ZDIR)/init.d/openwrt/
 	$(INSTALL_DATA) ./files/90-hold-offload $(1)$(ZDIR)/init.d/openwrt/custom.d/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/init.d/openwrt/zapret2 $(1)/etc/init.d/

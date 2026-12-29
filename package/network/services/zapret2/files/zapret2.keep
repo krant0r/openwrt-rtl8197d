@@ -1,0 +1,5 @@
+/opt/zapret2/config
+/opt/zapret2/ipset/zapret-hosts-user.txt
+/opt/zapret2/ipset/zapret-hosts-user-exclude.txt
+/opt/zapret2/ipset/zapret-hosts-auto.txt
+/opt/zapret2/ipset/zapret-ip-user.txt
