@@ -159,7 +159,7 @@ feeds-overlay/packages/   Lexra-патчи Go, Rust и нескольких па
 patches/                  отличия от закреплённого коммита OpenWrt и коммитов фидов
 configs/                  закреплённые коммиты, feeds и конфигурации сборки
 docs/                     план портирования и описание DSA с матрицей тестов
-.github/workflows/ci.yml  проверки на GitHub-hosted runner и полная сборка на self-hosted runner
+.github/workflows/build.yml  проверки, образы Smart Box One и пакеты
 public-key.pem            открытый ключ репозитория пакетов
 ```
 
@@ -269,13 +269,19 @@ sysupgrade -n /tmp/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_s
 
 Без `-n` текущая конфигурация сохраняется. На N300 используйте sysupgrade-образ N300.
 
-Образы, собранные через `.github/workflows/build-images.yml`, ставят пакеты с GitHub Pages того же форка: `https://<владелец>.github.io/<репозиторий>/<коммит>/`. У каждой сборки своя папка (`scripts/publish-feed.sh`), списки пакетов подписаны ключом из секрета `APK_PRIVATE_KEY`, его открытая часть лежит в `public-key.pem`.
+Образы, собранные через `.github/workflows/build.yml`, ставят пакеты с GitHub Pages того же форка: `https://<владелец>.github.io/<репозиторий>/<коммит>/`. У каждой сборки своя папка (`scripts/publish-feed.sh`), списки пакетов подписаны ключом из секрета `APK_PRIVATE_KEY`, его открытая часть лежит в `public-key.pem`.
 
 ## GitHub Actions
 
-`.github/workflows/ci.yml` запускает `lint-and-verify` на `ubuntu-latest` при push и pull request: `bash -n`, shellcheck, проверка структуры и поиск секретов.
+Рабочий процесс один, `.github/workflows/build.yml`:
 
-`build-openwrt` запускается только по `workflow_dispatch` на self-hosted runner с метками `self-hosted`, `linux`, `x64`, `openwrt-rtl8197d`. Он готовит дерево, собирает выбранный профиль и запускает `scripts/check-lexra.sh`.
+| Задание | Когда | Что делает |
+|---|---|---|
+| `check` | каждый push в `main` и каждый pull request | `bash -n`, shellcheck, структура репозитория, поиск секретов |
+| `build` | push в `main`, где изменилась не только документация, или кнопка «Run workflow» | образы Smart Box One для трёх загрузчиков и пакеты, `scripts/check-lexra.sh` |
+| `publish` | после удачной сборки | пакеты на GitHub Pages |
+
+Образы N300 там не собираются, для них есть `scripts/build.sh`. Dependabot (`.github/dependabot.yml`) раз в неделю проверяет версии действий.
 
 ## Использованные проекты
 

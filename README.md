@@ -159,7 +159,7 @@ feeds-overlay/packages/   Lexra patches for Go, Rust and a few packages
 patches/                  diffs against the pinned OpenWrt commit and feed commits
 configs/                  pinned commits, feeds and build configurations
 docs/                     porting plan and DSA design / test matrix
-.github/workflows/ci.yml  lint on GitHub-hosted runners, full build on a self-hosted runner
+.github/workflows/build.yml  checks, Smart Box One images and packages
 public-key.pem            public key of the package repository, if present
 ```
 
@@ -269,13 +269,19 @@ sysupgrade -n /tmp/openwrt-25.12-snapshot-r0-b5d9aadb-rtl8197d-generic-beeline_s
 
 Drop `-n` to keep the current configuration. Use the N300 sysupgrade image on N300.
 
-Images built by `.github/workflows/build-images.yml` install packages from GitHub Pages of the same fork, `https://<owner>.github.io/<repository>/<commit>/`. Every build has its own directory (`scripts/publish-feed.sh`), and its indexes are signed with the key in the `APK_PRIVATE_KEY` secret, whose public part is `public-key.pem`.
+Images built by `.github/workflows/build.yml` install packages from GitHub Pages of the same fork, `https://<owner>.github.io/<repository>/<commit>/`. Every build has its own directory (`scripts/publish-feed.sh`), and its indexes are signed with the key in the `APK_PRIVATE_KEY` secret, whose public part is `public-key.pem`.
 
 ## GitHub Actions
 
-`.github/workflows/ci.yml` runs `lint-and-verify` on `ubuntu-latest` for pushes and pull requests: `bash -n`, shellcheck, repository layout, and a secret scan.
+`.github/workflows/build.yml` is the only workflow:
 
-`build-openwrt` runs only on `workflow_dispatch` on a self-hosted runner labeled `self-hosted`, `linux`, `x64`, `openwrt-rtl8197d`. It prepares the tree, builds the selected profile, and runs `scripts/check-lexra.sh`.
+| Job | When | What |
+|---|---|---|
+| `check` | every push to `main`, every pull request | `bash -n`, shellcheck, repository layout, secret scan |
+| `build` | a push to `main` that changes more than the documentation, or the "Run workflow" button | Smart Box One images for all three bootloaders and the packages, `scripts/check-lexra.sh` |
+| `publish` | after a good build | packages on GitHub Pages |
+
+N300 images are not built there, use `scripts/build.sh`. Dependabot (`.github/dependabot.yml`) checks the versions of the actions once a week.
 
 ## Credits / References
 
