@@ -48,7 +48,7 @@
 
 У RLX5281 нет инструкций невыровненного доступа `lwl`, `lwr`, `swl` и `swr`, а также нет `rdhwr`. Тулчейн и эмуляция в ядре учитывают это ограничение.
 
-Базовый коммит OpenWrt: `b5d9aadbded572a880250b823718d247c4238c0a` (OpenWrt 25.12). Ядро: Linux 6.18.68. Готовые образы и пакеты: [релизы](https://github.com/krant0r/openwrt-rtl8197d/releases).
+Базовый коммит OpenWrt: `c1ce215cbc36b0ce9ba2c4f73a7860f83d441406` (OpenWrt 25.12.7). Ядро: Linux 6.18.71. Готовые образы и пакеты: [релизы](https://github.com/krant0r/openwrt-rtl8197d/releases).
 
 ### Поиск радаров (DFS)
 
@@ -204,7 +204,7 @@ L2TP, WireGuard, PPTP, OpenVPN и SSTP измерены по кабелю в о�
 
 ## Возможности
 
-- OpenWrt 25.12 и Linux 6.18.68.
+- OpenWrt 25.12.7 и Linux 6.18.71.
 - Нативный Lexra-тулчейн: binutils 2.45.1, GCC 15.2.0 и musl, а также патчи Go и Rust для RLX5281. Собранный код проверяется на отсутствие `lwl`/`lwr`/`swl`/`swr`.
 - 5-портовый DSA-драйвер (`kmod-rtl8196e-dsa`) для `lan1`–`lan4` и `wan`: аппаратные VLAN, FDB, счётчики MIB, mirroring, IGMP MDB, Pause и EEE, ingress policer, storm control и `BMCR_PDOWN`, чтобы `ip link set <port> down` физически выключал PHY.
 - `kmod-rtl8196e-dsa` встроен в образы и загружается автоматически. Тот же модуль опубликован отдельным `.apk`.
@@ -251,7 +251,7 @@ docs/                     инструкции, списки пакетов, о�
 public-key.pem            открытый ключ репозитория пакетов
 ```
 
-`patches/openwrt/0001-openwrt-rtl8197d-base.part*.patch` — diff отслеживаемых файлов OpenWrt относительно `b5d9aadb`. В нём обновления упаковки ядра под Linux 6.18 и удаление старых generic-патчей 6.12.
+`patches/openwrt/0001-openwrt-rtl8197d-base.part*.patch` — diff отслеживаемых файлов OpenWrt относительно `c1ce215c`. В нём обновления упаковки ядра под Linux 6.18 и удаление старых generic-патчей 6.12.
 
 ## Сборка из исходников
 

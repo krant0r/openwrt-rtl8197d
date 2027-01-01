@@ -48,7 +48,7 @@ This repository contains the sources, patches, custom packages and helper script
 
 RLX5281 does not implement the unaligned load/store instructions `lwl`, `lwr`, `swl` and `swr`, and it has no `rdhwr`. The toolchain and the kernel emulation path are built around that restriction.
 
-The base OpenWrt commit is `b5d9aadbded572a880250b823718d247c4238c0a` (OpenWrt 25.12). The kernel is Linux 6.18.68. Images and packages: [releases](https://github.com/krant0r/openwrt-rtl8197d/releases).
+The base OpenWrt commit is `c1ce215cbc36b0ce9ba2c4f73a7860f83d441406` (OpenWrt 25.12.7). The kernel is Linux 6.18.71. Images and packages: [releases](https://github.com/krant0r/openwrt-rtl8197d/releases).
 
 ### Radar detection (DFS)
 
@@ -204,7 +204,7 @@ L2TP, WireGuard, PPTP, OpenVPN and SSTP were measured by cable under the same co
 
 ## Features
 
-- OpenWrt 25.12 with Linux 6.18.68.
+- OpenWrt 25.12.7 with Linux 6.18.71.
 - Native Lexra toolchain: binutils 2.45.1, GCC 15.2.0 and musl, plus Go and Rust patches for RLX5281. Generated code is checked for `lwl`/`lwr`/`swl`/`swr`.
 - 5-port DSA switch driver (`kmod-rtl8196e-dsa`) for `lan1`–`lan4` and `wan`: hardware VLAN, FDB, MIB counters, mirroring, IGMP MDB, pause and EEE, ingress policer, storm control, and `BMCR_PDOWN` so `ip link set <port> down` powers the PHY down.
 - `kmod-rtl8196e-dsa` is built into the images and autoloaded. The same module is also published as a separate `.apk`.
@@ -251,7 +251,7 @@ docs/                     guides, package lists, DSA design / test matrix
 public-key.pem            public key of the package repository
 ```
 
-`patches/openwrt/0001-openwrt-rtl8197d-base.part*.patch` is the diff of tracked OpenWrt files against `b5d9aadb`. It includes the Linux 6.18 updates of generic kernel packaging and the removal of the old 6.12 generic patches.
+`patches/openwrt/0001-openwrt-rtl8197d-base.part*.patch` is the diff of tracked OpenWrt files against `c1ce215c`. It includes the Linux 6.18 updates of generic kernel packaging and the removal of the old 6.12 generic patches.
 
 ## Build from source
 

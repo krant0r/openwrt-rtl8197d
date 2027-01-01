@@ -12,7 +12,7 @@ For people and for LLM agents (Claude Code, Kilo, Cursor and others). An agent c
 | 2 | The CPU has no `lwl`, `lwr`, `swl`, `swr` | Only the patched GCC, Go and Rust of this repository are suitable. The script checks the result |
 | 3 | 64 MB of memory, about 20 MB free | A program that needs more than 15–20 MB is risky. Limit Go with `GOMEMLIMIT` and `GOGC` |
 | 4 | About 7 MB of flash free | Look at the size in the flash, not at the size of the file. See [A large program](#a-large-program) |
-| 5 | Target `rtl8197d/generic`, architecture `mips_lx5280`, musl, kernel 6.18.68, `apk` packages | `.ipk` files and the SDK from openwrt.org are not suitable |
+| 5 | Target `rtl8197d/generic`, architecture `mips_lx5280`, musl, kernel 6.18.71, `apk` packages | `.ipk` files and the SDK from openwrt.org are not suitable |
 | 6 | A kernel module fits only the firmware of the same build | Do not install your own `kmod-*` on a release. Add it to the [firmware build](#add-the-package-to-the-builds) |
 
 Rules for an agent:
