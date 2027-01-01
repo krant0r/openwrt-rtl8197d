@@ -1,0 +1,32 @@
+From aac5d9d33e739cf050e1ac3048b2885f150b343a Mon Sep 17 00:00:00 2001
+From: Felix Fietkau <nbd@nbd.name>
+Date: Thu, 16 Jul 2026 19:55:39 +0200
+Subject: [PATCH] interface: do not bring up an interface pending removal
+
+interface_set_up refuses to start an interface whose config state is
+IFC_REMOVE, but the device event path through interface_check_state
+lacked the same guard. A link event arriving between the removal
+being scheduled and the remove timer firing could bring the interface
+back up, after which interface_do_remove freed a running interface
+and re-queued it into the hotplug event queue after IFEV_FREE,
+leaving a dangling pointer behind.
+
+Signed-off-by: Felix Fietkau <nbd@nbd.name>
+---
+ interface.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/interface.c b/interface.c
+index 039f601..5d58af9 100644
+--- a/interface.c
++++ b/interface.c
+@@ -386,7 +386,8 @@ interface_check_state(struct interface *iface)
+ 		if (!iface->available)
+ 			return;
+ 
+-		if (iface->autostart && iface->enabled && link_state && !config_init)
++		if (iface->autostart && iface->enabled && link_state &&
++		    !config_init && iface->config_state != IFC_REMOVE)
+ 			__interface_set_up(iface);
+ 		break;
+ 	default:

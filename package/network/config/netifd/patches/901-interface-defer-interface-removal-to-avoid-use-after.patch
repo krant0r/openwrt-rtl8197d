@@ -1,0 +1,116 @@
+From 795735b47dfea58cc093ecadc6aaba924d314e79 Mon Sep 17 00:00:00 2001
+From: Felix Fietkau <nbd@nbd.name>
+Date: Thu, 2 Jul 2026 17:44:29 +0200
+Subject: [PATCH] interface: defer interface removal to avoid use-after-free
+
+interface_handle_config_change() called interface_do_remove()
+synchronously, freeing the interface while callers further up the
+stack still dereference it. For a dynamic interface with an immediate
+proto (static, none), __interface_set_down() sets IFC_REMOVE and the
+PROTO_CMD_TEARDOWN event delivers IFPEV_DOWN inline, so the interface
+was freed before __interface_set_down() ran interface_flush_state() on
+it. The same synchronous free corrupted the vlist walks in
+interface_set_down(NULL) and interface_stop_jail(), the caller
+interface_main_dev_cb(), and interface_do_remove() itself when
+removing a dynamic interface that is still up (recursive removal
+through the forced teardown in interface_cleanup()).
+
+Defer the removal through the existing remove_timer. Keep config_state
+at IFC_REMOVE during the deferral so the timer callback can re-check
+it, and guard against re-arming while a removal is already pending.
+Since interfaces pending removal now stay in the tree until the timer
+fires, cancel the removal when the interface config is updated
+(interface_change_config() only rewrites config_state when it decides
+to reload, so a re-add with identical config would otherwise still be
+freed) and refuse to bring up an interface whose removal is pending,
+so interface_start_pending() does not bounce a config-deleted
+autostart interface after the flush.
+
+Signed-off-by: Felix Fietkau <nbd@nbd.name>
+---
+ interface.c | 38 +++++++++++++++++++++++++++++++++++++-
+ interface.h |  1 +
+ 2 files changed, 38 insertions(+), 1 deletion(-)
+
+diff --git a/interface.c b/interface.c
+index c8771bf..039f601 100644
+--- a/interface.c
++++ b/interface.c
+@@ -722,6 +722,20 @@ interface_do_remove(struct interface *iface)
+ 	interface_free(iface);
+ }
+ 
++static void
++interface_remove_cb(struct uloop_timeout *timeout)
++{
++	struct interface *iface = container_of(timeout, struct interface, remove_timer);
++
++	if (iface->config_state != IFC_REMOVE) {
++		iface->remove_pending = false;
++		iface->remove_timer.cb = NULL;
++		return;
++	}
++
++	interface_do_remove(iface);
++}
++
+ static void
+ interface_do_reload(struct interface *iface)
+ {
+@@ -744,7 +758,19 @@ interface_handle_config_change(struct interface *iface)
+ 		interface_do_reload(iface);
+ 		break;
+ 	case IFC_REMOVE:
+-		interface_do_remove(iface);
++		/*
++		 * Defer the removal: this runs from within interface_proto_event()
++		 * for immediate protos and from vlist walks whose callers still
++		 * dereference the interface afterwards, so freeing it here would
++		 * leave dangling pointers up the call stack
++		 */
++		__set_config_state(iface, IFC_REMOVE);
++		if (iface->remove_pending)
++			return;
++
++		iface->remove_pending = true;
++		iface->remove_timer.cb = interface_remove_cb;
++		uloop_timeout_set(&iface->remove_timer, 1);
+ 		return;
+ 	}
+ 	if (iface->autostart)
+@@ -1139,6 +1165,9 @@ interface_set_up(struct interface *iface)
+ 	int ret;
+ 	const char *error = NULL;
+ 
++	if (iface->config_state == IFC_REMOVE)
++		return;
++
+ 	iface->autostart = true;
+ 	netifd_ucode_check_network_enabled();
+ 
+@@ -1289,6 +1318,13 @@ interface_change_config(struct interface *if_old, struct interface *if_new)
+ 	struct blob_attr *old_config = if_old->config;
+ 	bool reload = false, reload_ip = false, update_prefix_delegation = false;
+ 
++	/*
++	 * The interface is being redefined: cancel a pending deferred removal,
++	 * which would otherwise free it once the remove timer fires
++	 */
++	if (if_old->config_state == IFC_REMOVE)
++		__set_config_state(if_old, IFC_NORMAL);
++
+ #define FIELD_CHANGED_STR(field)					\
+ 		((!!if_old->field != !!if_new->field) ||		\
+ 		 (if_old->field &&					\
+diff --git a/interface.h b/interface.h
+index eef620c..946dfcc 100644
+--- a/interface.h
++++ b/interface.h
+@@ -125,6 +125,7 @@ struct interface {
+ 	bool policy_rules_set;
+ 	bool link_up_event;
+ 	bool renew;
++	bool remove_pending;
+ 
+ 	time_t start_time;
+ 	enum interface_state state;
