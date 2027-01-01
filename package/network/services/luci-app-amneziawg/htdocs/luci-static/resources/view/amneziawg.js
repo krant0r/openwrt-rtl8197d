@@ -298,7 +298,8 @@ return view.extend({
 	writeKey({ own, peer, host, port }, mtu) {
 		const name = this.name;
 		const old = this.peer();
-		const size = own.mtu || mtu;
+		/* A .conf file often has no MTU; 1376 is the value of the Amnezia app and fits PPPoE and L2TP */
+		const size = own.mtu || mtu || 1376;
 
 		if (!uci.get('network', name))
 			uci.add('network', 'interface', name);
@@ -306,7 +307,7 @@ return view.extend({
 		uci.set('network', name, 'proto', 'amneziawg');
 		uci.set('network', name, 'private_key', own.privatekey);
 		uci.set('network', name, 'addresses', own.address.split(',').map((a) => a.trim()).filter((a) => a));
-		uci.set('network', name, 'mtu', size ? String(size) : null);
+		uci.set('network', name, 'mtu', String(size));
 
 		for (const key in OPTIONS) {
 			const value = own[key];
