@@ -134,7 +134,7 @@ CONFIG_PACKAGE_tailscale=m
 CONFIG_PACKAGE_tailsocks=m
 CONFIG_PACKAGE_kmod-loop=m
 
-# As packages: what luci-app-5gmodem-lite needs, its author has his own repository
+# As packages: what luci-app-5gmodem-lite needs. Its author publishes it in his own repository
 CONFIG_PACKAGE_sms-tool=m
 CONFIG_PACKAGE_coreutils=m
 CONFIG_PACKAGE_coreutils-stty=m
