@@ -39,12 +39,12 @@ The search checks HTTPS with TLS 1.2. For HTTP, TLS 1.3 and QUIC run `/opt/zapre
 
 ## Which sites
 
-| Mode | What it does |
-|---|---|
-| all sites | the simplest one, but it can break sites that worked before |
-| only the sites of the list | changes connections to these sites and their subdomains only. **An empty list means all sites** |
-| the list, and add blocked sites automatically | adds a site after some failed connections |
-| only the IP addresses of `zapret-ip.txt` | other sites go directly. **With an empty list zapret2 does nothing**, see below |
+| # | Mode | What it does |
+|---|---|---|
+| 1 | all sites | the simplest one, but it can break sites that worked before |
+| 2 | only the sites of the list | changes connections to these sites and their subdomains only. **An empty list means all sites** |
+| 3 | the list, and add blocked sites automatically | adds a site after some failed connections |
+| 4 | only the IP addresses of `zapret-ip.txt` | other sites go directly. **With an empty list zapret2 does nothing**, see below |
 
 The exceptions are not used with "all sites".
 
@@ -73,12 +73,12 @@ Leave `FLOWOFFLOAD` in the file as `donttouch`.
 
 ## Files and commands
 
-| What | Where |
-|---|---|
-| Settings | `/opt/zapret2/config`, the original ones in `config.default` |
-| Sites and exceptions | `/opt/zapret2/ipset/zapret-hosts-user.txt`, `zapret-hosts-user-exclude.txt` |
-| Stop, start | `/etc/init.d/zapret2 stop`, `start` |
-| Firewall rules | `nft list table inet zapret2` |
-| Remove | `apk del luci-app-zapret2 zapret2` |
+| # | What | Where |
+|---|---|---|
+| 1 | Settings | `/opt/zapret2/config`, the original ones in `config.default` |
+| 2 | Sites and exceptions | `/opt/zapret2/ipset/zapret-hosts-user.txt`, `zapret-hosts-user-exclude.txt` |
+| 3 | Stop, start | `/etc/init.d/zapret2 stop`, `start` |
+| 4 | Firewall rules | `nft list table inet zapret2` |
+| 5 | Remove | `apk del luci-app-zapret2 zapret2` |
 
 All options: [manual of the author](https://github.com/bol-van/zapret2/blob/master/docs/manual.en.md).

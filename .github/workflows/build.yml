@@ -33,7 +33,7 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             build=false
           elif [ "$EVENT" = push ] && git fetch -q --depth=1 origin "$BEFORE"; then
-            git diff --quiet "$BEFORE" HEAD -- . ':!*.md' ':!docs' ':!docker' ':!.github/dependabot.yml' && build=false
+            git diff --quiet "$BEFORE" HEAD -- . ':!*.md' ':!docs' ':!docker' ':!scripts/number-tables.py' ':!.github/dependabot.yml' && build=false
           fi
           echo "build=$build" | tee -a "$GITHUB_OUTPUT"
 

@@ -3,7 +3,7 @@
 # Usage: build-package.sh PACKAGE...     names as in "apk add"
 #   OPENWRT_DIR  OpenWrt tree, made on the first run (default: openwrt in the repository)
 #   OUT          where the finished .apk files go (default: out in the repository)
-# The first run also builds the cross toolchain, the next ones only the packages.
+# The first run also builds the cross toolchain and the kernel, the next ones only the packages.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -40,7 +40,6 @@ done
 make -C "$OPENWRT_DIR" defconfig
 
 targets=()
-kernel=false
 for name in "$@"; do
 	grep -qxE "CONFIG_PACKAGE_$name=[ym]" "$OPENWRT_DIR/.config" ||
 		{ echo "unknown package, or its dependencies cannot be met: $name" >&2; exit 1; }
@@ -48,7 +47,6 @@ for name in "$@"; do
 	source=$(awk -v p="$name" '/^Source-Makefile: /{m=$2} $1=="Package:" && $2==p {print m; exit}' "$OPENWRT_DIR/tmp/.packageinfo")
 	[ -n "$source" ] || { echo "no recipe of $name" >&2; exit 1; }
 	targets+=("$(dirname "$source")/compile")
-	[[ $name != kmod-* ]] || kernel=true
 done
 
 if ! compgen -G "$OPENWRT_DIR/staging_dir/toolchain-*/stamp/.package-toolchain-ready" > /dev/null; then
@@ -56,7 +54,8 @@ if ! compgen -G "$OPENWRT_DIR/staging_dir/toolchain-*/stamp/.package-toolchain-r
 	run toolchain/install
 	for dir in "$OPENWRT_DIR"/staging_dir/toolchain-*/; do touch "${dir}stamp/.package-toolchain-ready"; done
 fi
-! $kernel || run target/linux/compile
+# Every package depends on the kernel tree, also the ones without modules
+run target/linux/compile
 mapfile -t targets < <(printf '%s\n' "${targets[@]}" | sort -u)
 for target in "${targets[@]}"; do run "$target"; done
 

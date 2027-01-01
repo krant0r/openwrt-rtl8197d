@@ -4,12 +4,12 @@
 
 ## How to connect
 
-| What you connect | What is in the firmware | What to install | What to set up |
-|---|---|---|---|
-| Huawei HiLink, ZTE with `cdc_ether`, RNDIS modems | everything | nothing | nothing, the interface `modem` is ready |
-| Android phone | everything | nothing | switch on USB tethering on the phone |
-| A stick without a page of its own: NCM, QMI, MBIM, PPP | everything | nothing | [add an interface with the APN](#a-modem-without-a-page-of-its-own-ncm-qmi-mbim-ppp) |
-| iPhone | the interface `modem` | `kmod-usb-net-ipheth`, `usbmuxd` | [tap "Trust"](#iphone) |
+| # | What you connect | What is in the firmware | What to install | What to set up |
+|---|---|---|---|---|
+| 1 | Huawei HiLink, ZTE with `cdc_ether`, RNDIS modems | everything | nothing | nothing, the interface `modem` is ready |
+| 2 | Android phone | everything | nothing | switch on USB tethering on the phone |
+| 3 | A stick without a page of its own: NCM, QMI, MBIM, PPP | everything | nothing | [add an interface with the APN](#a-modem-without-a-page-of-its-own-ncm-qmi-mbim-ppp) |
+| 4 | iPhone | the interface `modem` | `kmod-usb-net-ipheth`, `usbmuxd` | [tap "Trust"](#iphone) |
 
 All packages of the firmware: [list](packages.en.md).
 
@@ -38,12 +38,12 @@ The router makes the connection, so it needs the APN of the operator.
 3. Choose the device, enter the APN and, if needed, the PIN.
 4. On the tab "Firewall Settings" choose the zone `wan`, save and apply.
 
-| Mode | Protocol | Device |
-|---|---|---|
-| NCM, for example Huawei E3372s | NCM | `/dev/cdc-wdm0`, if it is missing `/dev/ttyUSB0` |
-| QMI | QMI Cellular | `/dev/cdc-wdm0` |
-| MBIM | MBIM Cellular | `/dev/cdc-wdm0` |
-| PPP, old 3G | UMTS/GPRS/EV-DO | `/dev/ttyUSB0`, if it does not work the next number |
+| # | Mode | Protocol | Device |
+|---|---|---|---|
+| 1 | NCM, for example Huawei E3372s | NCM | `/dev/cdc-wdm0`, if it is missing `/dev/ttyUSB0` |
+| 2 | QMI | QMI Cellular | `/dev/cdc-wdm0` |
+| 3 | MBIM | MBIM Cellular | `/dev/cdc-wdm0` |
+| 4 | PPP, old 3G | UMTS/GPRS/EV-DO | `/dev/ttyUSB0`, if it does not work the next number |
 
 The driver shows the mode of the modem: `logread | grep -iE "ncm|qmi|mbim|option"`.
 
@@ -51,11 +51,11 @@ The driver shows the mode of the modem: `logread | grep -iE "ncm|qmi|mbim|option
 
 These work with the same drivers on plain OpenWrt:
 
-| Vendor | Models | On the Smart Box One |
-|---|---|---|
-| ZTE | MF823 | ✅ works |
-| ZTE | MF825, MF79, MF920RU | 🧪 not tested |
-| Huawei | E3372, E8372, E5573, E8278, E5785 | 🧪 not tested |
+| # | Vendor | Models | On the Smart Box One |
+|---|---|---|---|
+| 1 | ZTE | MF823 | ✅ works |
+| 2 | ZTE | MF825, MF79, MF920RU | 🧪 not tested |
+| 3 | Huawei | E3372, E8372, E5573, E8278, E5785 | 🧪 not tested |
 
 E5573, E5785 and MF920RU are pocket routers with their own Wi-Fi and battery, they are connected with a USB cable. One model can have different firmware, so the driver may differ.
 
@@ -63,27 +63,27 @@ E5573, E5785 and MF920RU are pocket routers with their own Wi-Fi and battery, th
 
 ✅ worked on the router. 🧪 the driver lists the model or fits it, not tested on the router.
 
-| | Chip or vendor | Modems | Driver |
-|---|---|---|---|
-| ✅ | Qualcomm MDM9215 | ZTE MF823 | `cdc_ether` |
-| 🧪 | HiSilicon Balong | Huawei E3372h with the HiLink firmware | `cdc_ether` |
-| 🧪 | Qualcomm, QMI mode | ZTE MF820D, MF821D, MF667; Quectel EC21, EC25, EP06, EM12, RM500Q; SIMCom SIM7600; Sierra MC7304, MC7354, MC7455; Dell DW5821e | `qmi_wwan` |
-| 🧪 | any, RNDIS mode | modems and phones that look like an RNDIS network card | `rndis_host` |
-| 🧪 | any, PPP mode | old 3G modems by ZTE, Huawei and others | `option` |
-| 🧪 | any, MBIM mode | LTE and 5G modules for laptops in the MBIM mode | `cdc_mbim` |
-| 🧪 | any, NCM mode | Huawei E3372s | `huawei_cdc_ncm`, `cdc_ncm` |
-| 🧪 | Apple | iPhone with Personal Hotspot | `ipheth` |
+| # | | Chip or vendor | Modems | Driver |
+|---|---|---|---|---|
+| 1 | ✅ | Qualcomm MDM9215 | ZTE MF823 | `cdc_ether` |
+| 2 | 🧪 | HiSilicon Balong | Huawei E3372h with the HiLink firmware | `cdc_ether` |
+| 3 | 🧪 | Qualcomm, QMI mode | ZTE MF820D, MF821D, MF667; Quectel EC21, EC25, EP06, EM12, RM500Q; SIMCom SIM7600; Sierra MC7304, MC7354, MC7455; Dell DW5821e | `qmi_wwan` |
+| 4 | 🧪 | any, RNDIS mode | modems and phones that look like an RNDIS network card | `rndis_host` |
+| 5 | 🧪 | any, PPP mode | old 3G modems by ZTE, Huawei and others | `option` |
+| 6 | 🧪 | any, MBIM mode | LTE and 5G modules for laptops in the MBIM mode | `cdc_mbim` |
+| 7 | 🧪 | any, NCM mode | Huawei E3372s | `huawei_cdc_ncm`, `cdc_ncm` |
+| 8 | 🧪 | Apple | iPhone with Personal Hotspot | `ipheth` |
 
 The `option` driver knows about 1600 variants of modems, `qmi_wwan` about 450.
 
 ## Huawei: HiLink or NCM
 
-| | HiLink | NCM |
-|---|---|---|
-| How to tell | the modem has its own page, usually `http://192.168.8.1` | no page of its own |
-| Example | E3372h | E3372s |
-| Who makes the connection | the modem | the router |
-| Interface | the ready `modem` | add one with the protocol "NCM", [how](#a-modem-without-a-page-of-its-own-ncm-qmi-mbim-ppp) |
+| # | | HiLink | NCM |
+|---|---|---|---|
+| 1 | How to tell | the modem has its own page, usually `http://192.168.8.1` | no page of its own |
+| 2 | Example | E3372h | E3372s |
+| 3 | Who makes the connection | the modem | the router |
+| 4 | Interface | the ready `modem` | add one with the protocol "NCM", [how](#a-modem-without-a-page-of-its-own-ncm-qmi-mbim-ppp) |
 
 The firmware of an E3372 can be changed, so go by the page of the modem, not by its name.
 

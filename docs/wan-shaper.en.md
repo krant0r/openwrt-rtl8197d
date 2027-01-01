@@ -29,23 +29,23 @@ Nothing is limited until it is enabled.
 
 Laptop → router → WAN through hardware NAT.
 
-| Limit | Upload | Ping during the upload | CPU |
-|---|---|---|---|
-| none | 97.1 Mbit/s | 8–91 ms | 17 % |
-| 30 Mbit/s | 29.3 Mbit/s | not measured | not measured |
-| 20 Mbit/s | 19.7 Mbit/s | 8–9 ms | 19 % |
-| 5 Mbit/s | 5.0 Mbit/s | 25–35 ms | 8 % |
+| # | Limit | Upload | Ping during the upload | CPU |
+|---|---|---|---|---|
+| 1 | none | 97.1 Mbit/s | 8–91 ms | 17 % |
+| 2 | 30 Mbit/s | 29.3 Mbit/s | not measured | not measured |
+| 3 | 20 Mbit/s | 19.7 Mbit/s | 8–9 ms | 19 % |
+| 4 | 5 Mbit/s | 5.0 Mbit/s | 25–35 ms | 8 % |
 
 The download stayed at 94.7 Mbit/s. The limit is there again after a lost link, a restart of the network and a reboot. A wrong value sets no limit and writes a line into the system log.
 
 ## Limit or SQM
 
-| | Upload limit | SQM |
-|---|---|---|
-| Works together with hardware NAT | yes | no |
-| Limits the download | no | yes |
-| Shares the speed fairly between devices | no | yes |
-| Work for the processor | none for hardware NAT | all the traffic |
+| # | | Upload limit | SQM |
+|---|---|---|---|
+| 1 | Works together with hardware NAT | yes | no |
+| 2 | Limits the download | no | yes |
+| 3 | Shares the speed fairly between devices | no | yes |
+| 4 | Work for the processor | none for hardware NAT | all the traffic |
 
 Use only one of them on an interface. If SQM already has its queue there, the limit is not set and the system log says so.
 
