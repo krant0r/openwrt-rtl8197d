@@ -109,7 +109,7 @@
 | 26 | 🧪 | Спящие телефоны | кадры «для всех» ждут пробуждения | с настоящим спящим телефоном не проверено |
 | 27 | 🚫 | Поиск радаров (DFS) | нужен, чтобы Wi-Fi не мешал метеорологическим и военным радарам на каналах 52–64 и 100–144; [подробнее](#поиск-радаров-dfs) | в драйвере его нет, его можно доработать, но пользы мало: каналы 36–48 и 149–165 работают без поиска радаров |
 |  |  | **VPN** |  |  |
-| 28 | ✅ | AmneziaWG | пакет; приём 1,9–2,0 МБ/с, отдача 1,9–2,0 МБ/с, процессор 93–100% | скорость ограничивает процессор; через Wi-Fi 2,4 ГГц и далёкий сервер 9–10 Мбит/с |
+| 28 | ✅ | AmneziaWG | пакет со страницей в LuCI: ключ из файла `.vpn` или `.conf`, через туннель весь интернет или только выбранные сети, вход на роутер из VPN; приём 1,9–2,0 МБ/с, отдача 1,9–2,0 МБ/с, процессор 93–100% | скорость ограничивает процессор; через Wi-Fi 2,4 ГГц и далёкий сервер 9–10 Мбит/с |
 | 29 | ✅ | Podkop | пакеты; VLESS с REALITY и Vision: приём 1,5, отдача 1,3–1,5 МБ/с, процессор 50–85% | только TCP; при запуске DNS не отвечает несколько секунд |
 | 30 | ✅ | [zapret2](https://github.com/bol-van/zapret2) | пакет со страницей в LuCI; оригинал автора, версия 1.0.9; подбор стратегии прямо на странице; [инструкция](docs/zapret2.md). У настоящего провайдера ноутбук за роутером открыл YouTube, Instagram и X, без zapret2 они не открывались. Аппаратный NAT остаётся включён: 94 Мбит/с, процессор до 12% | по умолчанию выключен, стратегию надо подбирать под провайдера; из найденных подбором часть работает не со всеми сайтами и браузерами; новых соединений HTTPS около 40 в секунду вместо 300 с лишним; только IPv4; видео и QUIC не проверены |
 | 31 | ✅ | `wireproxy-awg` | пакет, прокси SOCKS5 и HTTP через AmneziaWG; 0,09 МБ/с, процессор 100% | очень медленно и занимает 5 МБ, лучше AmneziaWG |
@@ -178,7 +178,7 @@ L2TP, WireGuard, PPTP, AmneziaWG, OpenVPN и SSTP измерены по кабе
 | 8 | `podkop` | маршрут по спискам через прокси | пакет | [github.com/itdoginfo/podkop](https://github.com/itdoginfo/podkop) |
 | 9 | `kmod-amneziawg` | модуль ядра AmneziaWG | пакет | [github.com/amnezia-vpn/amneziawg-linux-kernel-module](https://github.com/amnezia-vpn/amneziawg-linux-kernel-module) |
 | 10 | `amneziawg-tools` | настройка AmneziaWG | пакет | [github.com/amnezia-vpn/amneziawg-tools](https://github.com/amnezia-vpn/amneziawg-tools) |
-| 11 | `luci-proto-amneziawg` | страница AmneziaWG в LuCI | пакет | [github.com/karen07/amneziawg-openwrt-package](https://github.com/karen07/amneziawg-openwrt-package) |
+| 11 | `luci-proto-amneziawg` | протокол AmneziaWG в LuCI | пакет | [github.com/karen07/amneziawg-openwrt-package](https://github.com/karen07/amneziawg-openwrt-package) |
 | 12 | `wireproxy-awg` | прокси через AmneziaWG | пакет | [github.com/artem-russkikh/wireproxy-awg](https://github.com/artem-russkikh/wireproxy-awg) |
 | 13 | `tailscale` | Tailscale и Headscale | пакет | [github.com/tailscale/tailscale](https://github.com/tailscale/tailscale) |
 | 14 | `tailsocks` | прокси через Tailscale | пакет | [github.com/ItalyPaleAle/tailsocks](https://github.com/ItalyPaleAle/tailsocks) |

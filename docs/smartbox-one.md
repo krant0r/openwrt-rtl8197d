@@ -156,12 +156,12 @@ config device
 
 ```sh
 apk update
-apk add luci-proto-amneziawg
+apk add luci-app-amneziawg luci-i18n-amneziawg-ru
 ```
 
 | № | Пакет | Что это | Проверен на роутере |
 |---|---|---|---|
-| 1 | `luci-proto-amneziawg` | VPN AmneziaWG со страницей в LuCI, модуль и команда `awg` ставятся сами | да, 15–16 Мбит/с по кабелю |
+| 1 | `luci-app-amneziawg`, `luci-i18n-amneziawg-ru` | VPN AmneziaWG со страницей «Службы» → AmneziaWG: вставить файл `.vpn` или `.conf` и включить. Модуль и команда `awg` ставятся сами | да, 15–16 Мбит/с по кабелю |
 | 2 | `wireproxy-awg` | прокси SOCKS5 и HTTP через AmneziaWG, занимает 5 МБ | да, но медленно: 0,09 МБ/с |
 | 3 | `podkop`, `luci-app-podkop`, `luci-i18n-podkop-ru` | выбор сайтов, которые идут через сервер VLESS | да, 1,5 МБ/с |
 

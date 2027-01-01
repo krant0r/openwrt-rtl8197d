@@ -1,0 +1,14 @@
+{
+	"admin/services/amneziawg": {
+		"title": "AmneziaWG",
+		"order": 62,
+		"action": {
+			"type": "view",
+			"path": "amneziawg"
+		},
+		"depends": {
+			"acl": [ "luci-app-amneziawg" ],
+			"uci": { "network": true }
+		}
+	}
+}

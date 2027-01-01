@@ -1,0 +1,8 @@
+#!/bin/sh
+# netifd learns a new protocol only when it starts. rpcd kills a command after 30 seconds, so in the background.
+
+case "$1" in
+restart-network)
+	start-stop-daemon -S -b -x /etc/init.d/network -- restart </dev/null >/dev/null 2>&1
+	;;
+esac

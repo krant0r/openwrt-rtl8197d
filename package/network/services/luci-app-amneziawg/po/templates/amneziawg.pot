@@ -1,0 +1,158 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8"
+
+#: htdocs/luci-static/resources/view/amneziawg.js:47
+msgid "The .vpn file is damaged."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:53
+msgid "There is no AmneziaWG connection in this file."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:80
+msgid "This is not a configuration of AmneziaWG."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:87
+msgid "Wrong value of %s."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:93
+msgid "The configuration must have one [Interface] and one [Peer]."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:172
+msgid "server %s, address of the router %s"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:175
+msgid "not set"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:191
+msgid "Off"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:192
+msgid "No answer from the server"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:193
+msgid "No connection, the last answer was %d min ago"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:194
+msgid "Connected"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:196
+msgid "received %1024mB, sent %1024mB"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:229
+msgid "only these networks"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:230
+msgid "the whole Internet"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:235
+msgid "Networks"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:236
+msgid "Separated by spaces. If empty, the network of the VPN is taken from the address of the router."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:250
+msgid "A VPN that hides itself from the DPI of the provider. The router connects to a server as a client."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:252
+msgid "The network service does not know AmneziaWG yet. Restart it once after the installation: the network of the router is gone for about a minute."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:257
+msgid "Restarting the network. Open this page again in a minute."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:258
+msgid "Restart the network"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:261
+msgid "State"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:262
+msgid "Enable"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:263
+msgid "Connection"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:266
+msgid "New key"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:268
+msgid "A .vpn file of the Amnezia app or a .conf file. It replaces the server and all keys, the settings below stay. Leave it empty to keep the present key."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:269
+msgid "File"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:270
+msgid "Or the text"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:273
+msgid "What goes through the tunnel"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:274
+msgid "Traffic"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:274
+msgid "With the whole Internet nothing opens while the server does not answer."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:276
+msgid "Devices of the home network"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:277
+msgid "Lets them use the tunnel. Without it only the router itself does."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:280
+msgid "Access to the router from the tunnel"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:282
+msgid "The tunnel shares a firewall zone with other interfaces. Its access is set in Network → Firewall."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:285
+msgid "Only from these addresses"
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:286
+msgid "Addresses inside the VPN, separated by spaces. Empty: everybody in the VPN."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:380
+msgid "Wrong address in \"%s\"."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:393
+msgid "Add a key first."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/amneziawg.js:423
+msgid "Not saved: %s"
+msgstr ""

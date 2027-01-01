@@ -1,0 +1,19 @@
+{
+	"luci-app-amneziawg": {
+		"description": "Grant access to the AmneziaWG page",
+		"read": {
+			"ubus": {
+				"luci": [ "getUnixtime" ],
+				"luci.amneziawg": [ "getAwgInstances" ],
+				"network": [ "get_proto_handlers" ]
+			},
+			"uci": [ "firewall", "network" ]
+		},
+		"write": {
+			"file": {
+				"/usr/libexec/amneziawg-page restart-network": [ "exec" ]
+			},
+			"uci": [ "firewall", "network" ]
+		}
+	}
+}

@@ -71,7 +71,7 @@ In LuCI: System → Software, update the lists, find the package by name, instal
 
 ```sh
 apk update
-apk add luci-proto-amneziawg
+apk add luci-app-amneziawg
 ```
 
 - **No internet:** the same packages are in `…_packages.zip` of the release, the command is in its [notes](https://github.com/krant0r/openwrt-rtl8197d/releases/latest).
@@ -93,7 +93,7 @@ apk add luci-proto-amneziawg
 
 | # | Package | What for |
 |---|---|---|
-| 1 | `luci-proto-amneziawg` | AmneziaWG |
+| 1 | `luci-app-amneziawg` | AmneziaWG, page Services → AmneziaWG |
 | 2 | `luci-proto-wireguard` | WireGuard |
 | 3 | `luci-app-openvpn`, `openvpn-mbedtls` | OpenVPN |
 | 4 | `xl2tpd` | L2TP |

@@ -71,7 +71,7 @@
 
 ```sh
 apk update
-apk add luci-proto-amneziawg
+apk add luci-app-amneziawg luci-i18n-amneziawg-ru
 ```
 
 - **Нет интернета:** те же пакеты лежат в `…_packages.zip` своего релиза, команда есть в его [описании](https://github.com/krant0r/openwrt-rtl8197d/releases/latest).
@@ -92,7 +92,7 @@ apk add luci-proto-amneziawg
 
 | № | Пакет | Для чего |
 |---|---|---|
-| 1 | `luci-proto-amneziawg` | AmneziaWG |
+| 1 | `luci-app-amneziawg`, `luci-i18n-amneziawg-ru` | AmneziaWG, страница «Службы» → AmneziaWG |
 | 2 | `luci-proto-wireguard` | WireGuard |
 | 3 | `luci-app-openvpn`, `luci-i18n-openvpn-ru`, `openvpn-mbedtls` | OpenVPN |
 | 4 | `xl2tpd` | L2TP |

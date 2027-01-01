@@ -109,7 +109,7 @@ State of the [latest release](https://github.com/krant0r/openwrt-rtl8197d/releas
 | 26 | 🧪 | Sleeping phones | frames for all clients are kept until they wake up | not tested with a real sleeping phone |
 | 27 | 🚫 | Radar detection (DFS) | keeps Wi-Fi from disturbing weather and military radars on channels 52–64 and 100–144; [details](#radar-detection-dfs) | the driver has none; it could be added, but there is little use: channels 36–48 and 149–165 work without it |
 |  |  | **VPN** |  |  |
-| 28 | ✅ | AmneziaWG | package; 1.9–2.0 MB/s down, 1.9–2.0 MB/s up, CPU 93–100% | the CPU limits the speed; 9–10 Mbit/s over 2.4 GHz Wi-Fi and a distant server |
+| 28 | ✅ | AmneziaWG | package with a LuCI page: the key from a `.vpn` or `.conf` file, the whole internet or only chosen networks through the tunnel, access to the router from the VPN; 1.9–2.0 MB/s down, 1.9–2.0 MB/s up, CPU 93–100% | the CPU limits the speed; 9–10 Mbit/s over 2.4 GHz Wi-Fi and a distant server |
 | 29 | ✅ | Podkop | packages; VLESS with REALITY and Vision: 1.5 MB/s down, 1.3–1.5 MB/s up, CPU 50–85% | TCP only; DNS does not answer for some seconds while it starts |
 | 30 | ✅ | [zapret2](https://github.com/bol-van/zapret2) | package with a LuCI page; the original by its author, version 1.0.9; the page can search for a strategy; [how to](docs/zapret2.en.md). With a real provider a laptop behind the router opened YouTube, Instagram and X, without zapret2 they did not open. Hardware NAT stays on: 94 Mbit/s, CPU up to 12% | off by default, the strategy depends on the provider; some of the found ones do not work with every site and browser; about 40 new HTTPS connections per second instead of more than 300; IPv4 only; video and QUIC not tested |
 | 31 | ✅ | `wireproxy-awg` | package, SOCKS5 and HTTP proxy over AmneziaWG; 0.09 MB/s, CPU 100% | very slow and takes 5 MB, better use AmneziaWG |
@@ -178,7 +178,7 @@ L2TP, WireGuard, PPTP, AmneziaWG, OpenVPN and SSTP were measured by cable under 
 | 8 | `podkop` | routing by lists through a proxy | package | [github.com/itdoginfo/podkop](https://github.com/itdoginfo/podkop) |
 | 9 | `kmod-amneziawg` | AmneziaWG kernel module | package | [github.com/amnezia-vpn/amneziawg-linux-kernel-module](https://github.com/amnezia-vpn/amneziawg-linux-kernel-module) |
 | 10 | `amneziawg-tools` | AmneziaWG tools | package | [github.com/amnezia-vpn/amneziawg-tools](https://github.com/amnezia-vpn/amneziawg-tools) |
-| 11 | `luci-proto-amneziawg` | AmneziaWG page in LuCI | package | [github.com/karen07/amneziawg-openwrt-package](https://github.com/karen07/amneziawg-openwrt-package) |
+| 11 | `luci-proto-amneziawg` | AmneziaWG protocol in LuCI | package | [github.com/karen07/amneziawg-openwrt-package](https://github.com/karen07/amneziawg-openwrt-package) |
 | 12 | `wireproxy-awg` | proxy over AmneziaWG | package | [github.com/artem-russkikh/wireproxy-awg](https://github.com/artem-russkikh/wireproxy-awg) |
 | 13 | `tailscale` | Tailscale and Headscale | package | [github.com/tailscale/tailscale](https://github.com/tailscale/tailscale) |
 | 14 | `tailsocks` | proxy through Tailscale | package | [github.com/ItalyPaleAle/tailsocks](https://github.com/ItalyPaleAle/tailsocks) |

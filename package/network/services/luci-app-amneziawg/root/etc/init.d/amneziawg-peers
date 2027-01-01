@@ -1,0 +1,35 @@
+#!/bin/sh /etc/rc.common
+# netifd compares only the section of the interface, a change of the server alone would wait for a reboot.
+# No process stays in the memory, procd calls reload_service after each change of /etc/config/network.
+
+START=99
+USE_PROCD=1
+STATE=/var/run/amneziawg-peers
+
+check_interface() {
+	local name="$1" act="$2" proto disabled new
+
+	config_get proto "$name" proto
+	[ "$proto" = amneziawg ] || return
+
+	new="$(uci show network | grep -E "^network\.($(uci -X show network | sed -n "s/^network\.\([^.=]*\)=amneziawg_$name\$/\1/p" | tr '\n' '|')-)\." | md5sum)"
+	[ "$new" = "$(cat "$STATE.$name" 2>/dev/null)" ] && return
+	echo "$new" > "$STATE.$name"
+
+	config_get_bool disabled "$name" disabled 0
+	[ "$act" = ifup ] && [ "$disabled" = 0 ] && ifup "$name"
+}
+
+start_service() {
+	config_load network
+	config_foreach check_interface interface
+}
+
+reload_service() {
+	config_load network
+	config_foreach check_interface interface ifup
+}
+
+service_triggers() {
+	procd_add_reload_trigger network
+}
