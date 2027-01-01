@@ -39,12 +39,11 @@ jobs:
 
       - name: Shell syntax
         run: |
-          bash -n scripts/*.sh docker/*.sh
-          shellcheck scripts/*.sh docker/*.sh
+          bash -n scripts/*.sh docker/*.sh docker/*/*.sh
+          shellcheck scripts/*.sh docker/*.sh docker/*/*.sh
       - name: Repository structure
         run: |
           test -f README.md
-          test -f README.ru.md
           test -d target/linux/rtl8197d
           test -d package/kernel/rtl8196e-dsa
           test -f scripts/setup-openwrt.sh
