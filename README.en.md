@@ -109,7 +109,7 @@ State of the [latest release](https://github.com/krant0r/openwrt-rtl8197d/releas
 | 26 | 🧪 | Sleeping phones | frames for all clients are kept until they wake up | not tested with a real sleeping phone |
 | 27 | 🚫 | Radar detection (DFS) | keeps Wi-Fi from disturbing weather and military radars on channels 52–64 and 100–144; [details](#radar-detection-dfs) | the driver has none; it could be added, but there is little use: channels 36–48 and 149–165 work without it |
 |  |  | **VPN** |  |  |
-| 28 | ✅ | AmneziaWG | package, 9–10 Mbit/s for a laptop | the CPU limits the speed |
+| 28 | ✅ | AmneziaWG | package; 1.9–2.0 MB/s down, 1.9–2.0 MB/s up, CPU 93–100% | the CPU limits the speed; 9–10 Mbit/s over 2.4 GHz Wi-Fi and a distant server |
 | 29 | ✅ | Podkop | packages; VLESS with REALITY and Vision: 1.5 MB/s down, 1.3–1.5 MB/s up, CPU 50–85% | TCP only; DNS does not answer for some seconds while it starts |
 | 30 | ✅ | [zapret2](https://github.com/bol-van/zapret2) | package with a LuCI page; the original by its author, version 1.0.9; the page can search for a strategy; [how to](docs/zapret2.en.md). With a real provider a laptop behind the router opened YouTube, Instagram and X, without zapret2 they did not open. Hardware NAT stays on: 94 Mbit/s, CPU up to 12% | off by default, the strategy depends on the provider; some of the found ones do not work with every site and browser; about 40 new HTTPS connections per second instead of more than 300; IPv4 only; video and QUIC not tested |
 | 31 | ✅ | `wireproxy-awg` | package, SOCKS5 and HTTP proxy over AmneziaWG; 0.09 MB/s, CPU 100% | very slow and takes 5 MB, better use AmneziaWG |
@@ -151,8 +151,8 @@ In Mbit/s, from fast to slow. The CPU limits the speed. Without a VPN the router
 | 1 | L2TP | 32 | 44 | no encryption |
 | 2 | WireGuard | 22–24 | 19–22 | the fastest with strong encryption |
 | 3 | PPTP | 20 | 23 | the encryption was broken long ago |
-| 4 | Podkop (VLESS, REALITY) | 12 | 10–12 | gets around blocking, TCP only |
-| 5 | AmneziaWG | 9–10 | not measured | gets around blocking, all traffic of a device |
+| 4 | AmneziaWG | 15–16 | 15–16 | gets around blocking, all traffic of a device |
+| 5 | Podkop (VLESS, REALITY) | 12 | 10–12 | gets around blocking, TCP only |
 | 6 | OpenVPN, ChaCha20 | 7.7 | 7.5 |  |
 | 7 | OpenVPN, AES-128 | 4.2 | 4.8 |  |
 | 8 | SSTP | 2.9 | 3.4 | the server certificate is not verified |
@@ -160,7 +160,7 @@ In Mbit/s, from fast to slow. The CPU limits the speed. Without a VPN the router
 | 10 | `wireproxy-awg` | 0.7 | not measured | proxy |
 | 11 | tailsocks | 0.3–0.9 | 0.2 | proxy |
 
-L2TP, WireGuard, PPTP, OpenVPN and SSTP were measured by cable under the same conditions. The others were measured separately, Tailscale and tailsocks with the internet over 2.4 GHz Wi-Fi, so the comparison with them is approximate.
+L2TP, WireGuard, PPTP, AmneziaWG, OpenVPN and SSTP were measured by cable under the same conditions. The others were measured separately, Tailscale and tailsocks with the internet over 2.4 GHz Wi-Fi, so the comparison with them is approximate.
 
 ## Packages and their sources
 
