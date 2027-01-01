@@ -1,0 +1,81 @@
+#!/bin/sh /etc/rc.common
+
+# tailsocks: a SOCKS5/HTTP proxy into a Tailscale network, on the userspace tsnet client.
+
+START=95
+STOP=10
+USE_PROCD=1
+
+# The program lies in the flash as a compressed image, see the package recipe
+mount_image() {
+	[ -x /usr/lib/tailsocks/bin/tailsocks ] && return 0
+	mount -t squashfs -o loop,ro /usr/lib/tailsocks/tailsocks.squashfs /usr/lib/tailsocks/bin && return 0
+	logger -s -t tailsocks "cannot mount the program image, is kmod-loop installed?"
+	return 1
+}
+
+append_tcp() {
+	procd_append_param command --tcp "$1"
+}
+
+start_service() {
+	local enabled socks_addr http_addr state_dir hostname exit_node
+	local authkey auth_password login_server ephemeral allow_lan local_dns
+	local verbose log_file
+
+	config_load tailsocks
+	config_get_bool enabled settings enabled 0
+	[ "$enabled" = "1" ] || return 0
+
+	config_get socks_addr settings socks_addr "127.0.0.1:5040"
+	config_get http_addr settings http_addr ""
+	config_get state_dir settings state_dir "/etc/tailsocks"
+	config_get hostname settings hostname "tailsocks"
+	config_get exit_node settings exit_node ""
+	config_get authkey settings authkey ""
+	config_get auth_password settings auth_password ""
+	config_get login_server settings login_server ""
+	config_get_bool ephemeral settings ephemeral 0
+	config_get_bool allow_lan settings allow_lan 0
+	config_get_bool local_dns settings local_dns 0
+	config_get_bool verbose settings verbose 0
+	config_get log_file settings log_file ""
+
+	if [ -z "$exit_node" ]; then
+		logger -s -t tailsocks "exit_node is not set, see /etc/config/tailsocks"
+		return 1
+	fi
+
+	mount_image || return 1
+	mkdir -p "$state_dir"
+
+	procd_open_instance
+	procd_set_param command /usr/bin/tailsocks
+	procd_append_param command --socks-addr "$socks_addr"
+	[ -z "$http_addr" ] || procd_append_param command --http-addr "$http_addr"
+	procd_append_param command --state-dir "$state_dir"
+	procd_append_param command --hostname "$hostname"
+	procd_append_param command --exit-node "$exit_node"
+	[ -z "$auth_password" ] || procd_append_param command --auth-password "$auth_password"
+	[ -z "$login_server" ] || procd_append_param command --login-server "$login_server"
+	[ "$ephemeral" = "0" ] || procd_append_param command --ephemeral
+	[ "$allow_lan" = "0" ] || procd_append_param command --exit-node-allow-lan-access
+	[ "$local_dns" = "0" ] || procd_append_param command --local-dns
+	[ "$verbose" = "0" ] || procd_append_param command --verbose
+	[ -z "$log_file" ] || procd_append_param command --log-file "$log_file"
+	config_list_foreach settings tcp append_tcp
+
+	# The router has 64 MB of memory: let Go collect garbage early
+	procd_set_param env GOGC=30 GOMEMLIMIT=24MiB TS_NO_LOGS_NO_SUPPORT=true
+	# Not on the command line, where "ps" shows it
+	[ -z "$authkey" ] || procd_append_param env TS_AUTHKEY="$authkey"
+	procd_set_param file /etc/config/tailsocks
+	procd_set_param respawn
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+service_triggers() {
+	procd_add_reload_trigger tailsocks
+}
