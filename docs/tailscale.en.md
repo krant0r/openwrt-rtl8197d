@@ -7,7 +7,7 @@ Both packages connect the router to a Tailscale network or to a Headscale server
 | # | | `tailscale` | `tailsocks` |
 |---|---|---|---|
 | 1 | What it gives | the router becomes a node of the network | SOCKS5 and HTTP proxy through an exit node |
-| 2 | Down | 0.17 MB/s | 0.04–0.08 MB/s |
+| 2 | Down | 0.17 MB/s | 0.04–0.12 MB/s |
 | 3 | Up | 0.27 MB/s | 0.02 MB/s |
 | 4 | Flash | 5 MB | 6 MB |
 | 5 | Memory | about 20 MB | about 20 MB |

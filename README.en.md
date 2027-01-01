@@ -114,7 +114,7 @@ State of the [latest release](https://github.com/krant0r/openwrt-rtl8197d/releas
 | 30 | ✅ | [zapret2](https://github.com/bol-van/zapret2) | package with a LuCI page; the original by its author, version 1.0.9; the page can search for a strategy; [how to](docs/zapret2.en.md). With a real provider a laptop behind the router opened YouTube, Instagram and X, without zapret2 they did not open. Hardware NAT stays on: 94 Mbit/s, CPU up to 12% | off by default, the strategy depends on the provider; some of the found ones do not work with every site and browser; about 40 new HTTPS connections per second instead of more than 300; IPv4 only; video and QUIC not tested |
 | 31 | ✅ | `wireproxy-awg` | package, SOCKS5 and HTTP proxy over AmneziaWG; 0.09 MB/s, CPU 100% | very slow and takes 5 MB, better use AmneziaWG |
 | 32 | ✅ | Tailscale | package; login through a Headscale server of your own, direct connection, exit node for the router itself, access to the router and LuCI from the Tailscale network; 0.17 MB/s down, 0.27 MB/s up, CPU 70–85%; [how to](docs/tailscale.en.md) | slow, better use WireGuard; no page in LuCI; takes 5 MB of flash and about 20 MB of memory; an exit node for the devices at home is not tested |
-| 33 | ✅ | tailsocks | package, SOCKS5 and HTTP proxy through a Tailscale exit node; 0.04–0.08 MB/s down, 0.02 MB/s up, CPU 100%; [how to](docs/tailscale.en.md#tailsocks) | very slow: a page opens in 2–17 s, the first request fails sometimes; takes 6 MB of flash; does not fit together with Tailscale |
+| 33 | ✅ | tailsocks | package, SOCKS5 and HTTP proxy through a Tailscale exit node; 0.04–0.12 MB/s down, 0.02 MB/s up, CPU 100%; [how to](docs/tailscale.en.md#tailsocks) | very slow: a page opens in 2–17 s, the first request fails sometimes; takes 6 MB of flash; does not fit together with Tailscale |
 | 34 | ✅ | WireGuard | package; 2.8–3.0 MB/s down, 2.4–2.8 MB/s up, CPU 98% | reboot after installing the package |
 | 35 | ✅ | L2TP | package; 4.0 MB/s down, 5.5 MB/s up, CPU 97% | tested without encryption, IPsec not tested; reboot after installing |
 | 36 | ✅ | PPTP | package; 2.5 MB/s down, 2.9 MB/s up, CPU 98% | its encryption (MPPE) was broken long ago |
@@ -158,7 +158,7 @@ In Mbit/s, from fast to slow. The CPU limits the speed. Without a VPN the router
 | 8 | SSTP | 2.9 | 3.4 | the server certificate is not verified |
 | 9 | Tailscale | 1.3 | 2.1 | needs no public address; good for reaching the router from far away |
 | 10 | `wireproxy-awg` | 0.7 | not measured | proxy |
-| 11 | tailsocks | 0.3–0.6 | 0.2 | proxy |
+| 11 | tailsocks | 0.3–0.9 | 0.2 | proxy |
 
 L2TP, WireGuard, PPTP, OpenVPN and SSTP were measured by cable under the same conditions. The others were measured separately, Tailscale and tailsocks with the internet over 2.4 GHz Wi-Fi, so the comparison with them is approximate.
 

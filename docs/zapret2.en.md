@@ -68,7 +68,7 @@ Leave `FLOWOFFLOAD` in the file as `donttouch`.
 - `oob` strategies change the start of a connection, when the name of the site is not known yet. They work only with "all sites" and `ipset`.
 - IPv6 is not processed by default, as in the original: `DISABLE_IPV6=1`.
 - LuaJIT does not work on this processor, the package uses the plain Lua 5.4.
-- A firmware update removes the package, install it again. The settings stay, also after the package is removed: they are in `/opt/zapret2`.
+- A firmware update removes the package, install it again. The settings stay, also after the package is removed: they are in `/opt/zapret2`. **Install the package before the next firmware update:** without it a second update deletes these files.
 - Video, QUIC, phones and Podkop at the same time are not tested.
 
 ## Files and commands
