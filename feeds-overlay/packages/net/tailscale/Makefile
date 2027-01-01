@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=tailscale
 PKG_VERSION:=1.106.4
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/tailscale/tailscale/tar.gz/v$(PKG_VERSION)?
@@ -59,14 +59,15 @@ define Package/tailscale/conffiles
 /etc/tailscale/
 endef
 
-# The flash file system packs the program to 6.7 MB, squashfs to 4.5 MB. The init script mounts it
+# The flash file system packs the program to 6.7 MB, squashfs to 5 MB. The init script mounts it.
+# Small blocks: the router reads pages back all the time when memory is short.
 define Package/tailscale/install
 	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config
 	$(INSTALL_DIR) $(1)/usr/lib/tailscale/bin $(PKG_BUILD_DIR)/image
 	$(INSTALL_BIN) $(GO_PKG_BUILD_BIN_DIR)/tailscaled $(PKG_BUILD_DIR)/image/
 	$(RSTRIP) $(PKG_BUILD_DIR)/image
 	$(STAGING_DIR_HOST)/bin/mksquashfs4 $(PKG_BUILD_DIR)/image $(1)/usr/lib/tailscale/tailscale.squashfs \
-		-noappend -comp xz -b 128k -root-owned -no-progress
+		-noappend -comp xz -b 32k -root-owned -no-progress
 	$(LN) ../lib/tailscale/bin/tailscaled $(1)/usr/sbin/tailscaled
 	$(LN) ../lib/tailscale/bin/tailscaled $(1)/usr/sbin/tailscale
 	$(INSTALL_BIN) ./files/tailscale.init $(1)/etc/init.d/tailscale
@@ -77,7 +78,13 @@ define Package/tailscale/prerm
 #!/bin/sh
 [ -z "$${IPKG_INSTROOT}" ] || exit 0
 /etc/init.d/tailscale stop
-umount /usr/lib/tailscale/bin 2>/dev/null
+grep -q ' /usr/lib/tailscale/bin ' /proc/mounts || exit 0
+# The program needs some seconds to end. A mounted image would keep its place in the flash
+for i in 1 2 3 4 5 6 7 8; do
+	umount /usr/lib/tailscale/bin 2>/dev/null && exit 0
+	sleep 1
+done
+umount -l /usr/lib/tailscale/bin 2>/dev/null
 exit 0
 endef
 
