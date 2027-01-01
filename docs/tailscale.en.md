@@ -12,7 +12,7 @@ Both packages connect the router to a Tailscale network or to a Headscale server
 | 4 | Flash | 5 MB | 6 MB |
 | 5 | Memory | about 20 MB | about 20 MB |
 
-The CPU limits the speed. For everyday internet over a VPN better use [WireGuard or AmneziaWG](../README.en.md#what-works). Tailscale is good for reaching the router from far away. The flash has no room for both packages.
+The CPU limits the speed. For everyday internet over a VPN better use [WireGuard or AmneziaWG](../README.en.md#vpn-speed). Tailscale is good for reaching the router from far away. The flash has no room for both packages.
 
 ## Install Tailscale
 

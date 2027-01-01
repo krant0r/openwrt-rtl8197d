@@ -14,6 +14,7 @@ This repository contains the sources, patches, custom packages and helper script
   - [Radar detection (DFS)](#radar-detection-dfs)
   - [If the router freezes](#if-the-router-freezes)
 - [What works](#what-works)
+  - [VPN speed](#vpn-speed)
 - [Packages and their sources](#packages-and-their-sources)
 - [Features](#features)
 - [Repository layout](#repository-layout)
@@ -140,6 +141,26 @@ State of the [latest release](https://github.com/krant0r/openwrt-rtl8197d/releas
 | 54 | 🧪 | Images for the Sercomm bootloader |  | tested on a PC only |
 | 55 | ✅ | Images for the MouseBOOT v4 bootloader | [how to install (Russian)](docs/smartbox-one.md#загрузчик-mouseboot-v4) | the installation from the page of the bootloader is tested on a router, the update from OpenWrt only in an emulator of the board |
 | 56 | 🧪 | Images for the MouseBOOT v5 bootloader | [how to install (Russian)](docs/smartbox-one.md#загрузчик-mouseboot-v5) | not tested on a router. The format was checked with the code of its author, the start in an emulator of the board. About 6 MB are left for settings and packages |
+
+### VPN speed
+
+In Mbit/s, from fast to slow. The CPU limits the speed. Without a VPN the router reaches 95 Mbit/s.
+
+| # | VPN | Down | Up | Notes |
+|---|---|---|---|---|
+| 1 | L2TP | 32 | 44 | no encryption |
+| 2 | WireGuard | 22–24 | 19–22 | the fastest with strong encryption |
+| 3 | PPTP | 20 | 23 | the encryption was broken long ago |
+| 4 | Podkop (VLESS, REALITY) | 12 | 10–12 | gets around blocking, TCP only |
+| 5 | AmneziaWG | 9–10 | not measured | gets around blocking, all traffic of a device |
+| 6 | OpenVPN, ChaCha20 | 7.7 | 7.5 |  |
+| 7 | OpenVPN, AES-128 | 4.2 | 4.8 |  |
+| 8 | SSTP | 2.9 | 3.4 | the server certificate is not verified |
+| 9 | Tailscale | 1.3 | 2.1 | needs no public address; good for reaching the router from far away |
+| 10 | `wireproxy-awg` | 0.7 | not measured | proxy |
+| 11 | tailsocks | 0.3–0.6 | 0.2 | proxy |
+
+L2TP, WireGuard, PPTP, OpenVPN and SSTP were measured by cable under the same conditions. The others were measured separately, Tailscale and tailsocks with the internet over 2.4 GHz Wi-Fi, so the comparison with them is approximate.
 
 ## Packages and their sources
 
