@@ -99,7 +99,7 @@ If there is no network: install `libimobiledevice-utils` (0.6 MB more), unlock t
 
 ## A modem page in LuCI
 
-The package `luci-app-5gmodem-lite` shows the signal and the operator, reads SMS and selects bands. It takes the drivers from the firmware. It is a separate program with updates of its own, so it is not in the firmware. A modem works without it.
+The package `luci-app-5gmodem-lite` shows the signal and the operator, reads SMS and selects bands. It takes the drivers from the firmware. It is a separate program with updates of its own, so it is not in the firmware. A modem works without it. **Even without a modem the package uses 20% of the CPU**, and 3 MB of flash and 6 MB of memory.
 
 1. Save the settings: "System" → "Backup / Flash Firmware".
 2. Download `luci-app-5gmodem-lite-….apk` from the [page of the author](https://github.com/fildunsky/luci-app-5gmodem/releases/latest), put it into `/tmp` of the router.
