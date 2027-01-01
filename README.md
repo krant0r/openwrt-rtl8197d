@@ -63,7 +63,7 @@
 
 В прошивке всегда работает аппаратный сторожевой таймер. Он сам перезагружает роутер:
 
-- ядро упало с ошибкой: примерно через секунду, причину покажет `dmesg | grep "previous panic"`;
+- ядро упало с ошибкой: через несколько секунд;
 - роутер завис намертво и не отвечает даже на ping: примерно через 11 минут, питание можно не трогать.
 
 Если зависла только одна программа, таймер не сработает.
@@ -112,30 +112,34 @@
 | 29 | ✅ | Podkop | пакеты; VLESS с REALITY и Vision: приём 1,5, отдача 1,3–1,5 МБ/с, процессор 50–85% | только TCP; при запуске DNS не отвечает несколько секунд |
 | 30 | ✅ | [zapret2](https://github.com/bol-van/zapret2) | пакет со страницей в LuCI; оригинал автора, версия 1.0.9; подбор стратегии прямо на странице; [инструкция](docs/zapret2.md). У настоящего провайдера ноутбук за роутером открыл YouTube, Instagram и X, без zapret2 они не открывались. Аппаратный NAT остаётся включён: 94 Мбит/с, процессор до 12% | по умолчанию выключен, стратегию надо подбирать под провайдера; из найденных подбором часть работает не со всеми сайтами и браузерами; новых соединений HTTPS около 40 в секунду вместо 300 с лишним; только IPv4; видео и QUIC не проверены |
 | 31 | ✅ | `wireproxy-awg` | пакет, прокси SOCKS5 и HTTP через AmneziaWG; 0,09 МБ/с, процессор 100% | очень медленно и занимает 5 МБ, лучше AmneziaWG |
-| 32 | ✅ | WireGuard | пакет; приём 2,8–3,0, отдача 2,4–2,8 МБ/с, процессор 98% | после установки пакета нужна перезагрузка |
-| 33 | ✅ | L2TP | пакет; приём 4,0, отдача 5,5 МБ/с, процессор 97% | проверен без шифрования, IPsec не проверялся; после установки нужна перезагрузка |
-| 34 | ✅ | PPTP | пакет; приём 2,5, отдача 2,9 МБ/с, процессор 98% | шифрование (MPPE) давно взломано |
-| 35 | ✅ | OpenVPN | пакет; ChaCha20: приём 0,96, отдача 0,94 МБ/с, процессор 97%; AES-128: 0,52 и 0,60 МБ/с, 98% | всё шифрует процессор, ускорения в ядре (DCO) нет; проверен из командной строки, не через LuCI |
-| 36 | ✅ | SSTP | пакет; приём 0,36, отдача 0,42 МБ/с, процессор 98% | **сертификат сервера не проверяется**, подделку сервера клиент не заметит; нужно около 2 МБ (OpenSSL); LuCI не показывает адрес, хотя туннель работает; после установки нужна перезагрузка |
+| 32 | ✅ | Tailscale | пакет; вход через свой сервер Headscale, прямое соединение, выходной узел для самого роутера, доступ к роутеру и LuCI из сети Tailscale; приём 0,17, отдача 0,27 МБ/с, процессор 70–85%; [инструкция](docs/tailscale.md) | медленный, лучше WireGuard; страницы в LuCI нет; нужно 5 МБ флеша и около 20 МБ памяти; выходной узел для домашних устройств не проверен |
+| 33 | ✅ | tailsocks | пакет, прокси SOCKS5 и HTTP через выходной узел Tailscale; приём 0,04–0,08, отдача 0,02 МБ/с, процессор 100%; [инструкция](docs/tailscale.md#tailsocks) | очень медленный: страница открывается 2–17 с, первый запрос иногда не проходит; нужно 6 МБ флеша; вместе с Tailscale не поместится |
+| 34 | ✅ | WireGuard | пакет; приём 2,8–3,0, отдача 2,4–2,8 МБ/с, процессор 98% | после установки пакета нужна перезагрузка |
+| 35 | ✅ | L2TP | пакет; приём 4,0, отдача 5,5 МБ/с, процессор 97% | проверен без шифрования, IPsec не проверялся; после установки нужна перезагрузка |
+| 36 | ✅ | PPTP | пакет; приём 2,5, отдача 2,9 МБ/с, процессор 98% | шифрование (MPPE) давно взломано |
+| 37 | ✅ | OpenVPN | пакет; ChaCha20: приём 0,96, отдача 0,94 МБ/с, процессор 97%; AES-128: 0,52 и 0,60 МБ/с, 98% | всё шифрует процессор, ускорения в ядре (DCO) нет; проверен из командной строки, не через LuCI |
+| 38 | ✅ | SSTP | пакет; приём 0,36, отдача 0,42 МБ/с, процессор 98% | **сертификат сервера не проверяется**, подделку сервера клиент не заметит; нужно около 2 МБ (OpenSSL); LuCI не показывает адрес, хотя туннель работает; после установки нужна перезагрузка |
 |  |  | Как измерены эти пять VPN | по очереди, включён только один, интернет по кабелю; без VPN там же: 11,9 и 12,1 МБ/с, процессор 8% | через интернет по Wi-Fi 2,4 ГГц примерно вдвое медленнее |
 |  |  | **USB** |  |  |
-| 37 | ✅ | USB-накопитель | ext4, чтение 18 МБ/с, запись 13 МБ/с |  |
-| 38 | ✅ | USB-модемы | ZTE MF823 (Qualcomm MDM9215) работает; [список модемов и чипов](docs/usb-modems.md). Драйверы в прошивке, для модемов с DHCP готов интерфейс `modem` | остальные модели из списка и готовый интерфейс с настоящим модемом не проверены; для iPhone нужны [два пакета](docs/usb-modems.md#iphone) |
-| 39 | 🧪 | USB-принтер (`p910nd`) | пакет со страницей в LuCI | с настоящим принтером не проверен |
-| 40 | ✅ | Пакеты на USB-накопителе (extroot) | без флешки роутер тоже загружается; [инструкция](docs/smartbox-one.md#пакеты-и-настройки-на-флешке) | на флешке лежат пароли роутера; `sysupgrade` с флешкой не проверен |
+| 39 | ✅ | USB-накопитель | ext4, чтение 18 МБ/с, запись 13 МБ/с |  |
+| 40 | ✅ | USB-модемы | ZTE MF823 (Qualcomm MDM9215) работает; [список модемов и чипов](docs/usb-modems.md). Драйверы в прошивке, для модемов с DHCP готов интерфейс `modem` | остальные модели из списка и готовый интерфейс с настоящим модемом не проверены; для iPhone нужны [два пакета](docs/usb-modems.md#iphone) |
+| 41 | 🧪 | iPhone как модем | пакеты; шифрование mbedTLS, которое уже есть в прошивке, OpenSSL не нужен: 0,3 МБ флеша и 2 МБ памяти; [инструкция](docs/usb-modems.md#iphone) | программы и драйвер на роутере запускаются, с настоящим iPhone не проверено |
+| 42 | 🧪 | Страница модема: сигнал, SMS, диапазоны | отдельный пакет автора [fildunsky/luci-app-5gmodem](https://github.com/fildunsky/luci-app-5gmodem), версия lite ставится и работает вместе с нашими драйверами; [инструкция](docs/usb-modems.md#страница-модема-в-luci) | нужно 3 МБ флеша и 6 МБ памяти, в покое занимает 20% процессора; с настоящим модемом не проверена |
+| 43 | 🧪 | USB-принтер (`p910nd`) | пакет со страницей в LuCI | с настоящим принтером не проверен |
+| 44 | ✅ | Пакеты на USB-накопителе (extroot) | без флешки роутер тоже загружается; [инструкция](docs/smartbox-one.md#пакеты-и-настройки-на-флешке) | на флешке лежат пароли роутера; `sysupgrade` с флешкой не проверен |
 |  |  | **Система** |  |  |
-| 41 | ✅ | Веб-интерфейс LuCI | русский и английский |  |
-| 42 | ✅ | Обновление через `sysupgrade` | настройки сохраняются |  |
-| 43 | ✅ | Пакеты через `apk` | свой подписанный репозиторий для каждой сборки | свободно около 7 МБ, все пакеты сразу не поместятся, для этого нужна флешка |
-| 44 | ✅ | `unzip` | в прошивке; архив скачан и распакован на роутере | в списке файлов (`unzip -l`) русские имена показаны знаками `?`, распаковываются они верно |
-| 45 | ✅ | Точное время (NTP) | ошибка около 0,01 с | своих часов нет: после включения время неверное, пока нет интернета |
-| 46 | ✅ | MAC и калибровка Wi-Fi | свои значения из флеша |  |
-| 47 | ✅ | Сброс настроек кнопкой | держать 10 с; роутер сам перезагружается, через 1,5 мин снова доступен; MAC и калибровка Wi-Fi сохраняются | короткое нажатие только перезагружает роутер |
-| 48 | ✅ | ⚡ Сторожевой таймер | сам перезагружает зависший роутер; после падения ядра примерно через секунду, причина видна в `dmesg` | если роутер завис намертво, ждать около 11 минут |
-| 49 | ❌ | Аппаратное шифрование для VPN и TLS | AES считает процессор; [как проверялось](docs/building-packages.md#проверить-аппаратный-блок) | блока шифрования в чипе нет, он есть в других чипах Realtek |
-| 50 | 🧪 | Образы для загрузчика Sercomm |  | проверены только на ПК |
-| 51 | ✅ | Образы для загрузчика MouseBOOT v4 | [установка](docs/smartbox-one.md#загрузчик-mouseboot-v4) | установка через страницу загрузчика проверена на роутере, обновление из OpenWrt только в эмуляторе платы |
-| 52 | 🧪 | Образы для загрузчика MouseBOOT v5 | [установка](docs/smartbox-one.md#загрузчик-mouseboot-v5) | на роутере не проверены. Формат проверен кодом автора, запуск в эмуляторе платы. Под настройки и пакеты остаётся около 6 МБ |
+| 45 | ✅ | Веб-интерфейс LuCI | русский и английский |  |
+| 46 | ✅ | Обновление через `sysupgrade` | настройки сохраняются |  |
+| 47 | ✅ | Пакеты через `apk` | свой подписанный репозиторий для каждой сборки | свободно около 7 МБ, все пакеты сразу не поместятся, для этого нужна флешка |
+| 48 | ✅ | `unzip` | в прошивке; архив скачан и распакован на роутере | в списке файлов (`unzip -l`) русские имена показаны знаками `?`, распаковываются они верно |
+| 49 | ✅ | Точное время (NTP) | ошибка около 0,01 с | своих часов нет: после включения время неверное, пока нет интернета |
+| 50 | ✅ | MAC и калибровка Wi-Fi | свои значения из флеша |  |
+| 51 | ✅ | Сброс настроек кнопкой | держать 10 с; роутер сам перезагружается, через 1,5 мин снова доступен; MAC и калибровка Wi-Fi сохраняются | короткое нажатие только перезагружает роутер |
+| 52 | ✅ | ⚡ Сторожевой таймер | сам перезагружает зависший роутер, после падения ядра через несколько секунд | если роутер завис намертво, ждать около 11 минут; причина падения не сохраняется |
+| 53 | ❌ | Аппаратное шифрование для VPN и TLS | AES считает процессор; [как проверялось](docs/building-packages.md#проверить-аппаратный-блок) | блока шифрования в чипе нет, он есть в других чипах Realtek |
+| 54 | 🧪 | Образы для загрузчика Sercomm |  | проверены только на ПК |
+| 55 | ✅ | Образы для загрузчика MouseBOOT v4 | [установка](docs/smartbox-one.md#загрузчик-mouseboot-v4) | установка через страницу загрузчика проверена на роутере, обновление из OpenWrt только в эмуляторе платы |
+| 56 | 🧪 | Образы для загрузчика MouseBOOT v5 | [установка](docs/smartbox-one.md#загрузчик-mouseboot-v5) | на роутере не проверены. Формат проверен кодом автора, запуск в эмуляторе платы. Под настройки и пакеты остаётся около 6 МБ |
 
 ## Пакеты и их исходники
 
@@ -155,25 +159,27 @@
 | 10 | `amneziawg-tools` | настройка AmneziaWG | пакет | [github.com/amnezia-vpn/amneziawg-tools](https://github.com/amnezia-vpn/amneziawg-tools) |
 | 11 | `luci-proto-amneziawg` | страница AmneziaWG в LuCI | пакет | [github.com/karen07/amneziawg-openwrt-package](https://github.com/karen07/amneziawg-openwrt-package) |
 | 12 | `wireproxy-awg` | прокси через AmneziaWG | пакет | [github.com/artem-russkikh/wireproxy-awg](https://github.com/artem-russkikh/wireproxy-awg) |
-| 13 | `wireguard-tools` | WireGuard | пакет | [github.com/WireGuard/wireguard-tools](https://github.com/WireGuard/wireguard-tools) |
-| 14 | `openvpn-mbedtls` | OpenVPN | пакет | [github.com/OpenVPN/openvpn](https://github.com/OpenVPN/openvpn) |
-| 15 | `xl2tpd` | L2TP | пакет | [github.com/xelerance/xl2tpd](https://github.com/xelerance/xl2tpd) |
-| 16 | `sstp-client` | SSTP | пакет | [gitlab.com/sstp-project/sstp-client](https://gitlab.com/sstp-project/sstp-client) |
-| 17 | `https-dns-proxy` | DNS через HTTPS | пакет | [github.com/aarond10/https_dns_proxy](https://github.com/aarond10/https_dns_proxy) |
-| 18 | `stubby`, `getdns` | DNS через TLS | пакет | [github.com/getdnsapi/stubby](https://github.com/getdnsapi/stubby) |
-| 19 | `pbr` | маршрут по сайтам и адресам | пакет | [github.com/mossdef-org/pbr](https://github.com/mossdef-org/pbr) |
-| 20 | `igmpproxy` | IPTV | пакет | [github.com/pali/igmpproxy](https://github.com/pali/igmpproxy) |
-| 21 | `udpxy` | IPTV | пакет | [github.com/pcherenkov/udpxy](https://github.com/pcherenkov/udpxy) |
-| 22 | `sqm-scripts` | SQM/QoS | пакет | [github.com/tohojo/sqm-scripts](https://github.com/tohojo/sqm-scripts) |
-| 23 | `usb-modeswitch` | USB-модемы | в прошивке | [www.draisberghof.de/usb_modeswitch](https://www.draisberghof.de/usb_modeswitch/) |
-| 24 | `uqmi` | USB-модемы | в прошивке | [github.com/openwrt/uqmi](https://github.com/openwrt/uqmi) |
-| 25 | `umbim` | USB-модемы в режиме MBIM | в прошивке | [github.com/openwrt/umbim](https://github.com/openwrt/umbim) |
-| 26 | `comgt-ncm` | USB-модемы в режиме NCM | в прошивке | [github.com/openwrt/openwrt](https://github.com/openwrt/openwrt/tree/main/package/network/utils/comgt) |
-| 27 | `usbmuxd` | iPhone как USB-модем | пакет | [github.com/libimobiledevice/usbmuxd](https://github.com/libimobiledevice/usbmuxd) |
-| 28 | `libimobiledevice-utils` | сопряжение с iPhone | пакет | [github.com/libimobiledevice/libimobiledevice](https://github.com/libimobiledevice/libimobiledevice) |
-| 29 | `p910nd` | USB-принтер | пакет | [sourceforge.net/projects/p910nd](https://sourceforge.net/projects/p910nd/) |
-| 30 | `curl` | загрузка файлов, нужен zapret2 | пакет | [github.com/curl/curl](https://github.com/curl/curl) |
-| 31 | `wan-shaper`, `wired-8021x` | ограничение отдачи, 802.1X по кабелю | пакет | этот репозиторий: [wan-shaper](package/wan-shaper), [wired-8021x](package/network/services/wired-8021x) |
+| 13 | `tailscale` | Tailscale и Headscale | пакет | [github.com/tailscale/tailscale](https://github.com/tailscale/tailscale) |
+| 14 | `tailsocks` | прокси через Tailscale | пакет | [github.com/ItalyPaleAle/tailsocks](https://github.com/ItalyPaleAle/tailsocks) |
+| 15 | `wireguard-tools` | WireGuard | пакет | [github.com/WireGuard/wireguard-tools](https://github.com/WireGuard/wireguard-tools) |
+| 16 | `openvpn-mbedtls` | OpenVPN | пакет | [github.com/OpenVPN/openvpn](https://github.com/OpenVPN/openvpn) |
+| 17 | `xl2tpd` | L2TP | пакет | [github.com/xelerance/xl2tpd](https://github.com/xelerance/xl2tpd) |
+| 18 | `sstp-client` | SSTP | пакет | [gitlab.com/sstp-project/sstp-client](https://gitlab.com/sstp-project/sstp-client) |
+| 19 | `https-dns-proxy` | DNS через HTTPS | пакет | [github.com/aarond10/https_dns_proxy](https://github.com/aarond10/https_dns_proxy) |
+| 20 | `stubby`, `getdns` | DNS через TLS | пакет | [github.com/getdnsapi/stubby](https://github.com/getdnsapi/stubby) |
+| 21 | `pbr` | маршрут по сайтам и адресам | пакет | [github.com/mossdef-org/pbr](https://github.com/mossdef-org/pbr) |
+| 22 | `igmpproxy` | IPTV | пакет | [github.com/pali/igmpproxy](https://github.com/pali/igmpproxy) |
+| 23 | `udpxy` | IPTV | пакет | [github.com/pcherenkov/udpxy](https://github.com/pcherenkov/udpxy) |
+| 24 | `sqm-scripts` | SQM/QoS | пакет | [github.com/tohojo/sqm-scripts](https://github.com/tohojo/sqm-scripts) |
+| 25 | `usb-modeswitch` | USB-модемы | в прошивке | [www.draisberghof.de/usb_modeswitch](https://www.draisberghof.de/usb_modeswitch/) |
+| 26 | `uqmi` | USB-модемы | в прошивке | [github.com/openwrt/uqmi](https://github.com/openwrt/uqmi) |
+| 27 | `umbim` | USB-модемы в режиме MBIM | в прошивке | [github.com/openwrt/umbim](https://github.com/openwrt/umbim) |
+| 28 | `comgt-ncm` | USB-модемы в режиме NCM | в прошивке | [github.com/openwrt/openwrt](https://github.com/openwrt/openwrt/tree/main/package/network/utils/comgt) |
+| 29 | `usbmuxd` | iPhone как USB-модем | пакет | [github.com/libimobiledevice/usbmuxd](https://github.com/libimobiledevice/usbmuxd) |
+| 30 | `libimobiledevice-utils` | сопряжение с iPhone | пакет | [github.com/libimobiledevice/libimobiledevice](https://github.com/libimobiledevice/libimobiledevice) |
+| 31 | `p910nd` | USB-принтер | пакет | [sourceforge.net/projects/p910nd](https://sourceforge.net/projects/p910nd/) |
+| 32 | `curl` | загрузка файлов, нужен zapret2 | пакет | [github.com/curl/curl](https://github.com/curl/curl) |
+| 33 | `wan-shaper`, `wired-8021x` | ограничение отдачи, 802.1X по кабелю | пакет | этот репозиторий: [wan-shaper](package/wan-shaper), [wired-8021x](package/network/services/wired-8021x) |
 
 ## Возможности
 

@@ -89,13 +89,29 @@ The firmware of an E3372 can be changed, so go by the page of the modem, not by 
 
 ## iPhone
 
-Not tested on a router. The packages are not in the firmware: they need OpenSSL, 1.8 MB. Take the internet for the installation by cable or Wi-Fi. An iPhone has its own driver `ipheth`, and `usbmuxd` is needed for the "Trust" step.
+Not tested with a real iPhone, the programs and the driver start on the router. These are separate packages: 0.3 MB of flash and 2 MB of memory. They are built with mbedTLS of the firmware, no OpenSSL is needed. Take the internet for the installation by cable or Wi-Fi. An iPhone has its own driver `ipheth`, and `usbmuxd` is needed for the "Trust" step.
 
 1. `apk update`, then `apk add kmod-usb-net-ipheth usbmuxd`.
 2. On the iPhone switch on Personal Hotspot, plug in the cable, unlock it and tap "Trust".
 3. The interface `modem` works by itself.
 
-If there is no network: install `libimobiledevice-utils`, unlock the iPhone and run `idevicepair pair`.
+If there is no network: install `libimobiledevice-utils` (0.6 MB more), unlock the iPhone and run `idevicepair pair`.
+
+## A modem page in LuCI
+
+The package `luci-app-5gmodem-lite` shows the signal and the operator, reads SMS and selects bands. It takes the drivers from the firmware. It is a separate program with updates of its own, so it is not in the firmware. A modem works without it.
+
+1. Save the settings: "System" → "Backup / Flash Firmware".
+2. Download `luci-app-5gmodem-lite-….apk` from the [page of the author](https://github.com/fildunsky/luci-app-5gmodem/releases/latest), put it into `/tmp` of the router.
+3. `apk update && apk add --allow-untrusted /tmp/luci-app-5gmodem-lite-*.apk`, then log in to LuCI again.
+
+What the package changes in the router:
+
+- it adds a firewall rule for IPv6, four domains of connectivity checks to the DNS, nine services, the package source of the author and its key;
+- it watches the internet itself: it may switch the main uplink and reconnect the Wi-Fi client. This can be switched off on its settings page;
+- it does not change the networks, Wi-Fi and the interface `modem` during the installation.
+
+`apk del luci-app-5gmodem-lite` leaves the rule, the domains, the key and the source. It is easier to restore the saved settings, then remove `/etc/apk/keys/5gmodem.pem` and the line with `fildunsky` in `/etc/apk/repositories.d/customfeeds.list`.
 
 ## The modem does not appear
 

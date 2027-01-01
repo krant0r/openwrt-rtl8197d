@@ -75,16 +75,6 @@ static int __init hwprobe_init(void)
 	mdelay(1);
 	pr_info("hwprobe: CLK now %08x\n", R(CLK));
 	pr_info("hwprobe: regs %08x %08x %08x %08x\n", R(SDAR), R(DDAR), R(CSR), R(CTR));
-	/* reads only: does any clock bit make the block visible? */
-	for (i = 9; i < 32; i++) {
-		if (clk & BIT(i))
-			continue;
-		R(CLK) = clk | BIT(17) | BIT(i);
-		udelay(200);
-		pr_info("hwprobe: clock bit %d: %08x %08x %08x %08x\n", i,
-			R(SDAR), R(DDAR), R(CSR), R(CTR));
-		R(CLK) = clk | BIT(17);
-	}
 	if (stage < 2)
 		goto out;
 

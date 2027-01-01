@@ -63,7 +63,7 @@ Weather and military radars share a part of the 5 GHz channels, 52–64 and 100�
 
 A hardware watchdog always runs in the firmware. It restarts the router by itself:
 
-- after a kernel crash in about a second, `dmesg | grep "previous panic"` shows the reason;
+- after a kernel crash in a few seconds;
 - when the router is completely frozen and does not even answer ping, in about 11 minutes, no need to touch the power.
 
 If only one program is frozen, the watchdog does nothing.
@@ -112,30 +112,34 @@ State of the [latest release](https://github.com/krant0r/openwrt-rtl8197d/releas
 | 29 | ✅ | Podkop | packages; VLESS with REALITY and Vision: 1.5 MB/s down, 1.3–1.5 MB/s up, CPU 50–85% | TCP only; DNS does not answer for some seconds while it starts |
 | 30 | ✅ | [zapret2](https://github.com/bol-van/zapret2) | package with a LuCI page; the original by its author, version 1.0.9; the page can search for a strategy; [how to](docs/zapret2.en.md). With a real provider a laptop behind the router opened YouTube, Instagram and X, without zapret2 they did not open. Hardware NAT stays on: 94 Mbit/s, CPU up to 12% | off by default, the strategy depends on the provider; some of the found ones do not work with every site and browser; about 40 new HTTPS connections per second instead of more than 300; IPv4 only; video and QUIC not tested |
 | 31 | ✅ | `wireproxy-awg` | package, SOCKS5 and HTTP proxy over AmneziaWG; 0.09 MB/s, CPU 100% | very slow and takes 5 MB, better use AmneziaWG |
-| 32 | ✅ | WireGuard | package; 2.8–3.0 MB/s down, 2.4–2.8 MB/s up, CPU 98% | reboot after installing the package |
-| 33 | ✅ | L2TP | package; 4.0 MB/s down, 5.5 MB/s up, CPU 97% | tested without encryption, IPsec not tested; reboot after installing |
-| 34 | ✅ | PPTP | package; 2.5 MB/s down, 2.9 MB/s up, CPU 98% | its encryption (MPPE) was broken long ago |
-| 35 | ✅ | OpenVPN | package; ChaCha20: 0.96 MB/s down, 0.94 MB/s up, CPU 97%; AES-128: 0.52 and 0.60 MB/s, 98% | the CPU does all the encryption, no kernel offload (DCO); tested from the command line, not through LuCI |
-| 36 | ✅ | SSTP | package; 0.36 MB/s down, 0.42 MB/s up, CPU 98% | **the server certificate is not verified**, a fake server goes unnoticed; takes about 2 MB (OpenSSL); LuCI shows no address although the tunnel works; reboot after installing |
+| 32 | ✅ | Tailscale | package; login through a Headscale server of your own, direct connection, exit node for the router itself, access to the router and LuCI from the Tailscale network; 0.17 MB/s down, 0.27 MB/s up, CPU 70–85%; [how to](docs/tailscale.en.md) | slow, better use WireGuard; no page in LuCI; takes 5 MB of flash and about 20 MB of memory; an exit node for the devices at home is not tested |
+| 33 | ✅ | tailsocks | package, SOCKS5 and HTTP proxy through a Tailscale exit node; 0.04–0.08 MB/s down, 0.02 MB/s up, CPU 100%; [how to](docs/tailscale.en.md#tailsocks) | very slow: a page opens in 2–17 s, the first request fails sometimes; takes 6 MB of flash; does not fit together with Tailscale |
+| 34 | ✅ | WireGuard | package; 2.8–3.0 MB/s down, 2.4–2.8 MB/s up, CPU 98% | reboot after installing the package |
+| 35 | ✅ | L2TP | package; 4.0 MB/s down, 5.5 MB/s up, CPU 97% | tested without encryption, IPsec not tested; reboot after installing |
+| 36 | ✅ | PPTP | package; 2.5 MB/s down, 2.9 MB/s up, CPU 98% | its encryption (MPPE) was broken long ago |
+| 37 | ✅ | OpenVPN | package; ChaCha20: 0.96 MB/s down, 0.94 MB/s up, CPU 97%; AES-128: 0.52 and 0.60 MB/s, 98% | the CPU does all the encryption, no kernel offload (DCO); tested from the command line, not through LuCI |
+| 38 | ✅ | SSTP | package; 0.36 MB/s down, 0.42 MB/s up, CPU 98% | **the server certificate is not verified**, a fake server goes unnoticed; takes about 2 MB (OpenSSL); LuCI shows no address although the tunnel works; reboot after installing |
 |  |  | How these five VPNs were measured | one at a time, internet over the cable; without VPN on the same link: 11.9 and 12.1 MB/s, CPU 8% | about half as fast with the internet over 2.4 GHz Wi-Fi |
 |  |  | **USB** |  |  |
-| 37 | ✅ | USB drive | ext4, reads 18 MB/s, writes 13 MB/s |  |
-| 38 | ✅ | USB modems | a ZTE MF823 (Qualcomm MDM9215) works; [list of modems and chips](docs/usb-modems.en.md). The drivers are in the image, the interface `modem` is ready for modems with DHCP | the other models of the list, and the ready interface with a real modem, are not tested; an iPhone needs [two packages](docs/usb-modems.en.md#iphone) |
-| 39 | 🧪 | USB printer (`p910nd`) | package with a LuCI page | not tested with a real printer |
-| 40 | ✅ | Packages on a USB drive (extroot) | the router starts without the drive too; [how to](docs/smartbox-one.md#пакеты-и-настройки-на-флешке) (in Russian) | the drive holds the passwords of the router; `sysupgrade` with it not tested |
+| 39 | ✅ | USB drive | ext4, reads 18 MB/s, writes 13 MB/s |  |
+| 40 | ✅ | USB modems | a ZTE MF823 (Qualcomm MDM9215) works; [list of modems and chips](docs/usb-modems.en.md). The drivers are in the image, the interface `modem` is ready for modems with DHCP | the other models of the list, and the ready interface with a real modem, are not tested; an iPhone needs [two packages](docs/usb-modems.en.md#iphone) |
+| 41 | 🧪 | iPhone as a modem | packages; they use mbedTLS, which is in the firmware already, no OpenSSL: 0.3 MB of flash and 2 MB of memory; [how to](docs/usb-modems.en.md#iphone) | the programs and the driver start on the router, not tested with a real iPhone |
+| 42 | 🧪 | Modem page: signal, SMS, bands | a separate package of its author [fildunsky/luci-app-5gmodem](https://github.com/fildunsky/luci-app-5gmodem), the lite edition installs and works with our drivers; [how to](docs/usb-modems.en.md#a-modem-page-in-luci) | takes 3 MB of flash and 6 MB of memory, uses 20% of the CPU when idle; not tested with a real modem |
+| 43 | 🧪 | USB printer (`p910nd`) | package with a LuCI page | not tested with a real printer |
+| 44 | ✅ | Packages on a USB drive (extroot) | the router starts without the drive too; [how to](docs/smartbox-one.md#пакеты-и-настройки-на-флешке) (in Russian) | the drive holds the passwords of the router; `sysupgrade` with it not tested |
 |  |  | **System** |  |  |
-| 41 | ✅ | Web interface LuCI | Russian and English |  |
-| 42 | ✅ | Update with `sysupgrade` | keeps the settings |  |
-| 43 | ✅ | Packages with `apk` | own signed repository for every build | about 7 MB free, not enough for all packages at once, use a USB drive for that |
-| 44 | ✅ | `unzip` | in the image; an archive was downloaded and unpacked on the router | the list of files (`unzip -l`) shows names in Cyrillic as `?`, they are unpacked correctly |
-| 45 | ✅ | Exact time (NTP) | error about 0.01 s | no clock of its own: after power-on the time is wrong until there is internet |
-| 46 | ✅ | MAC and Wi-Fi calibration | own values from the flash |  |
-| 47 | ✅ | Factory reset with the button | hold it for 10 s; the router restarts and is back after 1.5 min; the MAC addresses and the Wi-Fi calibration stay | a short press only restarts the router |
-| 48 | ✅ | ⚡ Watchdog | restarts a frozen router by itself; after a kernel panic in about a second, the reason is in `dmesg` | a completely frozen router takes about 11 minutes |
-| 49 | ❌ | Hardware encryption for VPN and TLS | the CPU does AES; [how it was tested](docs/building-packages.en.md#test-a-hardware-block) | the chip has no encryption block, other Realtek chips do |
-| 50 | 🧪 | Images for the Sercomm bootloader |  | tested on a PC only |
-| 51 | ✅ | Images for the MouseBOOT v4 bootloader | [how to install (Russian)](docs/smartbox-one.md#загрузчик-mouseboot-v4) | the installation from the page of the bootloader is tested on a router, the update from OpenWrt only in an emulator of the board |
-| 52 | 🧪 | Images for the MouseBOOT v5 bootloader | [how to install (Russian)](docs/smartbox-one.md#загрузчик-mouseboot-v5) | not tested on a router. The format was checked with the code of its author, the start in an emulator of the board. About 6 MB are left for settings and packages |
+| 45 | ✅ | Web interface LuCI | Russian and English |  |
+| 46 | ✅ | Update with `sysupgrade` | keeps the settings |  |
+| 47 | ✅ | Packages with `apk` | own signed repository for every build | about 7 MB free, not enough for all packages at once, use a USB drive for that |
+| 48 | ✅ | `unzip` | in the image; an archive was downloaded and unpacked on the router | the list of files (`unzip -l`) shows names in Cyrillic as `?`, they are unpacked correctly |
+| 49 | ✅ | Exact time (NTP) | error about 0.01 s | no clock of its own: after power-on the time is wrong until there is internet |
+| 50 | ✅ | MAC and Wi-Fi calibration | own values from the flash |  |
+| 51 | ✅ | Factory reset with the button | hold it for 10 s; the router restarts and is back after 1.5 min; the MAC addresses and the Wi-Fi calibration stay | a short press only restarts the router |
+| 52 | ✅ | ⚡ Watchdog | restarts a frozen router by itself, after a kernel panic in a few seconds | a completely frozen router takes about 11 minutes; the reason of a crash is not kept |
+| 53 | ❌ | Hardware encryption for VPN and TLS | the CPU does AES; [how it was tested](docs/building-packages.en.md#test-a-hardware-block) | the chip has no encryption block, other Realtek chips do |
+| 54 | 🧪 | Images for the Sercomm bootloader |  | tested on a PC only |
+| 55 | ✅ | Images for the MouseBOOT v4 bootloader | [how to install (Russian)](docs/smartbox-one.md#загрузчик-mouseboot-v4) | the installation from the page of the bootloader is tested on a router, the update from OpenWrt only in an emulator of the board |
+| 56 | 🧪 | Images for the MouseBOOT v5 bootloader | [how to install (Russian)](docs/smartbox-one.md#загрузчик-mouseboot-v5) | not tested on a router. The format was checked with the code of its author, the start in an emulator of the board. About 6 MB are left for settings and packages |
 
 ## Packages and their sources
 
@@ -155,25 +159,27 @@ State of the [latest release](https://github.com/krant0r/openwrt-rtl8197d/releas
 | 10 | `amneziawg-tools` | AmneziaWG tools | package | [github.com/amnezia-vpn/amneziawg-tools](https://github.com/amnezia-vpn/amneziawg-tools) |
 | 11 | `luci-proto-amneziawg` | AmneziaWG page in LuCI | package | [github.com/karen07/amneziawg-openwrt-package](https://github.com/karen07/amneziawg-openwrt-package) |
 | 12 | `wireproxy-awg` | proxy over AmneziaWG | package | [github.com/artem-russkikh/wireproxy-awg](https://github.com/artem-russkikh/wireproxy-awg) |
-| 13 | `wireguard-tools` | WireGuard | package | [github.com/WireGuard/wireguard-tools](https://github.com/WireGuard/wireguard-tools) |
-| 14 | `openvpn-mbedtls` | OpenVPN | package | [github.com/OpenVPN/openvpn](https://github.com/OpenVPN/openvpn) |
-| 15 | `xl2tpd` | L2TP | package | [github.com/xelerance/xl2tpd](https://github.com/xelerance/xl2tpd) |
-| 16 | `sstp-client` | SSTP | package | [gitlab.com/sstp-project/sstp-client](https://gitlab.com/sstp-project/sstp-client) |
-| 17 | `https-dns-proxy` | DNS over HTTPS | package | [github.com/aarond10/https_dns_proxy](https://github.com/aarond10/https_dns_proxy) |
-| 18 | `stubby`, `getdns` | DNS over TLS | package | [github.com/getdnsapi/stubby](https://github.com/getdnsapi/stubby) |
-| 19 | `pbr` | routing by site and address | package | [github.com/mossdef-org/pbr](https://github.com/mossdef-org/pbr) |
-| 20 | `igmpproxy` | IPTV | package | [github.com/pali/igmpproxy](https://github.com/pali/igmpproxy) |
-| 21 | `udpxy` | IPTV | package | [github.com/pcherenkov/udpxy](https://github.com/pcherenkov/udpxy) |
-| 22 | `sqm-scripts` | SQM/QoS | package | [github.com/tohojo/sqm-scripts](https://github.com/tohojo/sqm-scripts) |
-| 23 | `usb-modeswitch` | USB modems | in the image | [www.draisberghof.de/usb_modeswitch](https://www.draisberghof.de/usb_modeswitch/) |
-| 24 | `uqmi` | USB modems | in the image | [github.com/openwrt/uqmi](https://github.com/openwrt/uqmi) |
-| 25 | `umbim` | USB modems in the MBIM mode | in the image | [github.com/openwrt/umbim](https://github.com/openwrt/umbim) |
-| 26 | `comgt-ncm` | USB modems in the NCM mode | in the image | [github.com/openwrt/openwrt](https://github.com/openwrt/openwrt/tree/main/package/network/utils/comgt) |
-| 27 | `usbmuxd` | iPhone as a USB modem | package | [github.com/libimobiledevice/usbmuxd](https://github.com/libimobiledevice/usbmuxd) |
-| 28 | `libimobiledevice-utils` | pairing with an iPhone | package | [github.com/libimobiledevice/libimobiledevice](https://github.com/libimobiledevice/libimobiledevice) |
-| 29 | `p910nd` | USB printer | package | [sourceforge.net/projects/p910nd](https://sourceforge.net/projects/p910nd/) |
-| 30 | `curl` | downloads, needed by zapret2 | package | [github.com/curl/curl](https://github.com/curl/curl) |
-| 31 | `wan-shaper`, `wired-8021x` | upload limit, 802.1X over a cable | package | this repository: [wan-shaper](package/wan-shaper), [wired-8021x](package/network/services/wired-8021x) |
+| 13 | `tailscale` | Tailscale and Headscale | package | [github.com/tailscale/tailscale](https://github.com/tailscale/tailscale) |
+| 14 | `tailsocks` | proxy through Tailscale | package | [github.com/ItalyPaleAle/tailsocks](https://github.com/ItalyPaleAle/tailsocks) |
+| 15 | `wireguard-tools` | WireGuard | package | [github.com/WireGuard/wireguard-tools](https://github.com/WireGuard/wireguard-tools) |
+| 16 | `openvpn-mbedtls` | OpenVPN | package | [github.com/OpenVPN/openvpn](https://github.com/OpenVPN/openvpn) |
+| 17 | `xl2tpd` | L2TP | package | [github.com/xelerance/xl2tpd](https://github.com/xelerance/xl2tpd) |
+| 18 | `sstp-client` | SSTP | package | [gitlab.com/sstp-project/sstp-client](https://gitlab.com/sstp-project/sstp-client) |
+| 19 | `https-dns-proxy` | DNS over HTTPS | package | [github.com/aarond10/https_dns_proxy](https://github.com/aarond10/https_dns_proxy) |
+| 20 | `stubby`, `getdns` | DNS over TLS | package | [github.com/getdnsapi/stubby](https://github.com/getdnsapi/stubby) |
+| 21 | `pbr` | routing by site and address | package | [github.com/mossdef-org/pbr](https://github.com/mossdef-org/pbr) |
+| 22 | `igmpproxy` | IPTV | package | [github.com/pali/igmpproxy](https://github.com/pali/igmpproxy) |
+| 23 | `udpxy` | IPTV | package | [github.com/pcherenkov/udpxy](https://github.com/pcherenkov/udpxy) |
+| 24 | `sqm-scripts` | SQM/QoS | package | [github.com/tohojo/sqm-scripts](https://github.com/tohojo/sqm-scripts) |
+| 25 | `usb-modeswitch` | USB modems | in the image | [www.draisberghof.de/usb_modeswitch](https://www.draisberghof.de/usb_modeswitch/) |
+| 26 | `uqmi` | USB modems | in the image | [github.com/openwrt/uqmi](https://github.com/openwrt/uqmi) |
+| 27 | `umbim` | USB modems in the MBIM mode | in the image | [github.com/openwrt/umbim](https://github.com/openwrt/umbim) |
+| 28 | `comgt-ncm` | USB modems in the NCM mode | in the image | [github.com/openwrt/openwrt](https://github.com/openwrt/openwrt/tree/main/package/network/utils/comgt) |
+| 29 | `usbmuxd` | iPhone as a USB modem | package | [github.com/libimobiledevice/usbmuxd](https://github.com/libimobiledevice/usbmuxd) |
+| 30 | `libimobiledevice-utils` | pairing with an iPhone | package | [github.com/libimobiledevice/libimobiledevice](https://github.com/libimobiledevice/libimobiledevice) |
+| 31 | `p910nd` | USB printer | package | [sourceforge.net/projects/p910nd](https://sourceforge.net/projects/p910nd/) |
+| 32 | `curl` | downloads, needed by zapret2 | package | [github.com/curl/curl](https://github.com/curl/curl) |
+| 33 | `wan-shaper`, `wired-8021x` | upload limit, 802.1X over a cable | package | this repository: [wan-shaper](package/wan-shaper), [wired-8021x](package/network/services/wired-8021x) |
 
 ## Features
 

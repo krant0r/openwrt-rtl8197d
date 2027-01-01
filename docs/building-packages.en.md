@@ -83,7 +83,7 @@ If not, write a recipe `package/<section>/<name>/Makefile` in `/work/repo` and r
    ```sh
    docker exec sbx-build bash -c 'cd /work/repo/openwrt && mkdir -p /tmp/f && cp PROGRAM /tmp/f/ && staging_dir/host/bin/mkfs.jffs2 -b -e 64KiB -r /tmp/f -o /tmp/f.img && stat -c %s /tmp/f.img'
    ```
-3. Still too large: put it into the package as a squashfs image and mount it in the init script, as `tailscale` and `tailsocks` do. Saves another third. Needs `kmod-loop`.
+3. Still too large: put it into the package as a squashfs image and mount it in the init script, as `tailscale` and `tailsocks` do. Saves another third. Needs `kmod-loop`. Use blocks of 32 KB (`-b 32k`): when memory is short, the router reads the program back from the flash page by page and unpacks a whole block for 4 KB. With 128 KB `tailsocks` did not start in two minutes, with 32 KB it starts in 37 s.
 4. Do not use UPX: it unpacks the whole program into memory.
 5. The last resort is a [USB drive](smartbox-one.md#пакеты-и-настройки-на-флешке) (in Russian).
 
@@ -135,18 +135,20 @@ The chip does some work without the CPU: the switch, NAT, Wi-Fi encryption. Befo
    | # | Step | What it does | What to look at |
    |---|---|---|---|
    | 1 | `insmod /tmp/hwprobe.ko stage=0` | only reads the clock registers | the router is alive |
-   | 2 | `stage=1` | turns the clock on, tries the other clock bits one by one and reads the registers | not everything is zero. If all are zeroes, there is most likely no block: stop here |
+   | 2 | `stage=1` | turns the clock of the block on and reads the registers | not everything is zero. If all are zeroes, there is most likely no block: stop here |
    | 3 | `stage=2` | writes the registers of the block and reads them back | the values are kept |
    | 4 | `stage=3` | encrypts the NIST test block, then measures 64, 1024 and 16368 bytes with the block and with the CPU | `CORRECT` and the speed |
 
 4. Compare with the CPU on the data size of the real program. On short pieces the preparation often costs more than the calculation.
 5. Check that the program needs these modes. An AES-CBC block does not speed up AES-GCM and ChaCha20, which TLS 1.3, WireGuard and Tailscale use.
 
-Result of this example: the registers read as zeroes with every clock bit, and a write to them stops the router. The driver in the SDK is made for RTL8198, RTL8198C and RTL8881A, the SDK settings for RTL8197D do not enable it, and the factory D-Link kernel does not use these addresses. So an RTL8197D has no such block and the CPU does AES for VPN and TLS. There is no need to repeat `stage=2` on it.
+Result of this example: the registers read as zeroes, and a write to them stops the router. The driver in the SDK is made for RTL8198, RTL8198C and RTL8881A, the SDK settings for RTL8197D do not enable it, and the factory D-Link kernel does not use these addresses. So an RTL8197D has no such block and the CPU does AES for VPN and TLS. There is no need to repeat `stage=2` on it.
 
 Rules:
 
 - Warn the owner before `stage=2`: a write to a wrong address or a mistake in the memory transfer stops the whole router. Nothing is written to the flash, after a reboot everything is as before.
+- Do not try other bits of the clock register `0xb8000010`: it also feeds the buses of Wi-Fi. After such a test and a firmware update the 5 GHz chip was gone from the bus and a reboot did not bring it back.
+- After the tests check both Wi-Fi radios: `iw dev` shows a channel. If a chip is gone, switch the power off, a reboot is not enough.
 - In the module: a limit in every waiting loop, a reset of the block before its memory is freed, the clock registers put back.
 - Up to 10 seconds per mode. Watch the CPU with `top` on the router, measure network speed with `iperf3` between two computers, not on the router.
 - Hardware NAT: the same speed at 3–20% CPU instead of 90–100% means that the stream goes through the chip.
@@ -157,7 +159,7 @@ It is always in the firmware, there is nothing to turn on: the [`rtl819x_wdt`](.
 
 | # | What happened | What follows |
 |---|---|---|
-| 1 | kernel `panic` | a reboot in about a second. The reason stays in memory and is printed at the next start, look for `previous panic` in `dmesg` |
+| 1 | kernel `panic` | a reboot in a few seconds. The reason is not kept, so keep `ssh root@192.168.1.1 'cat /dev/kmsg' > kmsg.txt` open during the test |
 | 2 | the router is frozen and does not even answer ping | a reboot in about 11 minutes: seen after two freezes, no need to touch the power |
 | 3 | one program is frozen | no reboot, the timer is still fed |
 

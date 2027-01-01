@@ -87,6 +87,7 @@ apk add luci-proto-amneziawg
 | 1 | `luci-app-zapret2` | zapret2: DPI bypass without a VPN, [how to](zapret2.en.md) |
 | 2 | `podkop`, `luci-app-podkop` | Podkop: VLESS with REALITY by lists |
 | 3 | `wireproxy-awg` | proxy over AmneziaWG, slow |
+| 4 | `tailsocks` | proxy through Tailscale, very slow, [how to](tailscale.en.md#tailsocks) |
 
 ### VPN
 
@@ -96,9 +97,10 @@ apk add luci-proto-amneziawg
 | 2 | `luci-proto-wireguard` | WireGuard |
 | 3 | `luci-app-openvpn`, `openvpn-mbedtls` | OpenVPN |
 | 4 | `xl2tpd` | L2TP |
-| 5 | `ppp-mod-pptp` | PPTP |
-| 6 | `luci-proto-sstp` | SSTP, does not check the certificate of the server |
-| 7 | `kmod-tun` | virtual interface for other programs |
+| 5 | `tailscale` | Tailscale and Headscale, [how to](tailscale.en.md) |
+| 6 | `ppp-mod-pptp` | PPTP |
+| 7 | `luci-proto-sstp` | SSTP, does not check the certificate of the server |
+| 8 | `kmod-tun` | virtual interface for other programs |
 
 ### iPhone as a modem
 
