@@ -449,6 +449,7 @@ target/linux/generic/pending-6.12/711-03-net-dsa-qca8k-add-support-for-port_chan
 target/linux/generic/pending-6.12/712-net-dsa-qca8k-enable-assisted-learning-on-CPU-port.patch
 target/linux/generic/pending-6.12/714-01-dt-bindings-net-dsa-qca8k-add-mac-pwr-sel-voltage-flags.patch
 target/linux/generic/pending-6.12/714-02-net-dsa-qca8k-make-mac-pwr-sel-configurable-from-dt.patch
+target/linux/generic/pending-6.12/716-01-net-dsa-mv88e6xxx-use-the-default-CPU-port-as-the-CP.patch
 target/linux/generic/pending-6.12/720-01-net-phy-realtek-use-genphy_soft_reset-for-2.5G-PHYs.patch
 target/linux/generic/pending-6.12/720-02-net-phy-realtek-disable-SGMII-in-band-AN-for-2-5G-PHYs.patch
 target/linux/generic/pending-6.12/720-03-net-phy-realtek-make-sure-paged-read-is-protected-by.patch

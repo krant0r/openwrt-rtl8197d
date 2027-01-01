@@ -1,6 +1,6 @@
-src-git packages https://git.openwrt.org/feed/packages.git^68f46d5b72031fee03fb43cce1ec09899c4e7dc2
-src-git luci https://git.openwrt.org/project/luci.git^4574ce50db23612dffab7edd4ea2c3ac4bdc72c6
-src-git routing https://git.openwrt.org/feed/routing.git^bfe1c696846e6c5bf69df97d155f639879cf9729
+src-git packages https://git.openwrt.org/feed/packages.git^4b5fdf53744c78ea88d53cbb7474217929deafc1
+src-git luci https://git.openwrt.org/project/luci.git^1d5ca2b3b30b378cb4147f9c0cb4d827e5bf7473
+src-git routing https://git.openwrt.org/feed/routing.git^373928afa46e63cbe273d037397b7ba52a47fb23
 src-git telephony https://git.openwrt.org/feed/telephony.git^c58ec5a6703966dcccb53d0919698c8aba3a9ef5
-src-git video https://github.com/openwrt/video.git^094bf58da6682f895255a35a84349a79dab4bf95
-src-git amneziawg https://github.com/karen07/amneziawg-openwrt-package.git^b577bff56ea9290acb2458c6f0b022154ef97e8b
+src-git video https://github.com/openwrt/video.git^7a151c415af6b67f6715af2fdd2ef00179eaf1fb
+src-git amneziawg https://github.com/karen07/amneziawg-openwrt-package.git^0e0276477dc4c73b004b7a1a235998b343a1439d

@@ -20510,18 +20510,10 @@ index 55004a6d..93fe5b5e 100644
 -subsys_initcall(mtdsplit_eva_init);
 +module_mtd_part_parser(mtdsplit_eva_parser);
 diff --git a/target/linux/generic/files/drivers/mtd/mtdsplit/mtdsplit_fit.c b/target/linux/generic/files/drivers/mtd/mtdsplit/mtdsplit_fit.c
-index b2042808..97d86ab5 100644
+index 10025cb6..97d86ab5 100644
 --- a/target/linux/generic/files/drivers/mtd/mtdsplit/mtdsplit_fit.c
 +++ b/target/linux/generic/files/drivers/mtd/mtdsplit/mtdsplit_fit.c
-@@ -206,6 +206,7 @@ mtdsplit_fit_parse(struct mtd_info *mtd,
- 	struct mtd_partition *parts;
- 	int ret, ndepth, noffset, images_noffset;
- 	const void *img_data;
-+	bool found_fit = false;
- 	void *fit;
- 
- 	of_property_read_string(np, "openwrt,cmdline-match", &cmdline_match);
-@@ -217,7 +218,7 @@ mtdsplit_fit_parse(struct mtd_info *mtd,
+@@ -218,7 +218,7 @@ mtdsplit_fit_parse(struct mtd_info *mtd,
  	hdr_len = sizeof(struct fdt_header);
  
  	/* Parse the MTD device & search for the FIT image location */
@@ -20530,23 +20522,7 @@ index b2042808..97d86ab5 100644
  		ret = mtd_read(mtd, offset + offset_start, hdr_len, &retlen, (void*) &hdr);
  		if (ret) {
  			pr_err("read error in \"%s\" at offset 0x%llx\n",
-@@ -238,9 +239,15 @@ mtdsplit_fit_parse(struct mtd_info *mtd,
- 		}
- 
- 		/* We found a FIT image. Let's keep going */
-+		found_fit = true;
- 		break;
- 	}
- 
-+	if (!found_fit) {
-+		pr_info("No FIT image found in \"%s\"\n", mtd->name);
-+		return -ENOENT;
-+	}
-+
- 	fit_offset = offset;
- 	fit_size = be32_to_cpu(hdr.totalsize);
- 
-@@ -272,7 +279,7 @@ mtdsplit_fit_parse(struct mtd_info *mtd,
+@@ -279,7 +279,7 @@ mtdsplit_fit_parse(struct mtd_info *mtd,
  
  		rootfs_size = mtd->size - rootfs_offset;
  
@@ -20555,7 +20531,7 @@ index b2042808..97d86ab5 100644
  		if (!parts)
  			return -ENOMEM;
  
-@@ -351,15 +358,4 @@ static struct mtd_part_parser uimage_parser = {
+@@ -358,15 +358,4 @@ static struct mtd_part_parser uimage_parser = {
  	.type = MTD_PARSER_TYPE_FIRMWARE,
  };
  

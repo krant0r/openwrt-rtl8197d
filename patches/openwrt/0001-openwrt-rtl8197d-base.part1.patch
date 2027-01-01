@@ -136,14 +136,14 @@ index ceafcc07..50225260 100644
  # Manually include kernel version and hash from kernel details file
  GENERIC_PLATFORM_DIR := $(CURDIR)/../../../target/linux/generic
 diff --git a/package/kernel/linux/Makefile b/package/kernel/linux/Makefile
-index 347cdee1..ce958d39 100644
+index 741f1cf3..ce958d39 100644
 --- a/package/kernel/linux/Makefile
 +++ b/package/kernel/linux/Makefile
 @@ -14,7 +14,7 @@ PKG_FLAGS:=hold
  PKG_BUILD_DIR:=$(KERNEL_BUILD_DIR)/packages
  SUBTARGETS = $(sort $(filter-out feeds,$(notdir $(wildcard $(TOPDIR)/target/linux/* $(TOPDIR)/target/linux/feeds/*))))
  SUBTARGET_MODULES = $(foreach t,$(SUBTARGETS),$(firstword $(wildcard $(TOPDIR)/target/linux/feeds/$(t)/modules.mk $(TOPDIR)/target/linux/$(t)/modules.mk)))
--SCAN_DEPS=modules/*.mk $(SUBTARGET_MODULES) $(TOPDIR)/include/netfilter.mk
+-SCAN_DEPS=modules/*.mk $(TOPDIR)/target/linux/*/modules.mk $(TOPDIR)/target/linux/feeds/*/modules.mk $(TOPDIR)/include/netfilter.mk
 +SCAN_DEPS=modules/*.mk $(TOPDIR)/target/linux/*/modules.mk $(TOPDIR)/target/linux/feeds/*/modules.mk $(TOPDIR)/target/linux/*/modules/*.mk $(TOPDIR)/target/linux/feeds/*/modules/*.mk $(TOPDIR)/include/netfilter.mk
  
  PKG_LICENSE:=GPL-2.0-only
@@ -1266,7 +1266,7 @@ index 78b592cb..f22255c5 100644
    TITLE:=MAX6697 monitoring support
    KCONFIG:=CONFIG_SENSORS_MAX6697
 diff --git a/package/kernel/linux/modules/i2c.mk b/package/kernel/linux/modules/i2c.mk
-index e9e4e396..c14deb6c 100644
+index 2e7b1b54..c14deb6c 100644
 --- a/package/kernel/linux/modules/i2c.mk
 +++ b/package/kernel/linux/modules/i2c.mk
 @@ -104,7 +104,9 @@ I2C_DWCORE_MODULES:= \
@@ -1280,15 +1280,6 @@ index e9e4e396..c14deb6c 100644
    HIDDEN:=y
  endef
  
-@@ -339,7 +341,7 @@ I2C_MUX_PCA954x_MODULES:= \
-   CONFIG_I2C_MUX_PCA954x:drivers/i2c/muxes/i2c-mux-pca954x
- 
- define KernelPackage/i2c-mux-pca954x
--  $(call i2c_defaults,$(I2C_MUX_PCA954x_MODULES),51)
-+  $(call i2c_defaults,$(I2C_MUX_PCA954x_MODULES),51,1)
-   TITLE:=Philips PCA954x I2C mux/switches
-   DEPENDS:=+kmod-i2c-mux
- endef
 diff --git a/package/kernel/linux/modules/iio.mk b/package/kernel/linux/modules/iio.mk
 index d7430675..ed6a5c49 100644
 --- a/package/kernel/linux/modules/iio.mk
@@ -1567,7 +1558,7 @@ index 028ae572..250b078d 100644
 +
 +$(eval $(call KernelPackage,leds-lp5569))
 diff --git a/package/kernel/linux/modules/lib.mk b/package/kernel/linux/modules/lib.mk
-index af445c84..9326f573 100644
+index af445c84..89b7a916 100644
 --- a/package/kernel/linux/modules/lib.mk
 +++ b/package/kernel/linux/modules/lib.mk
 @@ -11,7 +11,7 @@ define KernelPackage/lib-crc-ccitt
@@ -1638,7 +1629,23 @@ index af445c84..9326f573 100644
  define KernelPackage/lib-lzo
    SUBMENU:=$(LIB_MENU)
    TITLE:=LZO support
-@@ -325,6 +309,22 @@ endef
+@@ -250,11 +234,12 @@ define KernelPackage/lib-xor
+   TITLE:=XOR blocks algorithm support
+   HIDDEN:=1
+   KCONFIG:=CONFIG_XOR_BLOCKS
+-ifneq ($(wildcard $(LINUX_DIR)/arch/$(LINUX_KARCH)/lib/xor-neon.ko),)
++XOR_NEON_FILES := $(wildcard $(LINUX_DIR)/arch/$(LINUX_KARCH)/lib/xor-neon*.ko)
++ifneq ($(XOR_NEON_FILES),)
+   FILES:= \
+     $(LINUX_DIR)/crypto/xor.ko \
+-    $(LINUX_DIR)/arch/$(LINUX_KARCH)/lib/xor-neon.ko
+-  AUTOLOAD:=$(call AutoProbe,xor-neon xor)
++    $(XOR_NEON_FILES)
++  AUTOLOAD:=$(call AutoProbe,$(patsubst $(LINUX_DIR)/arch/$(LINUX_KARCH)/lib/%.ko,%,$(XOR_NEON_FILES)) xor)
+ else
+   FILES:=$(LINUX_DIR)/crypto/xor.ko
+   AUTOLOAD:=$(call AutoProbe,xor)
+@@ -325,6 +310,22 @@ endef
  $(eval $(call KernelPackage,lib-cordic))
  
  
