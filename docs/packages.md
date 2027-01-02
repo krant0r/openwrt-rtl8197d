@@ -29,6 +29,7 @@
 | 4 | `dnsmasq` | DNS и DHCP |
 | 5 | `odhcp6c`, `odhcpd-ipv6only`, `luci-proto-ipv6` | IPv6 |
 | 6 | `kmod-tcp-bbr` | TCP BBR |
+| 7 | `socat` | реле TCP/UDP/UNIX: проброс портов для случаев, которые не покрывает firewall |
 
 ### Wi-Fi
 

@@ -95,52 +95,53 @@ State of the [latest release](https://github.com/krant0r/openwrt-rtl8197d/releas
 | 13 | ✅ | ⚡ Upload limit in the switch (`wan-shaper`) | package with a LuCI page; works with hardware NAT: a limit of 20 Mbit/s gives 19.7, ping under load 8–9 ms instead of 8–91, CPU up to 19%; [how to](docs/wan-shaper.en.md) | upload only, the download is not limited; one queue for the whole port, no fair share between devices; ping 25–35 ms at 5 Mbit/s; not together with SQM on one port |
 | 14 | ✅ | DNS over HTTPS (`https-dns-proxy`) and TLS (`stubby`) | packages | `stubby` must be set in the DNS settings after the installation; TLS takes about 2 MB (OpenSSL); `https-dns-proxy` changes the DNS settings and may conflict with Podkop |
 | 15 | ✅ | Routing by site and address (`pbr`, `dnsmasq-full`) | packages, tested by address and by site name: one site over the cable, the rest over Wi-Fi | with the internet over Wi-Fi, set its interface, for example `wwan`, instead of `wan` in the `pbr` settings; `dnsmasq-full` replaces `dnsmasq` by itself, built without DNSSEC |
+| 16 | 🧪 | Port forwarding with socat | in the image; the service is off, a configuration example is in `/etc/config/socat`; forwarding to where the firewall cannot reach: another port of the router itself, TCP↔UDP, into a UNIX socket | no SSL: socat does TLS only with OpenSSL (1.8 MB), it cannot use the mbedTLS of the firmware; classic WAN→LAN is faster and better done by a firewall rule |
 |  |  | **Wi-Fi** |  |  |
-| 16 | ✅ | 5 GHz access point | 802.11a/n, HT40, 300 Mbit/s, up to 7.7 MB/s from the internet, WPA2 and WPA3 | channels 36, 52, 132, 140, 149, 165 tested; the CPU limits the speed |
-| 17 | ❌ | 802.11ac, 80 MHz |  | the chip cannot do it |
-| 18 | ✅ | 2.4 GHz access point | HT20 and HT40, WPA2 and WPA3 | some laptops fail with WPA3, use WPA2; one own network only |
-| 19 | ✅ | Repeater on 2.4 GHz | client and access point at the same time | the other network sets the channel; while it is missing, the own 2.4 GHz access point is off |
-| 20 | ✅ | Repeater on 5 GHz | client and access point at the same time, up to 6.2 MB/s through a phone | the other network sets the channel; while it is missing, the own 5 GHz access point is off |
-| 21 | ✅ | Mesh (802.11s) on 2.4 or 5 GHz together with access points on both bands | WPA3 (SAE); the mesh and an access point work on the same radio, all in one LAN; the peer was a computer with an Atheros card. From the mesh to a cable: 9.4 MB/s on 2.4 GHz, 5.8 MB/s on 5 GHz (the peer could only do 20 MHz). No loss with the mesh and the access point loaded at once, 9.6 and 10.0 MB/s in total | set the channel to a number, the mesh does not start with `auto`; a mesh and a connection to another Wi-Fi do not work on one radio at the same time; one access point and one mesh per radio; they share the speed; more than one peer is not tested |
-| 22 | ✅ | Wi-Fi login by user name (802.1X, WPA2 and WPA3-Enterprise) | with a FreeRADIUS server, methods PEAP and TTLS; a wrong password is refused | needs your own RADIUS server; tested on 2.4 GHz; no 192-bit mode |
-| 23 | ✅ | ⚡ Wi-Fi encryption | the Wi-Fi chip does AES (CCMP) for WPA2 and WPA3 | the CPU does GCMP and CCMP-256 |
-| 24 | ✅ | Recovery after a Wi-Fi failure | `wifi-recover` restarts the radio, the router only as a last resort |  |
-| 25 | 🧪 | Wi-Fi calibration repeated when the chip warms up | 2.4 and 5 GHz; tested under load on 2.4 GHz | on 5 GHz tested with a lowered threshold only; the gain in speed is not measured |
-| 26 | 🧪 | Sleeping phones | frames for all clients are kept until they wake up | not tested with a real sleeping phone |
-| 27 | 🚫 | Radar detection (DFS) | keeps Wi-Fi from disturbing weather and military radars on channels 52–64 and 100–144; [details](#radar-detection-dfs) | the driver has none; it could be added, but there is little use: channels 36–48 and 149–165 work without it |
+| 17 | ✅ | 5 GHz access point | 802.11a/n, HT40, 300 Mbit/s, up to 7.7 MB/s from the internet, WPA2 and WPA3 | channels 36, 52, 132, 140, 149, 165 tested; the CPU limits the speed |
+| 18 | ❌ | 802.11ac, 80 MHz |  | the chip cannot do it |
+| 19 | ✅ | 2.4 GHz access point | HT20 and HT40, WPA2 and WPA3 | some laptops fail with WPA3, use WPA2; one own network only |
+| 20 | ✅ | Repeater on 2.4 GHz | client and access point at the same time | the other network sets the channel; while it is missing, the own 2.4 GHz access point is off |
+| 21 | ✅ | Repeater on 5 GHz | client and access point at the same time, up to 6.2 MB/s through a phone | the other network sets the channel; while it is missing, the own 5 GHz access point is off |
+| 22 | ✅ | Mesh (802.11s) on 2.4 or 5 GHz together with access points on both bands | WPA3 (SAE); the mesh and an access point work on the same radio, all in one LAN; the peer was a computer with an Atheros card. From the mesh to a cable: 9.4 MB/s on 2.4 GHz, 5.8 MB/s on 5 GHz (the peer could only do 20 MHz). No loss with the mesh and the access point loaded at once, 9.6 and 10.0 MB/s in total | set the channel to a number, the mesh does not start with `auto`; a mesh and a connection to another Wi-Fi do not work on one radio at the same time; one access point and one mesh per radio; they share the speed; more than one peer is not tested |
+| 23 | ✅ | Wi-Fi login by user name (802.1X, WPA2 and WPA3-Enterprise) | with a FreeRADIUS server, methods PEAP and TTLS; a wrong password is refused | needs your own RADIUS server; tested on 2.4 GHz; no 192-bit mode |
+| 24 | ✅ | ⚡ Wi-Fi encryption | the Wi-Fi chip does AES (CCMP) for WPA2 and WPA3 | the CPU does GCMP and CCMP-256 |
+| 25 | ✅ | Recovery after a Wi-Fi failure | `wifi-recover` restarts the radio, the router only as a last resort |  |
+| 26 | 🧪 | Wi-Fi calibration repeated when the chip warms up | 2.4 and 5 GHz; tested under load on 2.4 GHz | on 5 GHz tested with a lowered threshold only; the gain in speed is not measured |
+| 27 | 🧪 | Sleeping phones | frames for all clients are kept until they wake up | not tested with a real sleeping phone |
+| 28 | 🚫 | Radar detection (DFS) | keeps Wi-Fi from disturbing weather and military radars on channels 52–64 and 100–144; [details](#radar-detection-dfs) | the driver has none; it could be added, but there is little use: channels 36–48 and 149–165 work without it |
 |  |  | **VPN** |  |  |
-| 28 | ✅ | AmneziaWG | package with a LuCI page: the key from a `.vpn` or `.conf` file, the whole internet or only chosen networks through the tunnel, access to the router from the VPN; 1.9–2.0 MB/s down, 1.9–2.0 MB/s up, CPU 93–100% | the CPU limits the speed; 9–10 Mbit/s over 2.4 GHz Wi-Fi and a distant server |
-| 29 | ✅ | Podkop | packages; VLESS with REALITY and Vision: 1.5 MB/s down, 1.3–1.5 MB/s up, CPU 50–85% | TCP only; DNS does not answer for some seconds while it starts |
-| 30 | ✅ | [zapret2](https://github.com/bol-van/zapret2) | package with a LuCI page; the original by its author, version 1.0.9; the page can search for a strategy; [how to](docs/zapret2.en.md). With a real provider a laptop behind the router opened YouTube, Instagram and X, without zapret2 they did not open. Hardware NAT stays on: 94 Mbit/s, CPU up to 12% | off by default, the strategy depends on the provider; some of the found ones do not work with every site and browser; about 40 new HTTPS connections per second instead of more than 300; IPv4 only; video and QUIC not tested |
-| 31 | ✅ | `wireproxy-awg` | package, SOCKS5 and HTTP proxy over AmneziaWG; 0.09 MB/s, CPU 100% | very slow and takes 5 MB, better use AmneziaWG |
-| 32 | ✅ | Tailscale | package; login through a Headscale server of your own, direct connection, exit node for the router itself, access to the router and LuCI from the Tailscale network; 0.17 MB/s down, 0.27 MB/s up, CPU 70–85%; [how to](docs/tailscale.en.md) | slow, better use WireGuard; no page in LuCI; takes 5 MB of flash and about 20 MB of memory; an exit node for the devices at home is not tested |
-| 33 | ✅ | tailsocks | package, SOCKS5 and HTTP proxy through a Tailscale exit node; 0.04–0.12 MB/s down, 0.02 MB/s up, CPU 100%; [how to](docs/tailscale.en.md#tailsocks) | very slow: a page opens in 2–17 s, the first request fails sometimes; takes 6 MB of flash; does not fit together with Tailscale |
-| 34 | ✅ | WireGuard | package; 2.8–3.0 MB/s down, 2.4–2.8 MB/s up, CPU 98% | reboot after installing the package |
-| 35 | ✅ | L2TP | package; 4.0 MB/s down, 5.5 MB/s up, CPU 97% | tested without encryption, IPsec not tested; reboot after installing |
-| 36 | ✅ | PPTP | package; 2.5 MB/s down, 2.9 MB/s up, CPU 98% | its encryption (MPPE) was broken long ago |
-| 37 | ✅ | OpenVPN | package; ChaCha20: 0.96 MB/s down, 0.94 MB/s up, CPU 97%; AES-128: 0.52 and 0.60 MB/s, 98% | the CPU does all the encryption, no kernel offload (DCO); tested from the command line, not through LuCI |
-| 38 | ✅ | SSTP | package; 0.36 MB/s down, 0.42 MB/s up, CPU 98% | **the server certificate is not verified**, a fake server goes unnoticed; takes about 2 MB (OpenSSL); LuCI shows no address although the tunnel works; reboot after installing |
+| 29 | ✅ | AmneziaWG | package with a LuCI page: the key from a `.vpn` or `.conf` file, the whole internet or only chosen networks through the tunnel, access to the router from the VPN; 1.9–2.0 MB/s down, 1.9–2.0 MB/s up, CPU 93–100% | the CPU limits the speed; 9–10 Mbit/s over 2.4 GHz Wi-Fi and a distant server |
+| 30 | ✅ | Podkop | packages; VLESS with REALITY and Vision: 1.5 MB/s down, 1.3–1.5 MB/s up, CPU 50–85% | TCP only; DNS does not answer for some seconds while it starts |
+| 31 | ✅ | [zapret2](https://github.com/bol-van/zapret2) | package with a LuCI page; the original by its author, version 1.0.9; the page can search for a strategy; [how to](docs/zapret2.en.md). With a real provider a laptop behind the router opened YouTube, Instagram and X, without zapret2 they did not open. Hardware NAT stays on: 94 Mbit/s, CPU up to 12% | off by default, the strategy depends on the provider; some of the found ones do not work with every site and browser; about 40 new HTTPS connections per second instead of more than 300; IPv4 only; video and QUIC not tested |
+| 32 | ✅ | `wireproxy-awg` | package, SOCKS5 and HTTP proxy over AmneziaWG; 0.09 MB/s, CPU 100% | very slow and takes 5 MB, better use AmneziaWG |
+| 33 | ✅ | Tailscale | package; login through a Headscale server of your own, direct connection, exit node for the router itself, access to the router and LuCI from the Tailscale network; 0.17 MB/s down, 0.27 MB/s up, CPU 70–85%; [how to](docs/tailscale.en.md) | slow, better use WireGuard; no page in LuCI; takes 5 MB of flash and about 20 MB of memory; an exit node for the devices at home is not tested |
+| 34 | ✅ | tailsocks | package, SOCKS5 and HTTP proxy through a Tailscale exit node; 0.04–0.12 MB/s down, 0.02 MB/s up, CPU 100%; [how to](docs/tailscale.en.md#tailsocks) | very slow: a page opens in 2–17 s, the first request fails sometimes; takes 6 MB of flash; does not fit together with Tailscale |
+| 35 | ✅ | WireGuard | package; 2.8–3.0 MB/s down, 2.4–2.8 MB/s up, CPU 98% | reboot after installing the package |
+| 36 | ✅ | L2TP | package; 4.0 MB/s down, 5.5 MB/s up, CPU 97% | tested without encryption, IPsec not tested; reboot after installing |
+| 37 | ✅ | PPTP | package; 2.5 MB/s down, 2.9 MB/s up, CPU 98% | its encryption (MPPE) was broken long ago |
+| 38 | ✅ | OpenVPN | package; ChaCha20: 0.96 MB/s down, 0.94 MB/s up, CPU 97%; AES-128: 0.52 and 0.60 MB/s, 98% | the CPU does all the encryption, no kernel offload (DCO); tested from the command line, not through LuCI |
+| 39 | ✅ | SSTP | package; 0.36 MB/s down, 0.42 MB/s up, CPU 98% | **the server certificate is not verified**, a fake server goes unnoticed; takes about 2 MB (OpenSSL); LuCI shows no address although the tunnel works; reboot after installing |
 |  |  | How these five VPNs were measured | one at a time, internet over the cable; without VPN on the same link: 11.9 and 12.1 MB/s, CPU 8% | about half as fast with the internet over 2.4 GHz Wi-Fi |
 |  |  | **USB** |  |  |
-| 39 | ✅ | USB drive | ext4, reads 18 MB/s, writes 13 MB/s |  |
-| 40 | ✅ | USB modems | a ZTE MF823 (Qualcomm MDM9215) works; [list of modems and chips](docs/usb-modems.en.md). The drivers are in the image, the interface `modem` is ready for modems with DHCP | the other models of the list, and the ready interface with a real modem, are not tested; an iPhone needs [two packages](docs/usb-modems.en.md#iphone) |
-| 41 | 🧪 | iPhone as a modem | packages; they use mbedTLS, which is in the firmware already, no OpenSSL: 0.3 MB of flash and 2 MB of memory; [how to](docs/usb-modems.en.md#iphone) | the programs and the driver start on the router, not tested with a real iPhone |
-| 42 | 🧪 | Modem page: signal, SMS, bands | a separate package of its author [fildunsky/luci-app-5gmodem](https://github.com/fildunsky/luci-app-5gmodem), the lite edition installs and works with our drivers; [how to](docs/usb-modems.en.md#a-modem-page-in-luci) | **uses 20% of the CPU even without a modem**; takes 3 MB of flash and 6 MB of memory; not tested with a real modem |
-| 43 | 🧪 | USB printer (`p910nd`) | package with a LuCI page | not tested with a real printer |
-| 44 | ✅ | Packages on a USB drive (extroot) | the router starts without the drive too; [how to](docs/smartbox-one.md#пакеты-и-настройки-на-флешке) (in Russian) | the drive holds the passwords of the router; `sysupgrade` with it not tested |
+| 40 | ✅ | USB drive | ext4, reads 18 MB/s, writes 13 MB/s |  |
+| 41 | ✅ | USB modems | a ZTE MF823 (Qualcomm MDM9215) works; [list of modems and chips](docs/usb-modems.en.md). The drivers are in the image, the interface `modem` is ready for modems with DHCP | the other models of the list, and the ready interface with a real modem, are not tested; an iPhone needs [two packages](docs/usb-modems.en.md#iphone) |
+| 42 | 🧪 | iPhone as a modem | packages; they use mbedTLS, which is in the firmware already, no OpenSSL: 0.3 MB of flash and 2 MB of memory; [how to](docs/usb-modems.en.md#iphone) | the programs and the driver start on the router, not tested with a real iPhone |
+| 43 | 🧪 | Modem page: signal, SMS, bands | a separate package of its author [fildunsky/luci-app-5gmodem](https://github.com/fildunsky/luci-app-5gmodem), the lite edition installs and works with our drivers; [how to](docs/usb-modems.en.md#a-modem-page-in-luci) | **uses 20% of the CPU even without a modem**; takes 3 MB of flash and 6 MB of memory; not tested with a real modem |
+| 44 | 🧪 | USB printer (`p910nd`) | package with a LuCI page | not tested with a real printer |
+| 45 | ✅ | Packages on a USB drive (extroot) | the router starts without the drive too; [how to](docs/smartbox-one.md#пакеты-и-настройки-на-флешке) (in Russian) | the drive holds the passwords of the router; `sysupgrade` with it not tested |
 |  |  | **System** |  |  |
-| 45 | ✅ | Web interface LuCI | Russian and English |  |
-| 46 | ✅ | Update with `sysupgrade` | keeps the settings |  |
-| 47 | ✅ | Packages with `apk` | own signed repository for every build | about 7 MB free, not enough for all packages at once, use a USB drive for that |
-| 48 | ✅ | `unzip` | in the image; an archive was downloaded and unpacked on the router | the list of files (`unzip -l`) shows names in Cyrillic as `?`, they are unpacked correctly |
-| 49 | ✅ | Exact time (NTP) | error about 0.01 s | no clock of its own: after power-on the time is wrong until there is internet |
-| 50 | ✅ | MAC and Wi-Fi calibration | own values from the flash |  |
-| 51 | ✅ | Factory reset with the button | hold it for 10 s; the router restarts and is back after 1.5 min; the MAC addresses and the Wi-Fi calibration stay | a short press only restarts the router |
-| 52 | ✅ | ⚡ Watchdog | restarts a frozen router by itself, after a kernel panic in a few seconds | a completely frozen router takes about 11 minutes; the reason of a crash is not kept |
-| 53 | ❌ | Hardware encryption for VPN and TLS | the CPU does AES; [how it was tested](docs/building-packages.en.md#test-a-hardware-block) | the chip has no encryption block, other Realtek chips do |
-| 54 | 🧪 | Images for the Sercomm bootloader |  | tested on a PC only |
-| 55 | ✅ | Images for the MouseBOOT v4 bootloader | [how to install (Russian)](docs/smartbox-one.md#загрузчик-mouseboot-v4) | the installation from the page of the bootloader is tested on a router, the update from OpenWrt only in an emulator of the board |
-| 56 | 🧪 | Images for the MouseBOOT v5 bootloader | [how to install (Russian)](docs/smartbox-one.md#загрузчик-mouseboot-v5) | not tested on a router. The format was checked with the code of its author, the start in an emulator of the board. About 6 MB are left for settings and packages |
+| 46 | ✅ | Web interface LuCI | Russian and English |  |
+| 47 | ✅ | Update with `sysupgrade` | keeps the settings |  |
+| 48 | ✅ | Packages with `apk` | own signed repository for every build | about 7 MB free, not enough for all packages at once, use a USB drive for that |
+| 49 | ✅ | `unzip` | in the image; an archive was downloaded and unpacked on the router | the list of files (`unzip -l`) shows names in Cyrillic as `?`, they are unpacked correctly |
+| 50 | ✅ | Exact time (NTP) | error about 0.01 s | no clock of its own: after power-on the time is wrong until there is internet |
+| 51 | ✅ | MAC and Wi-Fi calibration | own values from the flash |  |
+| 52 | ✅ | Factory reset with the button | hold it for 10 s; the router restarts and is back after 1.5 min; the MAC addresses and the Wi-Fi calibration stay | a short press only restarts the router |
+| 53 | ✅ | ⚡ Watchdog | restarts a frozen router by itself, after a kernel panic in a few seconds | a completely frozen router takes about 11 minutes; the reason of a crash is not kept |
+| 54 | ❌ | Hardware encryption for VPN and TLS | the CPU does AES; [how it was tested](docs/building-packages.en.md#test-a-hardware-block) | the chip has no encryption block, other Realtek chips do |
+| 55 | 🧪 | Images for the Sercomm bootloader |  | tested on a PC only |
+| 56 | ✅ | Images for the MouseBOOT v4 bootloader | [how to install (Russian)](docs/smartbox-one.md#загрузчик-mouseboot-v4) | the installation from the page of the bootloader is tested on a router, the update from OpenWrt only in an emulator of the board |
+| 57 | 🧪 | Images for the MouseBOOT v5 bootloader | [how to install (Russian)](docs/smartbox-one.md#загрузчик-mouseboot-v5) | not tested on a router. The format was checked with the code of its author, the start in an emulator of the board. About 6 MB are left for settings and packages |
 
 ### VPN speed
 

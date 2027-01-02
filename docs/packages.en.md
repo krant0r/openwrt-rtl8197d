@@ -29,6 +29,7 @@ Nothing has to be installed.
 | 4 | `dnsmasq` | DNS and DHCP |
 | 5 | `odhcp6c`, `odhcpd-ipv6only`, `luci-proto-ipv6` | IPv6 |
 | 6 | `kmod-tcp-bbr` | TCP BBR |
+| 7 | `socat` | a TCP/UDP/UNIX relay: port forwarding for the cases that the firewall cannot cover |
 
 ### Wi-Fi
 
