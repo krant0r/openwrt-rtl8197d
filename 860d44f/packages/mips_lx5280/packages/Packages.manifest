@@ -1,0 +1,127 @@
+Package: cgi-io
+Version: 2026.07.21~31cb3c89-r1
+Depends: libc, libubox20260213, libubus20251202
+Provides: cgi-io-any
+Source: feeds/packages/net/cgi-io
+License: GPL-2.0-or-later
+Maintainer: John Crispin <blogic@openwrt.org>
+Architecture: mips_lx5280
+Installed-Size: 20665
+Description: This package contains an cgi utility that is useful for up/downloading files
+
+Package: coreutils
+Version: 9.9-r2
+Depends: libc
+Provides: coreutils-any
+Source: feeds/packages/utils/coreutils
+License: GPL-3.0-or-later
+URL: https://www.gnu.org/software/coreutils/
+Architecture: mips_lx5280
+Installed-Size: 1
+Description: Full versions of standard GNU utilities. If an equivalent Busybox applet is available, you should consider compiling that instead as Busybox applets are usually smaller, at the expense of reduced functionality.
+
+Package: coreutils-base64
+Version: 9.9-r2
+Depends: coreutils, libc
+Provides: coreutils-base64-any
+Source: feeds/packages/utils/coreutils
+License: GPL-3.0-or-later
+URL: https://www.gnu.org/software/coreutils/
+Architecture: mips_lx5280
+Installed-Size: 37121
+Description: Full version of standard GNU base64 utility.
+
+Package: curl
+Version: 8.23.0-r1
+Depends: libc, libcurl4
+Provides: curl-any
+Source: feeds/packages/net/curl
+License: MIT
+URL: https://curl.se/
+Architecture: mips_lx5280
+Installed-Size: 189862
+Description: A client-side URL transfer utility
+
+Package: jq
+Version: 1.8.1-r2
+Depends: libc
+Provides: jq-any
+Source: feeds/packages/utils/jq
+License: MIT
+URL: https://jqlang.github.io/jq/
+Architecture: mips_lx5280
+Installed-Size: 468891
+Description: Lightweight and flexible command-line JSON processor. This package was compiled without ONIGURUMA regex library. match/test/sub and related functions are not available.
+
+Package: libcurl4
+Version: 8.23.0-r1
+Depends: ca-bundle, libc, libmbedtls21, libnghttp2-14, zlib
+Provides: libcurl, libcurl-any
+Source: feeds/packages/net/curl
+License: MIT
+URL: https://curl.se/
+ABIVersion: 4
+Architecture: mips_lx5280
+Installed-Size: 632436
+Description: A client-side URL transfer library
+
+Package: libevdev
+Version: 1.13.4-r1
+Depends: libc
+Provides: libevdev-any
+Source: feeds/packages/libs/libevdev
+License: MIT
+URL: https://www.freedesktop.org/wiki/Software/libevdev/
+Maintainer: Daniel Golle <daniel@makrotopia.org>
+Architecture: mips_lx5280
+Installed-Size: 74114
+Description: libevdev is a wrapper library for evdev devices. it moves the common tasks when dealing with evdev devices into a library and provides a library interface to the callers, thus avoiding erroneous ioctls, etc. The eventual goal is that libevdev wraps all ioctls available to evdev devices, thus making direct access unnecessary.
+
+Package: libnghttp2-14
+Version: 1.70.0-r1
+Depends: libc
+Provides: libnghttp2, libnghttp2-any
+Source: feeds/packages/libs/nghttp2
+License: MIT
+ABIVersion: -14
+Maintainer: Hans Dedecker <dedeckeh@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 160961
+Description: HTTP/2 C Library
+
+Package: libudev-zero
+Version: 1.0.4-r1
+Depends: libc, libevdev
+Provides: libudev=1.0.4-r1, libudev-zero-any
+Source: feeds/packages/libs/libudev-zero
+License: ISC
+URL: https://github.com/illiliti/libudev-zero
+Maintainer: Daniel Golle <daniel@makrotopia.org>
+Architecture: mips_lx5280
+Installed-Size: 24886
+Description: Drop-in replacement for libudev
+
+Package: usbids
+Version: 0.407-r1
+Depends: libc
+Provides: usbids-any
+Source: feeds/packages/utils/hwdata
+License: GPL-2.0-or-later
+URL: https://github.com/vcrhonek/hwdata
+Maintainer: Alexandru Ardelean <ardeleanalex@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 730566
+Description: USB ID list
+
+Package: usbutils
+Version: 019-r1
+Depends: libc, libudev, libusb-1.0-0, usbids
+Provides: usbutils-any
+Source: feeds/packages/utils/usbutils
+License: GPL-2.0-only
+URL: http://www.linux-usb.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 143551
+Description: USB devices listing utilities
+

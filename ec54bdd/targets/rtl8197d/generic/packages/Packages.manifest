@@ -1,0 +1,1387 @@
+Package: base-files
+Version: 1~c1ce215
+Depends: busybox, fstools, fwtool, jsonfilter, libc, netifd, openwrt-keyring, procd, procd-seccomp, usign
+Provides: base-files-any
+Source: feeds/base/base-files
+License: GPL-2.0
+URL: http://openwrt.org/
+Architecture: mips_lx5280
+Installed-Size: 269874
+Description: This package contains a base filesystem and system scripts for OpenWrt.
+
+Package: block-mount
+Version: 2026.05.23~16718b6e-r1
+Depends: libblobmsg-json20260213, libc, libjson-c5, libubox20260213, libuci20250120, ubox
+Provides: block-mount-any
+Source: feeds/base/system/fstools
+License: GPL-2.0
+Maintainer: John Crispin <john@phrozen.org>
+Architecture: mips_lx5280
+Installed-Size: 54470
+Description: Block device mounting and checking
+
+Package: comgt
+Version: 0.32-r37
+Depends: chat, libc
+Provides: comgt-any
+Source: feeds/base/network/utils/comgt
+License: GPL-2.0+
+URL: http://manpages.ubuntu.com/manpages/trusty/man1/comgt.1.html
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 52320
+Description: comgt is a scripting language interpreter useful for establishing communications on serial lines and through PCMCIA modems as well as GPRS and 3G datacards.
+
+Package: comgt-ncm
+Version: 0.32-r37
+Depends: comgt, kmod-usb-net-huawei-cdc-ncm, kmod-usb-serial-option, libc, wwan
+Provides: comgt-ncm-any
+Source: feeds/base/network/utils/comgt
+License: GPL-2.0+
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 12045
+Description: NCM 3G/4G Support
+
+Package: dropbear
+Version: 2026.95-r2
+Depends: libc
+Provides: dropbear-any
+Source: feeds/base/network/services/dropbear
+License: MIT
+URL: https://matt.ucc.asn.au/dropbear/
+Architecture: mips_lx5280
+Installed-Size: 308339
+Description: A small SSH2 server/client designed for small memory environments.
+
+Package: fstools
+Version: 2026.05.23~16718b6e-r1
+Depends: libc, ubox
+Provides: fstools-any
+Source: feeds/base/system/fstools
+License: GPL-2.0
+Maintainer: John Crispin <john@phrozen.org>
+Architecture: mips_lx5280
+Installed-Size: 54162
+Description: OpenWrt filesystem tools
+
+Package: fwtool
+Version: 2025.10.03~04cd252e-r1
+Depends: libc
+Provides: fwtool-any
+Source: feeds/base/system/fwtool
+License: GPL-2.0
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 8245
+Description: Utility for appending and extracting firmware metadata and signatures
+
+Package: iptables-mod-ipopt
+Version: 1.8.10-r3
+Depends: kmod-ipt-ipopt, libc, libxtables12
+Provides: iptables-mod-ipopt-any
+Source: feeds/base/network/utils/iptables
+License: GPL-2.0
+URL: https://netfilter.org/
+Architecture: mips_lx5280
+Installed-Size: 69130
+Description: iptables extensions for matching/changing IP packet options. Matches: - dscp - ecn - length - statistic - tcpmss - unclean - hl Targets: - DSCP - CLASSIFY - ECN - HL
+
+Package: iptables-nft
+Version: 1.8.10-r3
+Depends: kmod-ipt-core, libc, xtables-nft
+Provides: iptables=1.8.10-r3, iptables-nft-any
+Source: feeds/base/network/utils/iptables
+License: GPL-2.0
+URL: https://netfilter.org/
+Architecture: mips_lx5280
+Installed-Size: 438
+Description: Extra iptables nftables nft binaries. iptables-nft iptables-nft-restore iptables-nft-save iptables-translate iptables-restore-translate
+
+Package: kernel
+Version: 6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Depends: libc
+Provides: kernel-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+URL: https://www.kernel.org/
+Architecture: mips_lx5280
+Installed-Size: 5124
+Description: Virtual kernel package
+
+Package: kmod-amneziawg
+Version: 6.18.71.3.1.20261113.02-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-lib-chacha20poly1305, kmod-crypto-lib-curve25519, kmod-udptunnel4, kmod-udptunnel6
+Provides: kmod-amneziawg-any
+Source: feeds/amneziawg/amneziawg
+License: GPL-2.0-only
+Maintainer: Karen Khachatryan <karen0734@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 89337
+Description: AmneziaWG is a WireGuard-derived VPN protocol with configurable traffic obfuscation. This package provides the AmneziaWG Linux kernel module.
+
+Package: kmod-cfg80211
+Version: 6.18.71.6.18.67-r1
+Depends: iw, kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, wifi-scripts, wireless-regdb
+Provides: kmod-cfg80211-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 382292
+Description: cfg80211 is the Linux wireless LAN (802.11) configuration API.
+
+Package: kmod-crypto-acompress
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-crypto-acompress-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 52
+Description: Asynchronous Compression operations
+
+Package: kmod-crypto-aead
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-null
+Provides: kmod-crypto-aead-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 70
+Description: CryptoAPI AEAD support
+
+Package: kmod-crypto-ccm
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-aead, kmod-crypto-ctr
+Provides: kmod-crypto-ccm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 33
+Description: Support for Counter with CBC MAC (CCM)
+
+Package: kmod-crypto-cmac
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-hash
+Provides: kmod-crypto-cmac-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 4488
+Description: Support for Cipher-based Message Authentication Code (CMAC)
+
+Package: kmod-crypto-crc32c
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-hash
+Provides: kmod-crypto-crc32c-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 3211
+Description: CRC32c CRC module
+
+Package: kmod-crypto-ctr
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-manager, kmod-crypto-seqiv
+Provides: kmod-crypto-ctr-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 33
+Description: Counter Mode CryptoAPI module
+
+Package: kmod-crypto-gcm
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-ctr, kmod-crypto-ghash, kmod-crypto-null
+Provides: kmod-crypto-gcm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 33
+Description: GCM/GMAC CryptoAPI module
+
+Package: kmod-crypto-geniv
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-aead, kmod-crypto-rng
+Provides: kmod-crypto-geniv-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 3227
+Description: CryptoAPI Shared IV generator
+
+Package: kmod-crypto-gf128
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-crypto-gf128-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 40
+Description: GF(2^128) multiplication functions CryptoAPI module
+
+Package: kmod-crypto-ghash
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-gf128, kmod-crypto-hash
+Provides: kmod-crypto-ghash-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 45
+Description: GHASH digest CryptoAPI module
+
+Package: kmod-crypto-hash
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-crypto-hash-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 77
+Description: CryptoAPI hash support
+
+Package: kmod-crypto-hmac
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-hash, kmod-crypto-manager
+Provides: kmod-crypto-hmac-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 8672
+Description: HMAC digest CryptoAPI module
+
+Package: kmod-crypto-kpp
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-crypto-kpp-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 1
+Description: Key-agreement Protocol Primitives
+
+Package: kmod-crypto-lib-chacha20
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-crypto-lib-chacha20-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 2034
+Description: ChaCha library interface
+
+Package: kmod-crypto-lib-chacha20poly1305
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-lib-chacha20, kmod-crypto-lib-poly1305
+Provides: kmod-crypto-lib-chacha20poly1305-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 8588
+Description: ChaCha20-Poly1305 AEAD support (8-byte nonce library version)
+
+Package: kmod-crypto-lib-curve25519
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-kpp
+Provides: kmod-crypto-lib-curve25519-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 15150
+Description: Curve25519 scalar multiplication library
+
+Package: kmod-crypto-lib-poly1305
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-hash
+Provides: kmod-crypto-lib-poly1305-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 4480
+Description: Poly1305 library interface
+
+Package: kmod-crypto-manager
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-aead, kmod-crypto-hash
+Provides: kmod-crypto-manager-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 81
+Description: CryptoAPI algorithm manager
+
+Package: kmod-crypto-null
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-hash
+Provides: kmod-crypto-null-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 42
+Description: Null CryptoAPI module
+
+Package: kmod-crypto-rng
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-hash, kmod-crypto-hmac, kmod-crypto-sha3, kmod-crypto-sha512
+Provides: kmod-crypto-rng-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 22047
+Description: CryptoAPI random number generation
+
+Package: kmod-crypto-seqiv
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-aead, kmod-crypto-geniv, kmod-crypto-rng
+Provides: kmod-crypto-seqiv-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 3743
+Description: CryptoAPI Sequence Number IV Generator
+
+Package: kmod-crypto-sha1
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-hash
+Provides: kmod-crypto-sha1-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 5064
+Description: SHA1 digest CryptoAPI module
+
+Package: kmod-crypto-sha3
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-hash
+Provides: kmod-crypto-sha3-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 8952
+Description: SHA3 digest CryptoAPI module
+
+Package: kmod-crypto-sha512
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-hash
+Provides: kmod-crypto-sha512-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 19616
+Description: SHA512 digest CryptoAPI module
+
+Package: kmod-dsa
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-mdio-devres, kmod-net-selftests, kmod-phylink
+Provides: kmod-dsa-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 113837
+Description: Kernel module support for Distributed Switch Architecture
+
+Package: kmod-fs-ext4
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-crc32c, kmod-crypto-hash, kmod-lib-crc16
+Provides: kmod-fs-ext4-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 686917
+Description: Kernel module for EXT4 filesystem support
+
+Package: kmod-fs-vfat
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nls-base, kmod-nls-cp437, kmod-nls-iso8859-1, kmod-nls-utf8
+Provides: kmod-fs-vfat-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 92975
+Description: Kernel module for VFAT filesystem support
+
+Package: kmod-gpio-button-hotplug
+Version: 6.18.71-r5
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-gpio-button-hotplug-any
+Source: feeds/base/kernel/gpio-button-hotplug
+License: GPL-2.0
+Architecture: mips_lx5280
+Installed-Size: 12957
+Description: This is a replacement for the following in-kernel drivers: 1) gpio_keys (KEYBOARD_GPIO) 2) gpio_keys_polled (KEYBOARD_GPIO_POLLED) Instead of generating input events (like in-kernel drivers do) it generates uevent-s and broadcasts them. This allows disabling input subsystem which is an overkill for OpenWrt simple needs.
+
+Package: kmod-gre
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-iptunnel
+Provides: kmod-gre-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 29676
+Description: Generic Routing Encapsulation support
+
+Package: kmod-ifb
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-ifb-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 8492
+Description: The Intermediate Functional Block
+
+Package: kmod-ipt-core
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nf-ipt, kmod-nf-log, kmod-nf-reject, kmod-nf-xtables
+Provides: kmod-ipt-core-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 36796
+Description: Netfilter core kernel modules Includes: - comment - limit - LOG - mac - multiport - REJECT - TCPMSS
+
+Package: kmod-ipt-ipopt
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-ipt-core
+Provides: kmod-ipt-ipopt-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 30109
+Description: Netfilter (IPv4) modules for matching/changing IP packet options Includes: - CLASSIFY - dscp/DSCP - ecn/ECN - hl/HL - length - mark/MARK - statistic - tcpmss - time - ttl/TTL - unclean
+
+Package: kmod-iptunnel
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-iptunnel-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 21015
+Description: Kernel module for generic IP tunnel support
+
+Package: kmod-l2tp
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-udptunnel4, kmod-udptunnel6
+Provides: kmod-l2tp-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 33293
+Description: Kernel modules for L2TP V3 Support
+
+Package: kmod-lib-crc-ccitt
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-lib-crc-ccitt-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 2245
+Description: Kernel module for CRC-CCITT support
+
+Package: kmod-lib-crc16
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-lib-crc16-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 2189
+Description: Kernel module for CRC16 support
+
+Package: kmod-lib-lzo
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-acompress
+Provides: kmod-lib-lzo-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 17439
+Description: Kernel module for LZO compression/decompression support
+
+Package: kmod-libphy
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-libphy-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 71
+Description: PHY library
+
+Package: kmod-loop
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-loop-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 26093
+Description: Kernel module for loopback device support
+
+Package: kmod-mac80211
+Version: 6.18.71.6.18.67-r1
+Depends: hostapd-common, kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-cfg80211, kmod-crypto-ccm, kmod-crypto-cmac, kmod-crypto-gcm
+Provides: kmod-mac80211-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 821709
+Description: Generic IEEE 802.11 Networking Stack (mac80211)
+
+Package: kmod-mdio-devres
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-libphy
+Provides: kmod-mdio-devres-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 39
+Description: Supports MDIO device registration
+
+Package: kmod-mii
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-mii-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 7205
+Description: MII library
+
+Package: kmod-mppe
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-sha1, kmod-ppp
+Provides: kmod-mppe-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 7246
+Description: Kernel modules for Microsoft PPP compression/encryption
+
+Package: kmod-net-selftests
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-libphy
+Provides: kmod-net-selftests-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 42
+Description: Kernel modules for the generic selftest support
+
+Package: kmod-nf-conntrack
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-nf-conntrack-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 116187
+Description: Netfilter connection tracking
+
+Package: kmod-nf-conntrack-netlink
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nf-conntrack, kmod-nfnetlink
+Provides: kmod-nf-conntrack-netlink-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 34414
+Description: Kernel modules support for a netlink-based connection tracking userspace interface
+
+Package: kmod-nf-flow
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nf-conntrack, kmod-nft-core
+Provides: kmod-nf-flow-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 40639
+Description: Netfilter flowtable support
+
+Package: kmod-nf-ipt
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nf-xtables
+Provides: kmod-nf-ipt-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 15390
+Description: Iptables core
+
+Package: kmod-nf-log
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-nf-log-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 17782
+Description: Netfilter Logging
+
+Package: kmod-nf-nat
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nf-conntrack
+Provides: kmod-nf-nat-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 32248
+Description: Netfilter NAT
+
+Package: kmod-nf-reject
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-nf-reject-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 6647
+Description: Netfilter IPv4 reject support
+
+Package: kmod-nf-reject6
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-nf-reject6-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 7328
+Description: Netfilter IPv6 reject support
+
+Package: kmod-nf-tproxy
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-nf-tproxy-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 7037
+Description: Netfilter tproxy support
+
+Package: kmod-nf-xtables
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-nf-xtables-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 32468
+Description: Netfilter Xtables support
+
+Package: kmod-nfnetlink
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-nfnetlink-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 10713
+Description: Kernel modules support for a netlink-based userspace interface
+
+Package: kmod-nfnetlink-queue
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nfnetlink
+Provides: kmod-nfnetlink-queue-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 21215
+Description: Kernel modules support for queueing packets via NFNETLINK Includes: - NFQUEUE
+
+Package: kmod-nft-compat
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nf-xtables, kmod-nft-core
+Provides: kmod-nft-compat-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 10928
+Description: Netfilter nf_tables compat support
+
+Package: kmod-nft-core
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nf-log, kmod-nf-nat, kmod-nf-reject, kmod-nf-reject6, kmod-nfnetlink
+Provides: kmod-nft-core-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 288516
+Description: Kernel module support for nftables
+
+Package: kmod-nft-fib
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nft-core
+Provides: kmod-nft-fib-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 17273
+Description: Netfilter nf_tables fib support
+
+Package: kmod-nft-nat
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nf-nat, kmod-nft-core
+Provides: kmod-nft-nat-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 13657
+Description: Netfilter nf_tables NAT support
+
+Package: kmod-nft-offload
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nf-flow, kmod-nft-nat
+Provides: kmod-nft-offload-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 8455
+Description: Netfilter nf_tables routing/NAT offload support
+
+Package: kmod-nft-queue
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nfnetlink-queue, kmod-nft-core
+Provides: kmod-nft-queue-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 4769
+Description: Netfilter nf_tables queue support
+
+Package: kmod-nft-tproxy
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nf-conntrack, kmod-nf-tproxy, kmod-nft-core
+Provides: kmod-nft-tproxy-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 5740
+Description: Netfilter nf_tables tproxy support
+
+Package: kmod-nls-base
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-nls-base-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 1
+Description: Kernel module for NLS (Native Language Support)
+
+Package: kmod-nls-cp437
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nls-base
+Provides: kmod-nls-cp437-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 6376
+Description: Kernel module for NLS Codepage 437 (United States, Canada)
+
+Package: kmod-nls-iso8859-1
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nls-base
+Provides: kmod-nls-iso8859-1-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 4812
+Description: Kernel module for NLS ISO 8859-1 (Latin 1)
+
+Package: kmod-nls-utf8
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nls-base
+Provides: kmod-nls-utf8-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 2505
+Description: Kernel module for NLS UTF-8
+
+Package: kmod-phylink
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-libphy
+Provides: kmod-phylink-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 47509
+Description: Model for MAC to optional PHY connection
+
+Package: kmod-ppp
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-lib-crc-ccitt, kmod-slhc
+Provides: kmod-ppp-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 50275
+Description: Kernel modules for PPP support
+
+Package: kmod-pppoe
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-ppp, kmod-pppox
+Provides: kmod-pppoe-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 14693
+Description: Kernel module for PPPoE (PPP over Ethernet) support
+
+Package: kmod-pppol2tp
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-l2tp, kmod-ppp, kmod-pppox
+Provides: kmod-pppol2tp-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 19974
+Description: Kernel modules for PPPoL2TP (PPP over L2TP) support
+
+Package: kmod-pppox
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-ppp
+Provides: kmod-pppox-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 4710
+Description: Kernel helper module for PPPoE and PPTP support
+
+Package: kmod-pptp
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-gre, kmod-ppp, kmod-pppox
+Provides: kmod-pptp-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 11470
+Description: PPtP support
+
+Package: kmod-rtl8192ee
+Version: 6.18.71.6.18.67-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-rtlwifi-btcoexist, kmod-rtlwifi-pci
+Provides: kmod-rtl8192ee-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 95317
+Description: Realtek RTL8192EE support
+
+Package: kmod-rtl8196e-dsa
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-dsa, kmod-phylink
+Provides: kmod-rtl8196e-dsa-any
+Source: feeds/base/kernel/rtl8196e-dsa
+Architecture: mips_lx5280
+Installed-Size: 29027
+Description: Linux DSA switch driver and zero-copy tagger for the built-in 5-port L2/L3/L4 switch ASIC on Realtek RTL8197D/RTL8196E SoCs.
+
+Package: kmod-rtl8821ae
+Version: 6.18.71.6.18.67-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-rtlwifi-btcoexist, kmod-rtlwifi-pci, rtl8821ae-firmware
+Provides: kmod-rtl8821ae-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 258013
+Description: Realtek RTL8821AE support
+
+Package: kmod-rtlwifi
+Version: 6.18.71.6.18.67-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-mac80211
+Provides: kmod-rtlwifi-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 85016
+Description: Realtek common driver part
+
+Package: kmod-rtlwifi-btcoexist
+Version: 6.18.71.6.18.67-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-rtlwifi
+Provides: kmod-rtlwifi-btcoexist-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 152229
+Description: Realtek BT coexist support
+
+Package: kmod-rtlwifi-pci
+Version: 6.18.71.6.18.67-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-rtlwifi
+Provides: kmod-rtlwifi-pci-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 30247
+Description: Realtek common driver part (PCI support)
+
+Package: kmod-sched-cake
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-sched-core
+Provides: kmod-sched-cake-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 34932
+Description: Common Applications Kept Enhanced fq_codel/blue derived shaper
+
+Package: kmod-sched-core
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-sched-core-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 163875
+Description: Core kernel scheduler support for IP traffic
+
+Package: kmod-scsi-core
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-scsi-core-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 203441
+Description: SCSI device support
+
+Package: kmod-slhc
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-slhc-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 6449
+Description: Serial Line Header Compression
+
+Package: kmod-tcp-bbr
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-tcp-bbr-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 11131
+Description: Kernel module for BBR (Bottleneck Bandwidth and RTT) TCP congestion control. It requires the fq ("Fair Queue") pacing packet scheduler. For kernel 4.13+, TCP internal pacing is implemented as fallback.
+
+Package: kmod-tun
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-tun-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 26
+Description: Kernel support for the TUN/TAP tunneling device
+
+Package: kmod-udptunnel4
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-udptunnel4-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 18123
+Description: IPv4 UDP tunneling support
+
+Package: kmod-udptunnel6
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-udptunnel6-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 5535
+Description: IPv6 UDP tunneling support
+
+Package: kmod-usb-acm
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-usb-core
+Provides: kmod-usb-acm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 30539
+Description: Kernel support for USB ACM devices (modems/isdn controllers)
+
+Package: kmod-usb-common
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1
+Provides: kmod-usb-common-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 74
+Description: USB common
+
+Package: kmod-usb-core
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-nls-base, kmod-usb-common
+Provides: kmod-usb-core-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 67
+Description: Kernel support for USB
+
+Package: kmod-usb-ehci
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-usb-core
+Provides: kmod-usb-ehci-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 68
+Description: EHCI controller support
+
+Package: kmod-usb-net
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-mii, kmod-usb-core
+Provides: kmod-usb-net-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 29305
+Description: Kernel modules for USB-to-Ethernet convertors
+
+Package: kmod-usb-net-cdc-ether
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-usb-net
+Provides: kmod-usb-net-cdc-ether-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 12425
+Description: Kernel support for USB CDC Ethernet devices
+
+Package: kmod-usb-net-cdc-mbim
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-usb-net, kmod-usb-net-cdc-ncm, kmod-usb-wdm
+Provides: kmod-usb-net-cdc-mbim-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 9278
+Description: Kernel module for CDC MBIM (Mobile Broadband Interface Model) devices
+
+Package: kmod-usb-net-cdc-ncm
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-usb-net, kmod-usb-net-cdc-ether
+Provides: kmod-usb-net-cdc-ncm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 25715
+Description: Kernel support for CDC NCM connections
+
+Package: kmod-usb-net-huawei-cdc-ncm
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-usb-net, kmod-usb-net-cdc-ncm, kmod-usb-wdm
+Provides: kmod-usb-net-huawei-cdc-ncm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 4344
+Description: Kernel support for Huawei CDC NCM connections
+
+Package: kmod-usb-net-ipheth
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-usb-net
+Provides: kmod-usb-net-ipheth-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 11008
+Description: Kernel support for Apple iPhone USB Ethernet driver
+
+Package: kmod-usb-net-qmi-wwan
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-usb-net, kmod-usb-wdm
+Provides: kmod-usb-net-qmi-wwan-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 48778
+Description: QMI WWAN driver for Qualcomm MSM based 3G and LTE modems
+
+Package: kmod-usb-net-rndis
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-usb-net, kmod-usb-net-cdc-ether
+Provides: kmod-usb-net-rndis-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 11531
+Description: Kernel support for RNDIS connections
+
+Package: kmod-usb-ohci
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-usb-core
+Provides: kmod-usb-ohci-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 92
+Description: Kernel support for USB OHCI controllers
+
+Package: kmod-usb-printer
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-usb-core
+Provides: kmod-usb-printer-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 16171
+Description: Kernel support for USB printers
+
+Package: kmod-usb-serial
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-usb-core
+Provides: kmod-usb-serial-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 33838
+Description: Kernel support for USB-to-Serial converters
+
+Package: kmod-usb-serial-option
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-usb-serial, kmod-usb-serial-wwan
+Provides: kmod-usb-serial-option-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 119039
+Description: Kernel support for Option HSDPA modems
+
+Package: kmod-usb-serial-wwan
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-usb-serial
+Provides: kmod-usb-serial-wwan-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 7445
+Description: Kernel support for USB GSM and CDMA modems
+
+Package: kmod-usb-storage
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-scsi-core, kmod-usb-core
+Provides: kmod-usb-storage-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 80551
+Description: Kernel support for USB Mass Storage devices
+
+Package: kmod-usb-wdm
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-usb-core
+Provides: kmod-usb-wdm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 14959
+Description: USB Wireless Device Management support
+
+Package: kmod-usb2
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-usb-core, kmod-usb-ehci
+Provides: kmod-usb2-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 14773
+Description: Kernel support for USB2 (EHCI) controllers
+
+Package: kmod-wireguard
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-crypto-lib-chacha20poly1305, kmod-crypto-lib-curve25519, kmod-udptunnel4, kmod-udptunnel6
+Provides: kmod-wireguard-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 73733
+Description: WireGuard is a novel VPN that runs inside the Linux Kernel and utilizes state-of-the-art cryptography. It aims to be faster, simpler, leaner, and more useful than IPSec, while avoiding the massive headache. It intends to be considerably more performant than OpenVPN. WireGuard is designed as a general purpose VPN for running on embedded interfaces and super computers alike, fit for many different circumstances. It uses UDP.
+
+Package: kmod-zram
+Version: 6.18.71-r1
+Depends: kernel=6.18.71~cfc0bf7e2c2b8aabd274ad1acba5ac32-r1, kmod-lib-lzo
+Provides: kmod-zram-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: mips_lx5280
+Installed-Size: 35063
+Description: Compressed RAM block device support
+
+Package: libatomic1
+Version: 15.2.0-r5
+Depends: libgcc1
+Provides: libatomic, libatomic-any
+Source: feeds/base/libs/toolchain
+License: GPL-3.0-with-GCC-exception
+URL: http://gcc.gnu.org/
+ABIVersion: 1
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 65732
+Description: Atomic support library
+
+Package: libc
+Version: 1.2.5-r5
+Depends: libgcc1
+Provides: libc-any
+Source: feeds/base/libs/toolchain
+License: GPL-3.0-with-GCC-exception
+URL: http://www.musl-libc.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 921928
+Description: C library
+
+Package: libgcc1
+Version: 15.2.0-r5
+Provides: libgcc, libgcc-any
+Source: feeds/base/libs/toolchain
+License: GPL-3.0-with-GCC-exception
+URL: http://gcc.gnu.org/
+ABIVersion: 1
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 131387
+Description: GCC support library
+
+Package: libiptext-nft0
+Version: 1.8.10-r3
+Depends: libc, libxtables12
+Provides: libiptext-nft, libiptext-nft-any
+Source: feeds/base/network/utils/iptables
+License: GPL-2.0
+URL: https://netfilter.org/
+ABIVersion: 0
+Architecture: mips_lx5280
+Installed-Size: 12577
+Description: IPv4/IPv6 firewall - shared libiptext nft library
+
+Package: libiptext0
+Version: 1.8.10-r3
+Depends: libc, libxtables12
+Provides: libiptext, libiptext-any
+Source: feeds/base/network/utils/iptables
+License: GPL-2.0
+URL: https://netfilter.org/
+ABIVersion: 0
+Architecture: mips_lx5280
+Installed-Size: 94877
+Description: IPv4 firewall - shared libiptext library
+
+Package: libiptext6-0
+Version: 1.8.10-r3
+Depends: libc, libxtables12
+Provides: libiptext6, libiptext6-any
+Source: feeds/base/network/utils/iptables
+License: GPL-2.0
+URL: https://netfilter.org/
+ABIVersion: -0
+Architecture: mips_lx5280
+Installed-Size: 4319
+Description: IPv6 firewall - shared libiptext library
+
+Package: libpthread
+Version: 1.2.5-r5
+Depends: libgcc1
+Provides: libpthread-any
+Source: feeds/base/libs/toolchain
+License: GPL-3.0-with-GCC-exception
+URL: http://www.musl-libc.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 1
+Description: POSIX thread library
+
+Package: librt
+Version: 1.2.5-r5
+Depends: libpthread
+Provides: librt-any
+Source: feeds/base/libs/toolchain
+License: GPL-3.0-with-GCC-exception
+URL: http://www.musl-libc.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 1
+Description: POSIX.1b RealTime extension library
+
+Package: libxtables12
+Version: 1.8.10-r3
+Depends: libc
+Provides: libxtables, libxtables-any
+Source: feeds/base/network/utils/iptables
+License: GPL-2.0
+URL: https://netfilter.org/
+ABIVersion: 12
+Architecture: mips_lx5280
+Installed-Size: 53872
+Description: IPv4/IPv6 firewall - shared xtables library
+
+Package: mtd
+Version: 27
+Depends: libc, libubox20260213
+Provides: mtd-any
+Source: feeds/base/system/mtd
+License: GPL-2.0+
+Architecture: mips_lx5280
+Installed-Size: 20527
+Description: This package contains an utility useful to upgrade from other firmware or older OpenWrt releases.
+
+Package: umbim
+Version: 2025.10.04~2939b7d0-r2
+Depends: kmod-usb-net, kmod-usb-net-cdc-mbim, libc, libubox20260213, wwan
+Provides: umbim-any
+Source: feeds/base/network/utils/umbim
+License: GPL-2.0
+Maintainer: John Crispin <john@phrozen.org>
+Architecture: mips_lx5280
+Installed-Size: 44969
+Description: umbim is a command line tool for controlling mobile broadband modems using the MBIM-protocol.
+
+Package: uqmi
+Version: 2025.07.30~7914da43-r2
+Depends: kmod-usb-net, kmod-usb-net-qmi-wwan, libblobmsg-json20260213, libc, libubox20260213, wwan
+Provides: uqmi-any
+Source: feeds/base/network/utils/uqmi
+License: GPL-2.0
+Maintainer: Matti Laakso <malaakso@elisanet.fi>
+Architecture: mips_lx5280
+Installed-Size: 182788
+Description: uqmi is a command line tool for controlling mobile broadband modems using the QMI-protocol.
+
+Package: xtables-nft
+Version: 1.8.10-r3
+Depends: kmod-nft-compat, libc, libiptext-nft0, libiptext0, libiptext6-0, libnftnl11
+Provides: xtables-nft-any
+Source: feeds/base/network/utils/iptables
+License: GPL-2.0
+URL: https://netfilter.org/
+Architecture: mips_lx5280
+Installed-Size: 178641
+Description: IP firewall administration tool nft
+

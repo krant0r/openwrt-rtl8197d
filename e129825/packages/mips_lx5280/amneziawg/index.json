@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "architecture": "mips_lx5280",
+  "packages": {
+    "amneziawg-tools": "3.1.20260812-r1",
+    "luci-proto-amneziawg": "26.360.69332~b577bff"
+  }
+}

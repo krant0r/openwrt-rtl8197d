@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "architecture": "mips_lx5280",
+  "packages": {
+    "cgi-io": "2026.07.21~31cb3c89-r1",
+    "coreutils": "9.9-r2",
+    "coreutils-base64": "9.9-r2",
+    "curl": "8.23.0-r1",
+    "jq": "1.8.1-r2",
+    "libcurl": "8.23.0-r1",
+    "libevdev": "1.13.4-r1",
+    "libnghttp2": "1.70.0-r1",
+    "libudev-zero": "1.0.4-r1",
+    "usbids": "0.407-r1",
+    "usbutils": "019-r1"
+  }
+}

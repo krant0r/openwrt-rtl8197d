@@ -1,0 +1,434 @@
+Package: cgi-io
+Version: 2026.07.21~31cb3c89-r1
+Depends: libc, libubox20260213, libubus20251202
+Provides: cgi-io-any
+Source: feeds/packages/net/cgi-io
+License: GPL-2.0-or-later
+Maintainer: John Crispin <blogic@openwrt.org>
+Architecture: mips_lx5280
+Installed-Size: 20665
+Description: This package contains an cgi utility that is useful for up/downloading files
+
+Package: coreutils
+Version: 9.9-r2
+Depends: libc
+Provides: coreutils-any
+Source: feeds/packages/utils/coreutils
+License: GPL-3.0-or-later
+URL: https://www.gnu.org/software/coreutils/
+Architecture: mips_lx5280
+Installed-Size: 1
+Description: Full versions of standard GNU utilities. If an equivalent Busybox applet is available, you should consider compiling that instead as Busybox applets are usually smaller, at the expense of reduced functionality.
+
+Package: coreutils-base64
+Version: 9.9-r2
+Depends: coreutils, libc
+Provides: coreutils-base64-any
+Source: feeds/packages/utils/coreutils
+License: GPL-3.0-or-later
+URL: https://www.gnu.org/software/coreutils/
+Architecture: mips_lx5280
+Installed-Size: 37121
+Description: Full version of standard GNU base64 utility.
+
+Package: curl
+Version: 8.23.0-r1
+Depends: libc, libcurl4
+Provides: curl-any
+Source: feeds/packages/net/curl
+License: MIT
+URL: https://curl.se/
+Architecture: mips_lx5280
+Installed-Size: 189862
+Description: A client-side URL transfer utility
+
+Package: getdns
+Version: 1.7.3-r2
+Depends: libc, libopenssl3
+Provides: getdns-any
+Source: feeds/packages/libs/getdns
+License: BSD-3-Clause
+URL: https://getdnsapi.net/
+Architecture: mips_lx5280
+Installed-Size: 469378
+Description: This package contains the getdns library (libgetdns). This package also contains the "getdns_query" command line wrapper for getdns exposing the features of this implementation (both in the official API and the additional API functions).
+
+Package: https-dns-proxy
+Version: 2026.05.06-r1
+Depends: ca-bundle, jsonfilter, libc, libcares, libcurl4, libev, resolveip
+Provides: https-dns-proxy-any
+Source: feeds/packages/net/https-dns-proxy
+License: MIT
+URL: https://github.com/mossdef-org/https-dns-proxy/
+Maintainer: Stan Grishin <stangri@melmac.ca>
+Architecture: mips_lx5280
+Installed-Size: 98820
+Description: Light-weight DNS-over-HTTPS, non-caching translation proxy for the RFC 8484 DoH standard. It receives regular, unencrypted (UDP) DNS requests and resolves them via DoH resolver. Please see https://docs.mossdef.org/https-dns-proxy/ for more information.
+
+Package: igmpproxy
+Version: 0.4-r1
+Depends: libc
+Provides: igmpproxy-any
+Source: feeds/packages/net/igmpproxy
+License: GPL-2.0+
+URL: http://sourceforge.net/projects/igmpproxy
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 40842
+Description: IGMPproxy is a simple dynamic Multicast Routing Daemon using only IGMP signalling (Internet Group Management Protocol).
+
+Package: jq
+Version: 1.8.1-r2
+Depends: libc
+Provides: jq-any
+Source: feeds/packages/utils/jq
+License: MIT
+URL: https://jqlang.github.io/jq/
+Architecture: mips_lx5280
+Installed-Size: 468891
+Description: Lightweight and flexible command-line JSON processor. This package was compiled without ONIGURUMA regex library. match/test/sub and related functions are not available.
+
+Package: libcap-ng
+Version: 0.8.4-r2
+Depends: libc
+Provides: libcap-ng-any
+Source: feeds/packages/libs/libcap-ng
+License: GPL-2.0-or-later LGPL-2.1-or-later
+URL: https://people.redhat.com/sgrubb/libcap-ng/index.html
+Maintainer: Lucian CRISTIAN <lucian.cristian@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 20786
+Description: POSIX capabilities library library
+
+Package: libcares
+Version: 1.34.9-r1
+Depends: libc
+Provides: libcares-any
+Source: feeds/packages/libs/c-ares
+License: MIT
+URL: https://c-ares.org/
+Maintainer: Karl Palsson <karlp@etactica.com>
+Architecture: mips_lx5280
+Installed-Size: 239775
+Description: c-ares is a C library for asynchronous DNS requests (including name resolves) C89 compatibility, MIT licensed, builds for and runs on POSIX, Windows, Netware, Android and many more operating systems.
+
+Package: libcurl4
+Version: 8.23.0-r1
+Depends: ca-bundle, libc, libmbedtls21, libnghttp2-14, zlib
+Provides: libcurl, libcurl-any
+Source: feeds/packages/net/curl
+License: MIT
+URL: https://curl.se/
+ABIVersion: 4
+Architecture: mips_lx5280
+Installed-Size: 632436
+Description: A client-side URL transfer library
+
+Package: libev
+Version: 4.33-r3
+Depends: libc
+Provides: libev-any
+Source: feeds/packages/libs/libev
+License: BSD-2-Clause GPL-2.0-or-later
+URL: http://software.schmorp.de/pkg/libev.html
+Maintainer: Karl Palsson <karlp@tweak.net.au>
+Architecture: mips_lx5280
+Installed-Size: 57954
+Description: A full-featured and high-performance event loop that is loosely modelled after libevent, but without its limitations and bugs.
+
+Package: libevdev
+Version: 1.13.4-r1
+Depends: libc
+Provides: libevdev-any
+Source: feeds/packages/libs/libevdev
+License: MIT
+URL: https://www.freedesktop.org/wiki/Software/libevdev/
+Maintainer: Daniel Golle <daniel@makrotopia.org>
+Architecture: mips_lx5280
+Installed-Size: 74114
+Description: libevdev is a wrapper library for evdev devices. it moves the common tasks when dealing with evdev devices into a library and provides a library interface to the callers, thus avoiding erroneous ioctls, etc. The eventual goal is that libevdev wraps all ioctls available to evdev devices, thus making direct access unnecessary.
+
+Package: libimobiledevice
+Version: 2025.07.29~c269d7e3-r2
+Depends: libc, libimobiledevice-glue, libopenssl3, libplist, libusbmuxd
+Provides: libimobiledevice-any
+Source: feeds/packages/libs/libimobiledevice
+License: LGPL-2.1-or-later
+URL: https://www.libimobiledevice.org/
+Maintainer: Rosen Penev <rosenp@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 297190
+Description: libimobiledevice is a software library that talks the protocols to support iPhone®, iPod Touch®, iPad® and Apple TV® devices.
+
+Package: libimobiledevice-glue
+Version: 1.3.2-r1
+Depends: libc, libplist
+Provides: libimobiledevice-glue-any
+Source: feeds/packages/libs/libimobiledevice-glue
+License: LGPL-2.1-or-later
+URL: https://www.libimobiledevice.org/
+Maintainer: Rosen Penev <rosenp@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 70428
+Description: libimobiledevice-glue is a library with common code used by the libraries and tools around the libimobiledevice project.
+
+Package: libimobiledevice-utils
+Version: 2025.07.29~c269d7e3-r2
+Depends: libc, libimobiledevice, libtatsu
+Provides: libimobiledevice-utils-any
+Source: feeds/packages/libs/libimobiledevice
+License: GPL-2.0-or-later
+URL: https://www.libimobiledevice.org/
+Maintainer: Rosen Penev <rosenp@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 304610
+Description: libimobiledevice is a software library that talks the protocols to support iPhone®, iPod Touch®, iPad® and Apple TV® devices. This package contains the libimobiledevice utilities.
+
+Package: liblua5.4-5.4
+Version: 5.4.7-r2
+Depends: libc
+Provides: liblua5.4, liblua5.4-any
+Source: feeds/packages/lang/lua/lua5.4
+License: MIT
+URL: https://www.lua.org/
+ABIVersion: -5.4
+Maintainer: Christian Marangi <ansuelsmth@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 271840
+Description: Lua is a powerful, efficient, lightweight, embeddable scripting language. It supports procedural programming, object-oriented programming, functional programming, data-driven programming, and data description. This package contains the Lua shared libraries, needed by other programs.
+
+Package: liblz4-1
+Version: 1.10.0-r1
+Depends: libc
+Provides: liblz4, liblz4-any
+Source: feeds/packages/libs/liblz4
+License: BSD-2-Clause
+URL: https://www.lz4.org/
+ABIVersion: -1
+Maintainer: Darik Horn <dajhorn@vanadac.com>
+Architecture: mips_lx5280
+Installed-Size: 180607
+Description: LZ4 is a compression codec that features a very fast encoder and an even faster decoder. This package provides the liblz4 shared library.
+
+Package: libnetfilter-queue1
+Version: 1.0.5-r4
+Depends: libc, libmnl0, libnfnetlink0
+Provides: libnetfilter-queue, libnetfilter-queue-any
+Source: feeds/packages/libs/libnetfilter-queue
+License: GPL-2.0-or-later
+URL: https://www.netfilter.org/projects/libnetfilter_queue/
+ABIVersion: 1
+Architecture: mips_lx5280
+Installed-Size: 21870
+Description: libnetfilter_queue is a userspace library providing a programming interface (API) to packets that have been queued by the kernel packet filter.
+
+Package: libnghttp2-14
+Version: 1.70.0-r1
+Depends: libc
+Provides: libnghttp2, libnghttp2-any
+Source: feeds/packages/libs/nghttp2
+License: MIT
+ABIVersion: -14
+Maintainer: Hans Dedecker <dedeckeh@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 160961
+Description: HTTP/2 C Library
+
+Package: libplist
+Version: 2.7.0-r1
+Depends: libc, libxml2-16
+Provides: libplist-any
+Source: feeds/packages/libs/libplist
+URL: https://www.libimobiledevice.org/
+Maintainer: Rosen Penev <rosenp@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 95090
+Description: A library to handle Apple Property List format whereas it's binary or XML
+
+Package: libtatsu
+Version: 1.0.5-r1
+Depends: libc, libcurl4, libplist
+Provides: libtatsu-any
+Source: feeds/packages/libs/libtatsu
+License: LGPL-2.1-or-later
+URL: https://www.libimobiledevice.org/
+Maintainer: Georgi Valkov <gvalkov@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 41342
+Description: libtatsu is part of the libimobiledevice project. The main purpose is to allow creating TSS request payloads, sending them to Apple's TSS server, and retrieving and processing the response. The code was originally part of idevicerestore and has been split out to its own library, while obviously idevicerestore will remain the main consumer.
+
+Package: libudev-zero
+Version: 1.0.4-r1
+Depends: libc, libevdev
+Provides: libudev=1.0.4-r1, libudev-zero-any
+Source: feeds/packages/libs/libudev-zero
+License: ISC
+URL: https://github.com/illiliti/libudev-zero
+Maintainer: Daniel Golle <daniel@makrotopia.org>
+Architecture: mips_lx5280
+Installed-Size: 24886
+Description: Drop-in replacement for libudev
+
+Package: libusbmuxd
+Version: 2.1.1-r1
+Depends: libc, libimobiledevice-glue, libplist, libpthread, libxml2-16, zlib
+Provides: libusbmuxd-any
+Source: feeds/packages/libs/libusbmuxd
+URL: https://www.libimobiledevice.org/
+Maintainer: Rosen Penev <rosenp@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 33226
+Description: This daemon is in charge of multiplexing connections over USB to an iPhone or iPod touch. To users, it means you can sync your music, contacts, photos, etc. over USB. To developers, it means you can connect to any listening localhost socket on the device. usbmuxd is not used for tethering data transfer, which uses a dedicated USB interface as a virtual network device. This package contains the libusbmuxd shared library.
+
+Package: libyaml
+Version: 0.2.5-r2
+Depends: libc
+Provides: libyaml-any
+Source: feeds/packages/libs/yaml
+License: MIT
+URL: https://pyyaml.org/wiki/LibYAML
+Architecture: mips_lx5280
+Installed-Size: 119108
+Description: Fast YAML 1.1 parser and emitter library
+
+Package: openvpn-mbedtls
+Version: 2.7.10-r1
+Depends: kmod-tun, libc, libcap-ng, liblz4-1, libmbedtls21
+Provides: openvpn=2.7.10-r1, openvpn-crypto=2.7.10-r1, openvpn-mbedtls-any
+Source: feeds/packages/net/openvpn
+License: GPL-2.0
+URL: http://openvpn.net
+Architecture: mips_lx5280
+Installed-Size: 566263
+Description: Open source VPN solution using mbedTLS
+
+Package: p910nd
+Version: 0.97-r14
+Depends: libc
+Provides: p910nd-any
+Source: feeds/packages/net/p910nd
+License: GPLv2
+URL: http://p910nd.sourceforge.net
+Maintainer: Philipp Kerling <pkerling@casix.org>
+Architecture: mips_lx5280
+Installed-Size: 30674
+Description: p910nd is a small daemon that copies any data received on the port it is listening on to the corresponding printer port. It is primarily intended for diskless Linux hosts running as printer drivers but there is no reason why it could not be used on diskful hosts. Port 9100 is copied to /dev/lp0, 9101 to /dev/lp1 and 9102 to /dev/lp2. The default is port 9100 to /dev/lp0.
+
+Package: pbr
+Version: 1.2.4-r4
+Depends: firewall4, ip-full, jshn, kmod-nft-core, kmod-nft-nat, libc, nftables-json, resolveip, ucode, ucode-mod-fs, ucode-mod-ubus, ucode-mod-uci
+Provides: pbr-any
+Source: feeds/packages/net/pbr
+License: AGPL-3.0-or-later
+URL: https://github.com/mossdef-org/pbr/
+Maintainer: Stan Grishin <stangri@melmac.ca>, Erik Conijn <egc112@msn.com>
+Architecture: all
+Installed-Size: 257527
+Description: This service enables policy-based routing for WAN interfaces and various VPN tunnels. This version supports OpenWrt (23.05 and newer) with firewall4/nft.
+
+Package: sqm-scripts
+Version: 1.7.2-r1
+Depends: ip, iptables, iptables-mod-ipopt, kmod-ifb, kmod-sched-cake, libc, tc
+Provides: sqm-scripts-any
+Source: feeds/packages/net/sqm-scripts
+License: GPL-2.0-only
+Maintainer: Toke Høiland-Jørgensen <toke@toke.dk>
+Architecture: all
+Installed-Size: 69473
+Description: A set of scripts that does simple SQM configuration.
+
+Package: sstp-client
+Version: 1.0.20-r2
+Depends: libc, libevent2-7, libopenssl-legacy, libopenssl3, ppp, resolveip
+Provides: sstp-client-any
+Source: feeds/packages/net/sstp-client
+License: GPL-2.0-or-later
+URL: http://sstp-client.sourceforge.net/
+Maintainer: Federico Di Marco <fededim@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 91079
+Description: The advantage of SSTP compared to other vpn protocols like PPTP and L2TP is that it cannot be easily blocked by firewalls since the traffic is transmitted over HTTPS on port 443. This software has a similar commandline and configuration to the standard linux pptp-client software. Features: - Connect to Microsoft RAS network using SSTP - Use HTTPS with strong encryption over port 443 - Asynchronous HDLC frame support - Integration with pon/poff
+
+Package: stubby
+Version: 0.4.3-r3
+Depends: ca-certs, getdns, libc, libyaml
+Provides: stubby-any
+Source: feeds/packages/net/stubby
+License: BSD-3-Clause
+URL: https://dnsprivacy.org/wiki/display/DP/DNS+Privacy+Daemon+-+Stubby
+Architecture: mips_lx5280
+Installed-Size: 62675
+Description: This package contains the Stubby daemon (which utilizes the getdns library). See https://github.com/openwrt/packages/blob/master/net/stubby/files/README.md for more details.
+
+Package: udpxy
+Version: 2024.03.03~23b43437-r1
+Depends: libc
+Provides: udpxy-any
+Source: feeds/packages/net/udpxy
+License: GPL-3.0-or-later
+URL: https://github.com/pcherenkov/udpxy
+Maintainer: Álvaro Fernández Rojas <noltari@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 71542
+Description: udproxy makes it possible to convert UDP IPTV streams into HTTP streams which can be viewed even over WLANs. HTTP streams do not generate huge amounts of multicast traffic, so a sd stream only takes about 300k. Interesting for peoply who have IPTV at home and do not want to rent multiple decoders from their provider but just use their own streaming client (for example popcornhour/mediatomb/vlc).
+
+Package: unzip
+Version: 6.0-r9
+Depends: libc
+Provides: unzip-any
+Source: feeds/packages/utils/unzip
+License: BSD-4-Clause
+URL: http://infozip.sourceforge.net/UnZip.html
+Maintainer: Álvaro Fernández Rojas <noltari@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 326779
+Description: InfoZIP's unzip program. With the exception of multi-volume archives (ie, .ZIP files that are split across several disks using PKZIP's /& option), this can handle any file produced either by PKZIP, or the corresponding InfoZIP zip program.
+
+Package: usbids
+Version: 0.407-r1
+Depends: libc
+Provides: usbids-any
+Source: feeds/packages/utils/hwdata
+License: GPL-2.0-or-later
+URL: https://github.com/vcrhonek/hwdata
+Maintainer: Alexandru Ardelean <ardeleanalex@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 730566
+Description: USB ID list
+
+Package: usbmuxd
+Version: 2025.02.01~523f7004-r1
+Depends: libc, libimobiledevice, libopenssl3, libusb-1.0-0, libusbmuxd, usbutils
+Provides: usbmuxd-any
+Source: feeds/packages/utils/usbmuxd
+License: GPL-2.0-or-later
+URL: https://www.libimobiledevice.org/
+Maintainer: Rosen Penev <rosenp@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 75038
+Description: This daemon is in charge of multiplexing connections over USB to an iPhone or iPod touch. To users, it means you can sync your music, contacts, photos, etc. over USB. To developers, it means you can connect to any listening localhost socket on the device. usbmuxd is not used for tethering data transfer, which uses a dedicated USB interface as a virtual network device.
+
+Package: usbutils
+Version: 019-r1
+Depends: libc, libudev, libusb-1.0-0, usbids
+Provides: usbutils-any
+Source: feeds/packages/utils/usbutils
+License: GPL-2.0-only
+URL: http://www.linux-usb.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: mips_lx5280
+Installed-Size: 143551
+Description: USB devices listing utilities
+
+Package: xl2tpd
+Version: 1.3.20-r1
+Depends: libc, ppp-mod-pppol2tp, resolveip
+Provides: xl2tpd-any
+Source: feeds/packages/net/xl2tpd
+License: GPL-2.0
+URL: https://github.com/xelerance/xl2tpd
+Maintainer: Yousong Zhou <yszhou4tech@gmail.com>
+Architecture: mips_lx5280
+Installed-Size: 120990
+Description: l2tpd is the open source implementation of the L2TP tunneling protocol (RFC2661). It does implement both LAC and LNS role in a L2TP networking architecture. The main goal of this protocol is to tunnel PPP frame through an IP network.
+
